@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="bg_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#831843" />
+  <stop offset="100%" stop-color="#9D174D" />
+  </linearGradient>
+  <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#F472B6" />
+  <stop offset="100%" stop-color="#FBBF24" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#bg_grad)" stroke="#ffffff" stroke-width="2.5" />
+  <path d="M 24,56 C 24,74 76,74 76,56 Z" fill="url(#grad)" stroke="#ffffff" stroke-width="1.5" />
+  <line x1="20" y1="56" x2="80" y2="56" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
+  <path d="M 28,74 Q 50,86 72,74" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+  <circle cx="50" cy="42" r="10" fill="#ffffff" stroke="#ffffff" stroke-width="1.2" />
+  <path d="M 44,54 C 44,48 56,48 56,54 Z" fill="#ffffff" />
+  <rect x="22" y="34" width="12" height="12" rx="2" fill="#ffffff" stroke="#ffffff" stroke-width="1" />
+  <text x="25" y="43" fill="#ffffff" font-size="9" font-weight="bold" font-family="sans-serif">A</text>
+  <rect x="66" y="34" width="12" height="12" rx="2" fill="#ffffff" stroke="#ffffff" stroke-width="1" />
+  <text x="69" y="43" fill="#ffffff" font-size="9" font-weight="bold" font-family="sans-serif">B</text>
+</svg>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="amort_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#263238" />
+  <stop offset="100%" stop-color="#37474F" />
+  </linearGradient>
+  <linearGradient id="bond_gold" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#FFE082" />
+  <stop offset="100%" stop-color="#FFB300" />
+  </linearGradient>
+  <linearGradient id="burn_red" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#FF7043" />
+  <stop offset="100%" stop-color="#D84315" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#amort_bg)" stroke="#ffffff" stroke-width="2.5" />
+  <rect x="22" y="24" width="38" height="52" rx="4" fill="#ffffff" stroke="#ffffff" stroke-width="2" />
+  <line x1="28" y1="34" x2="52" y2="34" stroke="#ffffff" stroke-width="2" />
+  <line x1="28" y1="42" x2="48" y2="42" stroke="#ffffff" stroke-width="1.5" />
+  <line x1="28" y1="50" x2="52" y2="50" stroke="#ffffff" stroke-width="1.5" />
+  <line x1="28" y1="58" x2="44" y2="58" stroke="#ffffff" stroke-width="1.5" />
+  <circle cx="50" cy="66" r="5" fill="url(#bond_gold)" />
+  <path d="M 50,30 Q 64,48 76,70" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+  <polygon points="73,76 81,71 78,63" fill="#ffffff" />
+  <circle cx="68" cy="35" r="4" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <circle cx="76" cy="32" r="4" fill="none" stroke="#ffffff" stroke-width="1.5" />
+  <line x1="65" y1="37" x2="55" y2="48" stroke="#ffffff" stroke-width="2" />
+  <line x1="74" y1="35" x2="58" y2="48" stroke="#ffffff" stroke-width="2" />
+</svg>

@@ -1,0 +1,22 @@
+[situation]
+name = Situation_BackbenchRebellion
+token = BackbenchRebellion
+department = LAWANDORDER
+positive = 0
+start_trigger = 0.62
+stop_trigger = 0.42
+icon = sit_icons_backbenchrebellion
+
+[influences]
+0 = _default_,0.1
+1 = ParliamentaryWhipSystem,0.2+(0.5*x)
+2 = Stability,-0.3-(0.3*x)
+3 = ParliamentaryCommitteeOversight,-0.2-(0.2*x)
+4 = ParliamentaryEthicsLobbyingBan,-0.1-(0.2*x)
+
+[effects]
+0 = Stability,-0.07-(0.07*x)
+1 = Democracy,-0.05-(0.05*x)
+2 = _All_,-0.06-(0.06*x)
+3 = Liberal,-0.05-(0.06*x)
+4 = Conservatives,-0.05-(0.06*x)

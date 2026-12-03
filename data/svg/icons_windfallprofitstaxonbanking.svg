@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="wfb_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#3E2723" />
+  <stop offset="100%" stop-color="#4E342E" />
+  </linearGradient>
+  <linearGradient id="gold_coin" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#FFD54F" />
+  <stop offset="100%" stop-color="#FF6F00" />
+  </linearGradient>
+  <linearGradient id="tax_stamp" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#E53935" />
+  <stop offset="100%" stop-color="#B71C1C" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#wfb_bg)" stroke="#ffffff" stroke-width="2.5" />
+  <polygon points="18,36 50,20 82,36" fill="#ffffff" />
+  <rect x="22" y="36" width="56" height="4" fill="#ffffff" />
+  <rect x="26" y="40" width="7" height="32" fill="#ffffff" />
+  <rect x="42" y="40" width="7" height="32" fill="#ffffff" />
+  <rect x="58" y="40" width="7" height="32" fill="#ffffff" />
+  <rect x="74" y="40" width="7" height="32" fill="#ffffff" />
+  <rect x="18" y="72" width="64" height="6" fill="#ffffff" />
+  <circle cx="50" cy="56" r="14" fill="url(#gold_coin)" stroke="#ffffff" stroke-width="1.5" />
+  <text x="50" y="62" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffffff" text-anchor="middle">$</text>
+  <polygon points="45,18 85,18 78,34 38,34" fill="url(#tax_stamp)" stroke="#ffffff" stroke-width="1" />
+  <text x="62" y="29" font-family="Arial, sans-serif" font-size="9" font-weight="bold" fill="#ffffff" text-anchor="middle">SURTAX</text>
+</svg>

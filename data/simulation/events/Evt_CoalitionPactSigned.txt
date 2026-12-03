@@ -1,0 +1,11 @@
+[config]
+Name = Evt_CoalitionPactSigned
+Texture = event45.png
+GUISound = DM4_Election.wav
+MinimunTurn = 3
+OnImplement = CreateGrudge(Evt_CoalitionPactSigned,-0.9,0.85);CreateGrudge(Stability,0.07,0.9);CreateGrudge(BusinessConfidence,0.05,0.9);
+
+[influences]
+0 = _default_,-0.35
+1 = _random_,0,0.25
+2 = CoalitionAgreementFramework,0+(0.40*x)

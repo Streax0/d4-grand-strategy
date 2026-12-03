@@ -1,0 +1,12 @@
+[config]
+Name = Evt_GridOverload
+Texture = event89.png
+GUISound = DM4_National Cyber Attack.wav
+MinimunTurn = 6
+OnImplement = CreateGrudge(Evt_GridOverload,-0.9,0.82);CreateGrudge(Stability,-0.06,0.85);CreateGrudge(WorkerProductivity,-0.04,0.85);CreateGrudge(GDP,-0.03,0.88);
+
+[influences]
+0 = _default_,-0.25
+1 = _random_,0,0.25
+2 = SmartGridInterconnectors,0.2-(0.45*x)
+3 = GDP,0+(0.35*x)

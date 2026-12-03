@@ -1,0 +1,21 @@
+[config]
+name = rumunia
+guiname = "Rumunia"
+description = "Rumunia (Republika Polprezydencka) - scenariusz D4GSE."
+jobtitle = "Premier / Glowa Panstwa"
+
+[stats]
+Population: = "19.0 mln"
+Size: = "D4GSE"
+Economy: = "D4GSE Grand Strategy"
+Currency: = "RON"
+Governance: = "Republika Polprezydencka"
+
+[jobs]
+FOREIGNPOLICY = "Minister Spraw Zagranicznych"
+WELFARE = "Minister Polityki Spolecznej"
+ECONOMY = "Minister Gospodarki"
+TAX = "Minister Finansow"
+PUBLICSERVICES = "Minister Uslug Publicznych"
+LAWANDORDER = "Minister Sprawiedliwosci"
+TRANSPORT = "Minister Infrastruktury"

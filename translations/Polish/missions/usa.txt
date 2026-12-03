@@ -1,0 +1,21 @@
+[config]
+name = usa
+guiname = "Stany Zjednoczone"
+description = "Stany Zjednoczone (Republika Prezydencka) - scenariusz D4GSE."
+jobtitle = "Premier / Glowa Panstwa"
+
+[stats]
+Population: = "334.9 mln"
+Size: = "9 833 520 km2"
+Economy: = "D4GSE Grand Strategy"
+Currency: = "USD"
+Governance: = "Republika Prezydencka"
+
+[jobs]
+FOREIGNPOLICY = "Minister Spraw Zagranicznych"
+WELFARE = "Minister Polityki Spolecznej"
+ECONOMY = "Minister Gospodarki"
+TAX = "Minister Finansow"
+PUBLICSERVICES = "Minister Uslug Publicznych"
+LAWANDORDER = "Minister Sprawiedliwosci"
+TRANSPORT = "Minister Infrastruktury"

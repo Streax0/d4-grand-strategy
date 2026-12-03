@@ -1,0 +1,51 @@
+id,tytul_pl,efekt,wartosc,entrenchment
+A01,Kworum Sejmu 50 procent,quorum_pct,50,1
+A02,Kworum Sejmu 33 procent,quorum_pct,33,0
+A03,Kworum Sejmu 60 procent,quorum_pct,60,0
+A04,Kadencja Sejmu 4 lata,term_length_turns,16,1
+A05,Kadencja Sejmu 5 lat,term_length_turns,20,0
+A06,Kadencja Sejmu 3 lata,term_length_turns,12,0
+A07,Limit 3 kadencji,max_terms,3,0
+A08,Limit 2 kadencji,max_terms,2,1
+A09,Weto zawieszajace 3/5,veto_threshold,0.60,0
+A10,Weto konstytucyjne 2/3,veto_threshold,0.66,0
+A11,Referendum wazne od 30 procent,referendum_threshold_pct,30,0
+A12,Referendum wazne od 40 procent,referendum_threshold_pct,40,0
+A13,Ochrona wielopartyjnosci,party_ban_allowed,0,1
+A14,Dopuszczalny zakaz partii,party_ban_allowed,1,1
+A15,Silna kontrola sadow konstytucyjnych,court_review,90,1
+A16,Umiarkowana kontrola sadow,court_review,60,0
+A17,Ograniczona kontrola sadow,court_review,40,0
+A18,Ordynacja proporcjonalna D'Hondt,election_system,0,0
+A19,Ordynacja Sainte-Lague,election_system,1,0
+A20,Ordynacja wiekszosciowa JOW,election_system,2,0
+A21,Kworum bez progu frekwencji,quorum_pct,25,0
+A22,Komisje opiniodawcze,committee_role,1,0
+A23,Glowa Panstwa wybierana bezposrednio,president_selection,0,0
+A24,Inicjatywa obywatelska: 100 tys. podpisow,civic_initiative_threshold,100000,0
+A25,Immunitet uchylany przez sad,mp_immunity,1,0
+A26,Brak kontroli konstytucyjnosci,court_review,0,0
+A27,Standardowe prawa zwiazkowe,union_rights,1,0
+A28,Mieszany model wlasnosci,ownership_model,1,0
+A29,Rownowaga prawa krajowego i miedzynarodowego,legal_hierarchy,1,0
+A30,Wolnosc zgromadzen,assembly_freedom,2,0
+A31,Brak izby wyzszej (jednoizbowy),senate_veto_mode,0,0
+A32,Senat z prawem poprawek (zwykla wiekszosc Sejmu),senate_veto_mode,1,0
+A33,Silny Senat (odrzucenie poprawek 3/5 Sejmu),senate_veto_mode,2,1
+A34,Szybka ratyfikacja konstytucji,constitutional_ratification_mode,0,0
+A35,Pelna ratyfikacja: Sejm-Senat-Sejm-Referendum-Podpis,constitutional_ratification_mode,1,1
+A36,Domyslne prawo weta Prezydenta (aktywne),presidential_veto_default,1,1
+A37,Zniesienie weta Prezydenta (wymaga 4/5 Sejmu),presidential_veto_default,0,1
+A38,Kotwica dlugu publicznego 60 proc. PKB,debt_brake_pct,60,1
+A39,Twarda kotwica dlugu 45 proc. PKB,debt_brake_pct,45,1
+A40,Niezalezna RPP (cel inflacyjny),central_bank_mandate,0,1
+A41,Podwojny mandat RPP (wzrost i zatrudnienie),central_bank_mandate,1,0
+A42,Konstytucyjna ochrona pluralizmu mediow,media_pluralism_guard,1,1
+A43,Panstwowa Rada Mediow (ograniczona ochrona),media_pluralism_guard,0,0
+A44,Silna autonomia regionow i samorzadu,local_autonomy_level,2,0
+A45,Zcentralizowana administracja terenowa,local_autonomy_level,0,0
+A46,Limit stanu wyjatkowego: max 3 tury,emergency_term_limit,3,1
+A47,Limit stanu wyjatkowego: max 6 tur,emergency_term_limit,6,0
+A48,Kadencja sedziow TK i SN: 12 tur,tribunal_term_years,12,1
+A49,Konstruktywne wotum nieufnosci obowiazkowe,coalition_stability_clause,1,1
+A50,Twardy prog frekwencji referendum: 50 proc.,referendum_quorum_hard,50,1

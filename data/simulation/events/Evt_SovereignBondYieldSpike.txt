@@ -1,0 +1,11 @@
+[config]
+Name = Evt_SovereignBondYieldSpike
+Texture = event45.png
+GUISound = DM4_Credit Rating Downgraded.wav
+MinimunTurn = 5
+OnImplement = CreateGrudge(Evt_SovereignBondYieldSpike,-0.9,0.85);CreateGrudge(DebtCrisis,0.08,0.9);CreateGrudge(CurrencyStrength,-0.06,0.9);CreateGrudge(BusinessConfidence,-0.05,0.88);
+
+[influences]
+0 = _default_,-0.35
+1 = _random_,0,0.20
+2 = DebtCrisis,0+(0.45*x)

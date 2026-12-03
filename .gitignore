@@ -1,0 +1,21 @@
+# Build intermediates
+*.obj
+*.exp
+*.lib
+*.pdb
+*.ilk
+tests/*.exe
+src/native_d4gse/obj/
+src/native_d4gse/bin/
+src/native_d4gse/publish/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# OS / Editor
+Thumbs.db
+.DS_Store
+*.tmp

@@ -1,0 +1,19 @@
+[situation]
+name = Situation_IndustrialExpansionBoom
+token = IndustrialExpansionBoom
+department = ECONOMY
+positive = 1
+start_trigger = 0.56
+stop_trigger = 0.36
+icon = sit_icons_industrialexpansionboom
+
+[influences]
+0 = _default_,0.15
+1 = GDP,0.2+(0.4*x)
+2 = DeepwaterContainerPort,0.1+(0.25*x)
+3 = NationalLithiumBatteryGigafactory,0.1+(0.25*x)
+
+[effects]
+0 = GDP,0.05+(0.05*x)
+1 = Unemployment,-0.05-(0.05*x)
+2 = BusinessConfidence,0.05+(0.04*x)

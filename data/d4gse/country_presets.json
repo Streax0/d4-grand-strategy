@@ -1,0 +1,279 @@
+{
+  "poland": {
+    "seats": 460,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 100
+  },
+  "polska": {
+    "seats": 460,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 100
+  },
+  "united_kingdom": {
+    "seats": 650,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_MONARCHY",
+    "senate_size": 800
+  },
+  "britain": {
+    "seats": 650,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_MONARCHY",
+    "senate_size": 800
+  },
+  "uk": {
+    "seats": 650,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_MONARCHY",
+    "senate_size": 800
+  },
+  "germany": {
+    "seats": 630,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 69
+  },
+  "niemcy": {
+    "seats": 630,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 69
+  },
+  "usa": {
+    "seats": 435,
+    "has_upper_house": true,
+    "regime": "PRESIDENTIAL_REPUBLIC",
+    "senate_size": 100
+  },
+  "united_states": {
+    "seats": 435,
+    "has_upper_house": true,
+    "regime": "PRESIDENTIAL_REPUBLIC",
+    "senate_size": 100
+  },
+  "france": {
+    "seats": 577,
+    "has_upper_house": true,
+    "regime": "SEMI_PRESIDENTIAL_REPUBLIC",
+    "senate_size": 348
+  },
+  "italy": {
+    "seats": 400,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_REPUBLIC",
+    "senate_size": 200
+  },
+  "spain": {
+    "seats": 350,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_MONARCHY",
+    "senate_size": 265
+  },
+  "japan": {
+    "seats": 465,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_MONARCHY",
+    "senate_size": 248
+  },
+  "south_korea": {
+    "seats": 300,
+    "has_upper_house": true,
+    "regime": "PRESIDENTIAL_REPUBLIC"
+  },
+  "korea": {
+    "seats": 300,
+    "has_upper_house": true,
+    "regime": "PRESIDENTIAL_REPUBLIC"
+  },
+  "canada": {
+    "seats": 343,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_MONARCHY",
+    "senate_size": 105
+  },
+  "australia": {
+    "seats": 150,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_MONARCHY",
+    "senate_size": 76
+  },
+  "default_parliamentary": {
+    "seats": 460,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "slovakia": {
+    "seats": 150,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "slowacja": {
+    "seats": 150,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "czechy": {
+    "seats": 200,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 81
+  },
+  "wegry": {
+    "seats": 199,
+    "has_upper_house": true,
+    "regime": "HYBRID_REGIME"
+  },
+  "ukraina": {
+    "seats": 450,
+    "has_upper_house": true,
+    "regime": "HYBRID_REGIME"
+  },
+  "szwecja": {
+    "seats": 349,
+    "has_upper_house": true,
+    "regime": "CONSTITUTIONAL_MONARCHY"
+  },
+  "norwegia": {
+    "seats": 169,
+    "has_upper_house": true,
+    "regime": "CONSTITUTIONAL_MONARCHY"
+  },
+  "finlandia": {
+    "seats": 200,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "dania": {
+    "seats": 179,
+    "has_upper_house": true,
+    "regime": "CONSTITUTIONAL_MONARCHY"
+  },
+  "holandia": {
+    "seats": 150,
+    "has_upper_house": true,
+    "regime": "CONSTITUTIONAL_MONARCHY",
+    "senate_size": 75
+  },
+  "belgia": {
+    "seats": 150,
+    "has_upper_house": true,
+    "regime": "CONSTITUTIONAL_MONARCHY",
+    "senate_size": 60
+  },
+  "austria": {
+    "seats": 183,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 60
+  },
+  "szwajcaria": {
+    "seats": 200,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 46
+  },
+  "portugalia": {
+    "seats": 230,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "grecja": {
+    "seats": 300,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "rumunia": {
+    "seats": 330,
+    "has_upper_house": true,
+    "regime": "HYBRID_REGIME",
+    "senate_size": 136
+  },
+  "bulgaria": {
+    "seats": 240,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "chorwacja": {
+    "seats": 151,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "serbia": {
+    "seats": 250,
+    "has_upper_house": true,
+    "regime": "HYBRID_REGIME"
+  },
+  "litwa": {
+    "seats": 141,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "lotwa": {
+    "seats": 100,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "estonia": {
+    "seats": 101,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "irlandia": {
+    "seats": 174,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 60
+  },
+  "turcja": {
+    "seats": 600,
+    "has_upper_house": true,
+    "regime": "PRESIDENTIAL_DEMOCRACY"
+  },
+  "izrael": {
+    "seats": 120,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY"
+  },
+  "brazylia": {
+    "seats": 513,
+    "has_upper_house": true,
+    "regime": "PRESIDENTIAL_DEMOCRACY",
+    "senate_size": 81
+  },
+  "argentyna": {
+    "seats": 257,
+    "has_upper_house": true,
+    "regime": "PRESIDENTIAL_DEMOCRACY",
+    "senate_size": 72
+  },
+  "meksyk": {
+    "seats": 500,
+    "has_upper_house": true,
+    "regime": "PRESIDENTIAL_DEMOCRACY",
+    "senate_size": 128
+  },
+  "indie": {
+    "seats": 543,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 245
+  },
+  "indonezja": {
+    "seats": 580,
+    "has_upper_house": true,
+    "regime": "PRESIDENTIAL_DEMOCRACY"
+  },
+  "rpa": {
+    "seats": 400,
+    "has_upper_house": true,
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "senate_size": 90
+  },
+  "egipt": {
+    "seats": 596,
+    "has_upper_house": true,
+    "regime": "AUTHORITARIAN_REPUBLIC"
+  }
+}

@@ -1,0 +1,11 @@
+[config]
+Name = Evt_RareEarthSupplyCrunch
+Texture = event45.png
+GUISound = DM4_Tech Breakthrough.wav
+MinimunTurn = 4
+OnImplement = CreateGrudge(Evt_RareEarthSupplyCrunch,-0.9,0.85);CreateGrudge(Rareearthcrisis,0.09,0.9);CreateGrudge(RareEarthPrice,0.08,0.9);CreateGrudge(Technology,-0.04,0.88);
+
+[influences]
+0 = _default_,-0.30
+1 = _random_,0,0.25
+2 = SovereignRareEarthRefinery,0-(0.35*x)

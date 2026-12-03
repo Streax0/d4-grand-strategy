@@ -1,0 +1,21 @@
+[config]
+name = japan
+guiname = "Japonia"
+description = "Japonia (Monarchia Konstytucyjna) - scenariusz D4GSE."
+jobtitle = "Premier / Glowa Panstwa"
+
+[stats]
+Population: = "124.5 mln"
+Size: = "377 975 km2"
+Economy: = "D4GSE Grand Strategy"
+Currency: = "JPY"
+Governance: = "Monarchia Konstytucyjna"
+
+[jobs]
+FOREIGNPOLICY = "Minister Spraw Zagranicznych"
+WELFARE = "Minister Polityki Spolecznej"
+ECONOMY = "Minister Gospodarki"
+TAX = "Minister Finansow"
+PUBLICSERVICES = "Minister Uslug Publicznych"
+LAWANDORDER = "Minister Sprawiedliwosci"
+TRANSPORT = "Minister Infrastruktury"

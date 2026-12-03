@@ -1,0 +1,5 @@
+[config]
+name = d4gse
+guiname = Democracy 4: Grand Strategy Expansion
+author = D4GSE Core Architecture Team
+description = Comprehensive grand strategy expansion adding strategic industrial development, sovereign wealth management, advanced defense models, and institutional governance reforms.

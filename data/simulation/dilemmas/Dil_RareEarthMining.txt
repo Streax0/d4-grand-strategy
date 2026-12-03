@@ -1,0 +1,16 @@
+[dilemma]
+name = Dil_RareEarthMining
+
+[influences]
+0 = _random_,0.1,0.5
+1 = RareEarthExtractionProgram,0+(0.4*x)
+2 = Environment,-0.1-(0.3*x)
+
+[option0]
+OnImplement = CreateGrudge(GDP,0.04,1.0);CreateGrudge(Environmentalist,-0.12,0.85);CreateGrudge(Environment,-0.05,1.0);CreateGrudge(Capitalist,0.06,0.9);
+
+[option1]
+OnImplement = CreateGrudge(Environment,0.04,1.0);CreateGrudge(Environmentalist,0.08,0.85);CreateGrudge(GDP,-0.02,1.0);CreateGrudge(Capitalist,-0.05,0.9);
+
+[option2]
+OnImplement = CreateGrudge(Technology,0.03,0.9);CreateGrudge(Environmentalist,0.04,0.85);CreateGrudge(Capitalist,0.03,0.9);CreateGrudge(Stability,0.02,0.9);

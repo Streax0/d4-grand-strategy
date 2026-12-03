@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="buffer_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#004D40" />
+  <stop offset="100%" stop-color="#00695C" />
+  </linearGradient>
+  <linearGradient id="shield_green" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#A5D6A7" />
+  <stop offset="100%" stop-color="#4CAF50" />
+  </linearGradient>
+  <linearGradient id="crate_wood" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#D7CCC8" />
+  <stop offset="100%" stop-color="#8D6E63" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#buffer_bg)" stroke="#ffffff" stroke-width="2.5" />
+  <path d="M 50,18 L 76,28 L 76,50 C 76,66 50,80 50,80 C 50,80 24,66 24,50 L 24,28 Z" fill="#ffffff" stroke="url(#shield_green)" stroke-width="2.5" />
+  <rect x="34" y="48" width="14" height="14" rx="1" fill="url(#crate_wood)" stroke="#ffffff" stroke-width="1" />
+  <line x1="34" y1="48" x2="48" y2="62" stroke="#ffffff" stroke-width="0.8" />
+  <line x1="48" y1="48" x2="34" y2="62" stroke="#ffffff" stroke-width="0.8" />
+  <rect x="52" y="48" width="14" height="14" rx="1" fill="url(#crate_wood)" stroke="#ffffff" stroke-width="1" />
+  <line x1="52" y1="48" x2="66" y2="62" stroke="#ffffff" stroke-width="0.8" />
+  <line x1="66" y1="48" x2="52" y2="62" stroke="#ffffff" stroke-width="0.8" />
+  <path d="M 46,30 L 54,30 L 54,36 L 59,44 L 41,44 L 46,36 Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.2" />
+  <circle cx="68" cy="30" r="10" fill="#ffffff" stroke="#ffffff" stroke-width="1.5" />
+  <line x1="68" y1="25" x2="68" y2="35" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
+  <line x1="63" y1="30" x2="73" y2="30" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
+</svg>

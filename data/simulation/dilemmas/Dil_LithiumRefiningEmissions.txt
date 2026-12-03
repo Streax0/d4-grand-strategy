@@ -1,0 +1,16 @@
+[dilemma]
+name = Dil_LithiumRefiningEmissions
+
+[influences]
+0 = _random_,0.1,0.5
+1 = LithiumAndCobaltRefiningComplex,0+(0.4*x)
+2 = Environment,-0.1-(0.3*x)
+
+[option0]
+OnImplement = CreateGrudge(GDP,0.05,0.95);CreateGrudge(Rareearthcrisis,-0.06,0.92);CreateGrudge(Environmentalist,-0.10,0.85);CreateGrudge(Environment,-0.06,0.95);
+
+[option1]
+OnImplement = CreateGrudge(Environment,0.05,0.95);CreateGrudge(Environmentalist,0.08,0.88);CreateGrudge(GDP,-0.02,0.95);CreateGrudge(Capitalist,-0.05,0.90);
+
+[option2]
+OnImplement = CreateGrudge(Technology,0.03,0.92);CreateGrudge(Environment,0.03,0.95);CreateGrudge(Capitalist,0.03,0.90);CreateGrudge(Stability,0.02,0.90);

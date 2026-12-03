@@ -1,0 +1,13 @@
+[config]
+Name = Evt_UniversalChildcareProductivityBoom
+Texture = event25.png
+GUISound = DM4_Housing Market Boom.wav
+MinimunTurn = 6
+OnImplement = CreateGrudge(Evt_UniversalChildcareProductivityBoom,-0.9,0.80);CreateGrudge(WorkerProductivity,0.06,0.88);CreateGrudge(GDP,0.04,0.90);CreateGrudge(Parents,0.09,0.85);CreateGrudge(Socialist,0.05,0.85);
+
+[influences]
+0 = _default_,-0.30
+1 = _random_,0,0.25
+2 = UniversalChildcareEntitlement,0.1+(0.6*x)
+3 = ParentalLeaveEqualizationAllowance,0.05+(0.25*x)
+4 = WorkerProductivity,0.1+(0.2*x)

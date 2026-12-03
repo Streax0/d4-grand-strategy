@@ -1,0 +1,11 @@
+[config]
+Name = Evt_ParliamentaryScandalExposed
+Texture = event45.png
+GUISound = DM4_Scandal.wav
+MinimunTurn = 4
+OnImplement = CreateGrudge(Evt_ParliamentaryScandalExposed,-0.9,0.85);CreateGrudge(Corruption,0.06,0.9);CreateGrudge(Stability,-0.05,0.9);CreateGrudge(Democracy,-0.04,0.88);
+
+[influences]
+0 = _default_,-0.35
+1 = _random_,0,0.25
+2 = Corruption,0+(0.4*x)

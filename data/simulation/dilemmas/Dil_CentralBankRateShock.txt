@@ -1,0 +1,15 @@
+[dilemma]
+name = Dil_CentralBankRateShock
+
+[influences]
+0 = _random_,0.1,0.45
+1 = Inflation,0.2+(0.4*x)
+
+[option0]
+OnImplement = CreateGrudge(Inflation,-0.07,0.9);CreateGrudge(CurrencyStrength,0.06,0.9);CreateGrudge(GDP,-0.03,0.85);
+
+[option1]
+OnImplement = CreateGrudge(GDP,0.04,0.85);CreateGrudge(Inflation,0.06,0.9);CreateGrudge(CurrencyStrength,-0.05,0.9);
+
+[option2]
+OnImplement = CreateGrudge(BusinessConfidence,0.04,0.85);CreateGrudge(Capitalist,0.04,0.85);

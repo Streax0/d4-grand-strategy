@@ -1,0 +1,13 @@
+[config]
+Name = Evt_CommodityPriceSpike
+Texture = event89.png
+GUISound = DM4_Food Shortages.wav
+MinimunTurn = 6
+OnImplement = CreateGrudge(Evt_CommodityPriceSpike,-0.9,0.85);CreateGrudge(FoodPrice,0.08,0.92);CreateGrudge(Inflation,0.06,0.90);CreateGrudge(Poor,-0.08,0.88);CreateGrudge(Stability,-0.05,0.90);CreateGrudge(Farmers,0.04,0.90);
+
+[influences]
+0 = _default_,-0.30
+1 = _random_,0,0.25
+2 = StrategicGrainReserve,0-(0.30*x)
+3 = AgriculturalCommodityPriceStabilizer,0-(0.25*x)
+4 = CriticalImportBufferSubsidy,0-(0.20*x)

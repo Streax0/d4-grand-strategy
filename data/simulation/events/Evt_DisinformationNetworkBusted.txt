@@ -1,0 +1,13 @@
+[config]
+Name = Evt_DisinformationNetworkBusted
+Texture = event89.png
+GUISound = DM4_National Cyber Attack.wav
+MinimunTurn = 4
+OnImplement = CreateGrudge(Evt_DisinformationNetworkBusted,-0.9,0.80);CreateGrudge(Stability,0.06,0.85);CreateGrudge(Democracy,0.05,0.85);CreateGrudge(ForeignRelations,-0.04,0.85);CreateGrudge(Patriot,0.07,0.85);
+
+[influences]
+0 = _default_,-0.25
+1 = _random_,0,0.25
+2 = ForeignDisinformationCountermeasures,0.1+(0.5*x)
+3 = CyberDefenseCommand,0.05+(0.2*x)
+4 = Stability,-0.1+(0.2*x)

@@ -1,0 +1,21 @@
+[config]
+name = wegry
+guiname = "Wegry"
+description = "Wegry (System Hybrydowy) - scenariusz D4GSE."
+jobtitle = "Premier / Glowa Panstwa"
+
+[stats]
+Population: = "9.6 mln"
+Size: = "D4GSE"
+Economy: = "D4GSE Grand Strategy"
+Currency: = "HUF"
+Governance: = "System Hybrydowy"
+
+[jobs]
+FOREIGNPOLICY = "Minister Spraw Zagranicznych"
+WELFARE = "Minister Polityki Spolecznej"
+ECONOMY = "Minister Gospodarki"
+TAX = "Minister Finansow"
+PUBLICSERVICES = "Minister Uslug Publicznych"
+LAWANDORDER = "Minister Sprawiedliwosci"
+TRANSPORT = "Minister Infrastruktury"

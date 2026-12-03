@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <metadata id="metadata11">
+  <rdf:RDF>
+  <ns4:Work rdf:about="">
+  <dc:format>image/svg+xml</dc:format>
+  <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+  </ns4:Work>
+  </rdf:RDF>
+  </metadata>
+  <namedview pagecolor="#ffffff" bordercolor="#666666" borderopacity="1" objecttolerance="10" gridtolerance="10" guidetolerance="10" ns2:pageopacity="0" ns2:pageshadow="2" ns2:window-width="640" ns2:window-height="480" id="namedview9" showgrid="false" ns2:zoom="6.4296875" ns2:cx="72.521708" ns2:cy="98" ns2:current-layer="svg7" />
+  <defs id="defs4">
+  <style id="style2">
+  .cls-1 {
+  fill-rule: evenodd;
+  }
+  </style>
+  </defs>
+  <path id="IconGraphic" class="cls-1" d="M 155.70546,82 V 53.645 h -16.959 V 82 h -17.729 V 28.355 l 37,-26.055 15.417,10.857 V 0 h 10.791 v 20.755 l 10.792,7.6 V 82 Z M 45.370455,160.416 v 11.577 h -14.153 V 160.035 A 36.9,36.9 0 0 1 9.6774553,150.552 Q 0.46745527,142.289 0.46745527,121.724 v -6.017 H 31.217455 v 7.54 q 0,12.415 0.952,15.424 0.952,3.009 4.6,3.008 a 5.359,5.359 0 0 0 4.643,-2.094 q 1.522,-2.094 1.522,-6.208 0,-10.358 -1.446,-14.814 -1.446,-4.456 -9.895,-9.711 -14.082,-8.834 -19.143,-12.986 A 34.325,34.325 0 0 1 3.6974553,84.175 38.285,38.285 0 0 1 0.00545527,67.114 q 0,-13.785 7.80000003,-21.631 7.7999997,-7.846 23.4119997,-9.673 v -9.825 h 14.153 v 9.825 q 14.232,1.828 21.312,9.559 7.08,7.731 7.079,21.364 0,1.9 -0.3,5.789 h -30.756 v -5.1 q 0,-8.149 -1.066,-10.663 -1.066,-2.514 -4.567,-2.513 a 4.7,4.7 0 0 0 -4.224,2.171 q -1.409,2.171 -1.408,6.512 0,7.237 2.892,10.13 2.815,2.895 16.593,11.272 11.72,7.083 15.984,10.854 a 29.236,29.236 0 0 1 7.192,10.663 q 2.93,6.894 2.931,17.175 0,16.45 -7.916,25.82 -7.916,9.37 -23.746,11.573 z M 138.52946,104 h 37.976 v 65.241 l 11.512,-0.171 -29.945,28.93 -31.055,-28.93 11.512,0.172 z" style="fill:#ffffff;fill-rule:evenodd" ns2:connector-curvature="0" />
+</svg>

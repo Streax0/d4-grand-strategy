@@ -1,0 +1,21 @@
+[config]
+name = argentyna
+guiname = "Argentyna"
+description = "Argentyna (Republika Prezydencka) - scenariusz D4GSE."
+jobtitle = "Premier / Glowa Panstwa"
+
+[stats]
+Population: = "46.6 mln"
+Size: = "D4GSE"
+Economy: = "D4GSE Grand Strategy"
+Currency: = "ARS"
+Governance: = "Republika Prezydencka"
+
+[jobs]
+FOREIGNPOLICY = "Minister Spraw Zagranicznych"
+WELFARE = "Minister Polityki Spolecznej"
+ECONOMY = "Minister Gospodarki"
+TAX = "Minister Finansow"
+PUBLICSERVICES = "Minister Uslug Publicznych"
+LAWANDORDER = "Minister Sprawiedliwosci"
+TRANSPORT = "Minister Infrastruktury"

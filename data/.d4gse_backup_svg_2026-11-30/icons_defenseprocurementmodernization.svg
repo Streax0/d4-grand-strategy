@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="def_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#102027" />
+  <stop offset="100%" stop-color="#263238" />
+  </linearGradient>
+  <linearGradient id="stealth_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#CFD8DC" />
+  <stop offset="100%" stop-color="#78909C" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#def_bg)" stroke="#ffffff" stroke-width="2.5" />
+  <circle cx="50" cy="50" r="36" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.3" />
+  <circle cx="50" cy="50" r="24" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.4" />
+  <circle cx="50" cy="50" r="12" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.5" />
+  <line x1="50" y1="12" x2="50" y2="88" stroke="#ffffff" stroke-width="0.8" opacity="0.3" />
+  <line x1="12" y1="50" x2="88" y2="50" stroke="#ffffff" stroke-width="0.8" opacity="0.3" />
+  <polygon points="50,18 55,34 82,62 62,62 56,76 50,72 44,76 38,62 18,62 45,34" fill="url(#stealth_grad)" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round" />
+  <polygon points="50,30 52,42 48,42" fill="#ffffff" />
+  <line x1="82" y1="62" x2="86" y2="72" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" />
+  <line x1="18" y1="62" x2="14" y2="72" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" />
+</svg>

@@ -1,0 +1,17 @@
+[situation]
+name = Situation_ExecutiveCoabitation
+token = ExecutiveCoabitation
+department = LAWANDORDER
+positive = 0
+start_trigger = 0.55
+stop_trigger = 0.35
+icon = sit_icons_executivecoabitation
+
+[influences]
+0 = _default_,0.12
+1 = Stability,-0.2+(0.3*x)
+2 = ParliamentaryWhipSystem,-0.15+(0.25*x)
+
+[effects]
+0 = Stability,-0.04-(0.04*x)
+1 = Democracy,0.03+(0.03*x)

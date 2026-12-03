@@ -1,0 +1,11 @@
+[config]
+Name = Evt_ConstitutionalReferendumTurnout
+Texture = event45.png
+GUISound = DM4_Election.wav
+MinimunTurn = 4
+OnImplement = CreateGrudge(Evt_ConstitutionalReferendumTurnout,-0.9,0.85);CreateGrudge(Democracy,0.07,0.9);CreateGrudge(Stability,0.06,0.9);
+
+[influences]
+0 = _default_,-0.35
+1 = _random_,0,0.25
+2 = ConstitutionalCourtReform,0+(0.35*x)

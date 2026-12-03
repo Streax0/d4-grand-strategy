@@ -1,0 +1,21 @@
+[config]
+name = izrael
+guiname = "Izrael"
+description = "Izrael (Republika Parlamentarna) - scenariusz D4GSE."
+jobtitle = "Premier / Glowa Panstwa"
+
+[stats]
+Population: = "9.7 mln"
+Size: = "D4GSE"
+Economy: = "D4GSE Grand Strategy"
+Currency: = "ILS"
+Governance: = "Republika Parlamentarna"
+
+[jobs]
+FOREIGNPOLICY = "Minister Spraw Zagranicznych"
+WELFARE = "Minister Polityki Spolecznej"
+ECONOMY = "Minister Gospodarki"
+TAX = "Minister Finansow"
+PUBLICSERVICES = "Minister Uslug Publicznych"
+LAWANDORDER = "Minister Sprawiedliwosci"
+TRANSPORT = "Minister Infrastruktury"

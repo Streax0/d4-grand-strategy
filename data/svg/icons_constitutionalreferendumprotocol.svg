@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="bg_ConstitutionalReferendumProtocol" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#1E293B" />
+  <stop offset="100%" stop-color="#334155" />
+  </linearGradient>
+  <linearGradient id="acc_ConstitutionalReferendumProtocol" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#38BDF8" />
+  <stop offset="100%" stop-color="#F8FAFC" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#bg_ConstitutionalReferendumProtocol)" stroke="#ffffff" stroke-width="2.5" />
+  <circle cx="50" cy="50" r="28" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.6" />
+  <circle cx="50" cy="50" r="18" fill="#ffffff" stroke="url(#acc_ConstitutionalReferendumProtocol)" stroke-width="2.5" />
+  <path d="M 50 24 L 56 38 L 72 40 L 60 52 L 64 68 L 50 60 L 36 68 L 40 52 L 28 40 L 44 38 Z" fill="url(#acc_ConstitutionalReferendumProtocol)" opacity="0.3" />
+  <circle cx="50" cy="50" r="8" fill="#ffffff" />
+  <line x1="20" y1="50" x2="32" y2="50" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
+  <line x1="68" y1="50" x2="80" y2="50" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
+  <line x1="50" y1="20" x2="50" y2="32" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
+  <line x1="50" y1="68" x2="50" y2="80" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
+</svg>

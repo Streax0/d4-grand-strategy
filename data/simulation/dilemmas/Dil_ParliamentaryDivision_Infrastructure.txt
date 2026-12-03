@@ -1,0 +1,16 @@
+[dilemma]
+name = Dil_ParliamentaryDivision_Infrastructure
+
+[influences]
+0 = _random_,0.1,0.5
+1 = Stability,0.2+(0.3*x)
+2 = CriticalInfrastructureModernization,0.2+(0.4*x)
+
+[option0]
+OnImplement = CreateGrudge(Stability,0.05,0.9);CreateGrudge(Liberal,-0.06,0.85);CreateGrudge(TradeUnionist,0.06,0.9);CreateGrudge(Conservatives,-0.04,0.9);
+
+[option1]
+OnImplement = CreateGrudge(Stability,0.03,0.95);CreateGrudge(Capitalist,0.05,0.9);CreateGrudge(TradeUnionist,-0.04,0.85);CreateGrudge(Socialist,-0.04,0.85);
+
+[option2]
+OnImplement = CreateGrudge(Democracy,0.08,0.9);CreateGrudge(Stability,-0.04,0.85);CreateGrudge(Liberal,0.05,0.9);CreateGrudge(Conservatives,0.04,0.9);

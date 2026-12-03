@@ -1,0 +1,13 @@
+[config]
+Name = Evt_ForeignCyberIntrusion
+Texture = event89.png
+GUISound = DM4_National Cyber Attack.wav
+MinimunTurn = 4
+OnImplement = CreateGrudge(Evt_ForeignCyberIntrusion,-0.9,0.80);CreateGrudge(_security_,-0.07,0.82);CreateGrudge(ForeignRelations,-0.05,0.85);CreateGrudge(Patriot,-0.08,0.85);
+
+[influences]
+0 = _default_,-0.20
+1 = _random_,0,0.25
+2 = CyberDefenseCommand,0.2-(0.5*x)
+3 = ForeignRelations,-0.1-(0.3*x)
+4 = InternetSpeed,0+(0.2*x)

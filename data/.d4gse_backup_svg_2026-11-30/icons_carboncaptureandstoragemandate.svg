@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="ccs_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#1E293B" />
+  <stop offset="100%" stop-color="#0F172A" />
+  </linearGradient>
+  <linearGradient id="ccs_green" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#10B981" />
+  <stop offset="100%" stop-color="#059669" />
+  </linearGradient>
+  <linearGradient id="ccs_strata" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#334155" />
+  <stop offset="100%" stop-color="#1E293B" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#ccs_bg)" stroke="#ffffff" stroke-width="2.5" />
+  <polygon points="20,54 30,54 28,26 22,26" fill="#ffffff" stroke="#ffffff" stroke-width="1.5" />
+  <path d="M 18 26 C 18 18 32 18 32 26 L 36 26 L 46 36 L 46 54" fill="none" stroke="url(#ccs_green)" stroke-width="3" stroke-linecap="round" />
+  <line x1="46" y1="54" x2="46" y2="78" stroke="url(#ccs_green)" stroke-width="4" stroke-linecap="round" />
+  <polygon points="41,78 51,78 46,84" fill="#ffffff" />
+  <rect x="56" y="60" width="30" height="24" rx="4" fill="url(#ccs_strata)" stroke="#ffffff" stroke-width="1.5" />
+  <circle cx="71" cy="72" r="8" fill="#ffffff" stroke="#ffffff" stroke-width="1.5" />
+  <text x="63" y="75" font-family="Arial, sans-serif" font-size="8" font-weight="bold" fill="#ffffff">CO2</text>
+  <path d="M 52 38 C 58 32 68 32 74 38" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
+  <polygon points="76,34 76,40 70,40" fill="#ffffff" />
+</svg>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="swap_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#1B5E20" />
+  <stop offset="100%" stop-color="#2E7D32" />
+  </linearGradient>
+  <linearGradient id="coin_a" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#FFE082" />
+  <stop offset="100%" stop-color="#FFB300" />
+  </linearGradient>
+  <linearGradient id="coin_b" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#B2DFDB" />
+  <stop offset="100%" stop-color="#00897B" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#swap_bg)" stroke="#ffffff" stroke-width="2.5" />
+  <circle cx="34" cy="50" r="18" fill="url(#coin_a)" stroke="#ffffff" stroke-width="2" />
+  <text x="34" y="57" font-family="Arial, sans-serif" font-size="20" font-weight="bold" fill="#ffffff" text-anchor="middle">$</text>
+  <circle cx="66" cy="50" r="18" fill="url(#coin_b)" stroke="#ffffff" stroke-width="2" />
+  <text x="66" y="57" font-family="Arial, sans-serif" font-size="20" font-weight="bold" fill="#ffffff" text-anchor="middle">¥</text>
+  <path d="M 36,26 C 44,22 56,22 64,26" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+  <polygon points="63,20 72,27 63,33" fill="#ffffff" />
+  <path d="M 64,74 C 56,78 44,78 36,74" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+  <polygon points="37,80 28,73 37,67" fill="#ffffff" />
+</svg>

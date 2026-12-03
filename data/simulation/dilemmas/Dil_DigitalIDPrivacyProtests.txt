@@ -1,0 +1,16 @@
+[dilemma]
+name = Dil_DigitalIDPrivacyProtests
+
+[influences]
+0 = _random_,0.1,0.45
+1 = NationalIdentificationCardDigital,0+(0.6*x)
+2 = Liberal,0.1+(0.3*x)
+
+[option0]
+OnImplement = CreateGrudge(CrimeRate,-0.04,0.9);CreateGrudge(Liberal,-0.10,0.85);CreateGrudge(StateEmployees,0.04,0.9);CreateGrudge(Stability,-0.03,0.85);
+
+[option1]
+OnImplement = CreateGrudge(Liberal,0.08,0.85);CreateGrudge(Democracy,0.04,0.9);CreateGrudge(CrimeRate,0.02,0.9);CreateGrudge(StateEmployees,-0.03,0.9);
+
+[option2]
+OnImplement = CreateGrudge(Technology,0.03,0.9);CreateGrudge(Liberal,0.03,0.85);CreateGrudge(Stability,0.02,0.9);CreateGrudge(Capitalist,0.02,0.9);

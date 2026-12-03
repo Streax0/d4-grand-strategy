@@ -1,0 +1,21 @@
+[config]
+name = france
+guiname = "Francja"
+description = "Francja (Republika Polprezydencka) - scenariusz D4GSE."
+jobtitle = "Premier / Glowa Panstwa"
+
+[stats]
+Population: = "68.1 mln"
+Size: = "551 695 km2"
+Economy: = "D4GSE Grand Strategy"
+Currency: = "EUR"
+Governance: = "Republika Polprezydencka"
+
+[jobs]
+FOREIGNPOLICY = "Minister Spraw Zagranicznych"
+WELFARE = "Minister Polityki Spolecznej"
+ECONOMY = "Minister Gospodarki"
+TAX = "Minister Finansow"
+PUBLICSERVICES = "Minister Uslug Publicznych"
+LAWANDORDER = "Minister Sprawiedliwosci"
+TRANSPORT = "Minister Infrastruktury"

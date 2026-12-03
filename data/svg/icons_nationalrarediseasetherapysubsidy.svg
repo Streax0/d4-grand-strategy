@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="bg_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#3B0764" />
+  <stop offset="100%" stop-color="#4A044E" />
+  </linearGradient>
+  <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#E879F9" />
+  <stop offset="100%" stop-color="#F43F5E" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#bg_grad)" stroke="#ffffff" stroke-width="2.5" />
+  <path d="M 32,22 C 48,36 48,46 32,60 C 48,74 48,84 32,88" fill="none" stroke="url(#grad)" stroke-width="3" stroke-linecap="round" />
+  <path d="M 68,22 C 52,36 52,46 68,60 C 52,74 52,84 68,88" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+  <line x1="38" y1="30" x2="62" y2="30" stroke="#ffffff" stroke-width="2" />
+  <line x1="38" y1="52" x2="62" y2="52" stroke="#ffffff" stroke-width="2" />
+  <line x1="38" y1="68" x2="62" y2="68" stroke="#ffffff" stroke-width="2" />
+  <circle cx="50" cy="46" r="14" fill="#ffffff" stroke="#ffffff" stroke-width="2" />
+  <rect x="47" y="38" width="6" height="16" fill="#ffffff" />
+  <rect x="42" y="43" width="16" height="6" fill="#ffffff" />
+  <polygon points="50,18 52,22 56,22 53,25 54,29 50,26 46,29 47,25 44,22 48,22" fill="#ffffff" />
+</svg>

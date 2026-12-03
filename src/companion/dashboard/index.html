@@ -1,0 +1,1661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Democracy 4 GSE — Parliament Overhaul Dashboard</title>
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --bg-panel: #1e293b;
+      --bg-card: #24324a;
+      --border-color: #334155;
+      --accent-gold: #f59e0b;
+      --accent-cyan: #06b6d4;
+      --color-for: #10b981;
+      --color-against: #ef4444;
+      --color-abstain: #64748b;
+      --color-minister: #fbbf24;
+      --color-rebel: #f43f5e;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; }
+    body { background-color: var(--bg-dark); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+
+    /* Header */
+    header {
+      background-color: var(--bg-panel);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+    }
+    .brand-title { display: flex; align-items: center; gap: 12px; }
+    .brand-badge { background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; font-weight: 800; font-size: 11px; padding: 4px 8px; border-radius: 4px; letter-spacing: 0.5px; }
+    .brand-name { font-size: 18px; font-weight: 700; color: #fff; letter-spacing: 0.5px; }
+    .header-metrics { display: flex; gap: 16px; align-items: center; }
+    .metric-badge {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      padding: 6px 14px;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .metric-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
+    .metric-value { font-size: 14px; font-weight: 700; color: #fff; }
+
+    /* Main Container */
+    main { flex: 1; padding: 18px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; max-width: 1680px; margin: 0 auto; width: 100%; }
+
+    .panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; }
+    .panel-title { font-size: 15px; font-weight: 700; color: var(--accent-gold); display: flex; align-items: center; gap: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    /* Hemicycle SVG */
+    .hemicycle-container {
+      position: relative;
+      background: radial-gradient(circle at 50% 90%, #1e2d48, #141f33 70%);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 12px;
+      min-height: 380px;
+    }
+    svg.hemicycle-svg { width: 100%; height: 100%; max-height: 360px; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.4)); }
+    .seat-node { cursor: pointer; transition: transform 0.15s ease, filter 0.15s ease; }
+    .seat-node:hover { transform: scale(1.6); filter: brightness(1.4); }
+
+    /* Member Tooltip / Dossier */
+    #mpDossier {
+      background-color: var(--bg-card);
+      border: 1px solid var(--accent-cyan);
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 12px;
+      min-height: 52px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Voting Progress & Outcome */
+    .outcome-card {
+      padding: 16px;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border: 2px solid transparent;
+      transition: all 0.3s ease;
+    }
+    .outcome-passed { background: linear-gradient(135deg, rgba(16,185,129,0.15), rgba(5,150,105,0.05)); border-color: var(--color-for); }
+    .outcome-defeated { background: linear-gradient(135deg, rgba(239,68,68,0.15), rgba(220,38,38,0.05)); border-color: var(--color-against); }
+    .outcome-neutral { background: var(--bg-card); border-color: var(--border-color); }
+    .outcome-headline { font-size: 20px; font-weight: 800; letter-spacing: 0.5px; display: flex; justify-content: space-between; align-items: center; }
+
+    /* Progress Bar */
+    .vote-bar-wrap { position: relative; height: 28px; background-color: #0f172a; border-radius: 6px; overflow: hidden; display: flex; border: 1px solid var(--border-color); }
+    .vote-bar-seg { height: 100%; transition: width 0.4s ease; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; overflow: hidden; white-space: nowrap; text-overflow: clip; }
+    .seg-for { background: linear-gradient(90deg, #10b981, #059669); }
+    .seg-against { background: linear-gradient(90deg, #ef4444, #dc2626); }
+    .seg-abstain { background: linear-gradient(90deg, #64748b, #475569); }
+    .majority-line { position: absolute; top: 0; bottom: 0; width: 2px; background-color: #fff; z-index: 10; box-shadow: 0 0 6px #fff; }
+
+    /* Party Breakdown Rows */
+    .party-breakdown-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; }
+    .party-row {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+    .party-tag { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+    .party-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    .party-votes { display: flex; gap: 12px; font-weight: 700; font-size: 12px; }
+    .tag-for { color: var(--color-for); }
+    .tag-against { color: var(--color-against); }
+    .tag-abstain { color: var(--color-abstain); }
+    .tag-rebels { color: var(--color-rebel); background: rgba(244,63,94,0.15); padding: 2px 6px; border-radius: 4px; }
+
+    /* Ticker / Logs */
+    .audit-ticker {
+      background-color: #0f172a;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 12px;
+      max-height: 110px;
+      overflow-y: auto;
+      color: var(--text-muted);
+    }
+    .ticker-alert { color: #f87171; font-weight: 600; margin-bottom: 4px; }
+    .ticker-success { color: #34d399; font-weight: 600; margin-bottom: 4px; }
+
+    /* Tabs Section */
+    .controls-panel { grid-column: span 2; }
+    .tab-nav { display: flex; gap: 8px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn:hover { color: #fff; background-color: var(--bg-card); }
+    .tab-btn.active { color: #000; background-color: var(--accent-gold); font-weight: 700; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: grid; gap: 14px; }
+
+    /* Form Controls */
+    .control-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+    .form-label { color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 11px; }
+    select, input[type="text"], input[type="number"], input[type="range"] {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      outline: none;
+    }
+    select:focus, input:focus { border-color: var(--accent-gold); }
+
+    /* Action Buttons */
+    .btn {
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      transition: all 0.2s;
+    }
+    .btn-gold { background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; }
+    .btn-gold:hover { filter: brightness(1.15); box-shadow: 0 0 12px rgba(245,158,11,0.4); }
+    .btn-cyan { background: linear-gradient(135deg, #06b6d4, #0891b2); color: #000; }
+    .btn-cyan:hover { filter: brightness(1.15); box-shadow: 0 0 12px rgba(6,182,212,0.4); }
+    .btn-outline { background: transparent; border: 1px solid var(--border-color); color: var(--text-main); }
+    .btn-outline:hover { background-color: var(--bg-card); border-color: var(--accent-gold); }
+
+    /* History Table */
+    table.history-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.history-table th, table.history-table td { padding: 8px 12px; border-bottom: 1px solid var(--border-color); text-align: left; }
+    table.history-table th { background-color: var(--bg-card); color: var(--accent-gold); font-size: 11px; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header Navigation -->
+  <header>
+    <div class="brand-title">
+      <span class="brand-badge">D4GSE OVERHAUL</span>
+      <span class="brand-name">IZBA PARLAMENTARNA &amp; GŁOSOWANIA (PARLIAMENT DIVISION)</span>
+    </div>
+    <div class="header-metrics">
+      <div class="metric-badge" id="hdrGameStatusBadge" style="border-color: #10b981;">
+        <span class="metric-label">STATUS GRY DEMOCRACY 4</span>
+        <span class="metric-value" id="hdrGameStatus" style="color: #10b981; font-size: 13px;">🟢 POŁĄCZONO</span>
+      </div>
+      <div class="metric-badge">
+        <span class="metric-label">Mandaty (Assembly)</span>
+        <span class="metric-value" id="hdrSeats">460 Mandatów</span>
+      </div>
+      <div class="metric-badge">
+        <span class="metric-label">Status Rządu (Majority)</span>
+        <span class="metric-value" id="hdrMajority">Analiza...</span>
+      </div>
+      <div class="metric-badge">
+        <span class="metric-label">Stabilność Koalicji</span>
+        <span class="metric-value" id="hdrStability" style="color: #10b981;">88.5% (STABLE)</span>
+      </div>
+      <div class="metric-badge">
+        <span class="metric-label">Kapitał Polityczny (PC)</span>
+        <span class="metric-value" id="hdrPC" style="color: #fbbf24;">100 PC</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Active Legislative Session Alert Banner -->
+  <div id="pendingAlertBanner" style="display: none; background: linear-gradient(90deg, #991b1b, #7f1d1d); border-bottom: 2px solid #ef4444; padding: 10px 24px; color: #fff; justify-content: space-between; align-items: center; box-shadow: 0 4px 10px rgba(0,0,0,0.3);">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <span style="font-size: 22px;">🏛️</span>
+      <div>
+        <strong style="font-size: 14px; letter-spacing: 0.5px;" id="pendingAlertTitle">SALA POSIEDZEŃ SEJMU: WYKRYTO PROJEKTY USTAW OCZEKUJĄCE NA GŁOSOWANIE!</strong>
+        <div style="font-size: 12px; opacity: 0.9;" id="pendingAlertSub">Decyzje z gry zostały wstrzymane. Wymagana większość głosów posłów.</div>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px;">
+      <button class="btn btn-gold" onclick="focusPendingBill()" style="font-size: 12px; padding: 6px 14px;">🗳️ Rozpocznij Głosowanie Sejmowe</button>
+    </div>
+  </div>
+
+  <!-- Main Grid Workspace -->
+  <main>
+    <!-- Left Panel: Interactive Hemicycle Visualization -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title">&#9878; Sala Posiedzeń Sejmu (Chamber Hemicycle)</span>
+        <span style="font-size: 12px; color: var(--text-muted);" id="hemicycleLegend">Kliknij posła, by zobaczyć profil</span>
+      </div>
+
+      <!-- Wykres Rozkładu Mandatów Sejmu (Chamber Seats Breakdown Chart) -->
+      <div class="chamber-breakdown-card" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 15px;">📊</span>
+            <strong style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--accent-gold);">Rozkład Miejsc w Sejmie (460 Mandatów)</strong>
+          </div>
+          <div id="majorityStatusPill" style="font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 4px; background: rgba(245,158,11,0.2); color: #fbbf24;">
+            Większość: 231 mandatów
+          </div>
+        </div>
+
+        <!-- Segmented Seats Bar Chart -->
+        <div style="position: relative; height: 26px; background-color: #0f172a; border-radius: 6px; overflow: hidden; display: flex; border: 1px solid var(--border-color);" id="seatsBarWrap">
+          <div id="seatsBarSegments" style="display: flex; width: 100%; height: 100%;">
+            <!-- Populated dynamically: party segments -->
+          </div>
+          <div class="majority-line" id="chamberMajorityLine" style="left: 50.2%; z-index: 10;" title="Większość bezwzględna: 231 mandatów">
+            <span style="position: absolute; top: 1px; left: -16px; font-size: 9px; font-weight: 800; color: #fff; background: rgba(0,0,0,0.8); padding: 1px 3px; border-radius: 2px;">231</span>
+          </div>
+        </div>
+
+        <!-- Party Seats Legend & Summary -->
+        <div id="seatsLegendRow" style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; align-items: center;">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <div class="hemicycle-container">
+        <svg id="hemicycleSvg" class="hemicycle-svg" viewBox="0 0 800 420"></svg>
+      </div>
+
+      <div id="mpDossier">
+        <div>
+          <strong id="dossierName">Wskaż lub kliknij mandat posła</strong>
+          <div id="dossierParty" style="color: var(--text-muted); font-size: 11px;">Przynależność partyjna, frakcja, lojalność i stanowisko rządowe</div>
+        </div>
+        <div id="dossierVote" style="text-align: right; font-weight: 700;"></div>
+      </div>
+    </section>
+
+    <!-- Right Panel: Division Outcome & Progress -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title">&#128220; Przebieg Głosowania &amp; Wyniki (Tally)</span>
+        <span style="font-size: 12px; color: var(--text-muted);" id="divisionRuleBadge">Zwykła większość</span>
+      </div>
+
+      <!-- Result Banner -->
+      <div id="outcomeCard" class="outcome-card outcome-neutral">
+        <div class="outcome-headline">
+          <span id="outcomeStatus">⏳ OCZEKUJE NA GŁOSOWANIE SEJMU</span>
+          <span id="outcomeMargin" style="font-size: 13px; opacity: 0.85;">Wybierz większość i zarządzaj głosowanie</span>
+        </div>
+        <div style="font-size: 13px; margin-top: 4px;" id="outcomeBillTitle">Wybierz projekt ustawy z listy.</div>
+        <button id="btnApplyVerdict" class="btn btn-gold" onclick="syncSavegame()" style="display: none; margin-top: 10px; width: 100%;">⚡ Wprowadź werdykt dla tej ustawy do gry</button>
+        <button id="btnApplyBatch" class="btn btn-primary" onclick="syncBatchSavegame()" style="display: none; margin-top: 6px; width: 100%; background: #2563eb; color: #fff; font-weight: 700; border: none; padding: 10px;">📦 Zastosuj pakiet werdyktów do gry (<span id="batchCount">0</span>)</button>
+      </div>
+
+      <!-- Live Semicircular / Segmented Progress Bar -->
+      <div class="vote-bar-wrap" style="position: relative;">
+        <div id="voteBarPlaceholder" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--text-muted); font-weight: 600; letter-spacing: 0.5px; pointer-events: none;">
+          ⏳ OCZEKUJE NA GŁOSOWANIE — KLIKNIJ [ ZARZĄDŹ GŁOSOWANIE WIĘKSZOŚCIĄ ]
+        </div>
+        <div id="barFor" class="vote-bar-seg seg-for" style="width: 0%;"></div>
+        <div id="barAbstain" class="vote-bar-seg seg-abstain" style="width: 0%;"></div>
+        <div id="barAgainst" class="vote-bar-seg seg-against" style="width: 0%;"></div>
+        <div class="majority-line" style="left: 50%;" title="50% Majority Threshold"></div>
+      </div>
+
+      <!-- Party Vote Breakdown List -->
+      <div class="party-breakdown-list" id="partyBreakdownList">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <!-- Rebellions and Ministerial Resignations Audit -->
+      <div class="audit-ticker" id="auditTicker">
+        <div class="ticker-success">&bull; Parliamentary Chamber open. All standing orders in effect.</div>
+      </div>
+    </section>
+
+    <!-- Bottom Controls & Tabs -->
+    <section class="panel controls-panel">
+      <div class="tab-nav">
+        <button class="tab-btn active" onclick="switchTab('tabVoting')">&#9879; Głosowanie nad Ustawami (Legislative Division)</button>
+        <button class="tab-btn" onclick="switchTab('tabWhips')">&#9889; Dyscyplina Klubowa / Whip (Party Whips)</button>
+        <button class="tab-btn" onclick="switchTab('tabNegotiate')">&#129309; Pakt Koalicyjny &amp; Negocjacje</button>
+        <button class="tab-btn" onclick="switchTab('tabHistory')">&#128218; Dziennik Ustaw (History)</button>
+      </div>
+
+      <!-- Tab 1: Voting Controls -->
+      <div id="tabVoting" class="tab-pane active">
+        <div class="control-grid">
+          <div class="form-group">
+            <label class="form-label">Projekt Ustawy (Legislative Bill)</label>
+            <select id="billSelect" onchange="onBillChange()">
+              <!-- Populated dynamically -->
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Zasada Większości Głosów (Majority Rule)</label>
+            <select id="ruleSelect">
+              <option value="SIMPLE" selected>Zwykła większość (> 50% głosów oddanych ZA)</option>
+              <option value="ABSOLUTE">Bezwzględna większość (> 50% wszystkich posłów w izbie)</option>
+              <option value="TWO_THIRDS">Większość kwalifikowana 2/3 (≥ 66.7% głosów)</option>
+              <option value="THREE_FIFTHS">Większość 3/5 (≥ 60.0% głosów)</option>
+            </select>
+          </div>
+          <div class="form-group" style="justify-content: flex-end;">
+            <div style="display: flex; gap: 8px;">
+              <button class="btn btn-gold" onclick="runDivision()" style="flex: 2;">🗳️ ZARZĄDŹ GŁOSOWANIE WIĘKSZOŚCIĄ</button>
+              <button class="btn btn-cyan" onclick="refreshFromGame()" title="Odśwież i wczytaj najnowsze zmiany z zapisu gry" style="flex: 1;">🔄 Wczytaj z gry</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Party Whips -->
+      <div id="tabWhips" class="tab-pane">
+        <div class="control-grid" id="whipControlsGrid">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Tab 3: Coalition Negotiations -->
+      <div id="tabNegotiate" class="tab-pane">
+        <!-- Section A: Formal Coalition Pact Management -->
+        <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span style="font-size: 16px;">🤝</span>
+              <strong style="font-size: 14px; color: var(--color-gold);">PAKT KOALICYJNY &amp; WIĘKSZOŚĆ SEJMOWA</strong>
+            </div>
+            <span id="coalitionStatusBadge" style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 6px; background: rgba(59, 130, 246, 0.2); color: #60a5fa;">
+              Analiza większości...
+            </span>
+          </div>
+          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.4;">
+            Wybory ustalają skład parlamentu na całą kadencję. Żadna partia nie wchodzi do koalicji automatycznie bez Twojej decyzji. Jako Premier możesz zawrzeć Pakt Koalicyjny z partią opozycyjną, aby zapewnić rządowi większość 231+ mandatów.
+          </p>
+          <div id="coalitionPartiesGrid" style="display: flex; flex-direction: column; gap: 8px;">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Section B: Tactical Concessions & Horse Trading -->
+        <div style="font-weight: 700; font-size: 13px; color: var(--text-light); margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+          <span>⚖️</span>
+          <span>TAKTYCZNE KONCESJE USTAWOWE (GŁOSOWANIE AD-HOC)</span>
+        </div>
+        <div class="control-grid">
+          <div class="form-group">
+            <label class="form-label">Podmiot docelowy (Partia, Frakcja lub Poseł)</label>
+            <select id="negTargetSelect">
+              <!-- Populated dynamically -->
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Instrument koncesji</label>
+            <select id="negTypeSelect" onchange="updateConcessionCostDisplay()">
+              <option value="POLICY_CONCESSION">Kompromis / Poprawka programowa (15 PC)</option>
+              <option value="SPENDING_PROMISE">Dotacja celowa dla okręgu (18 PC)</option>
+              <option value="MINISTERIAL_PORTFOLIO">Teka ministerialna w rządzie (20 PC)</option>
+              <option value="WHIP_RELIEF">Zwolnienie z dyscypliny / Wolny głos (10 PC)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Hojność / Skala ustępstwa (<span id="negValueLabel">0.60</span>)</label>
+            <input type="range" id="negValueRange" min="0.2" max="1.0" step="0.1" value="0.6" oninput="document.getElementById('negValueLabel').innerText = this.value">
+          </div>
+        </div>
+        <div style="display: flex; gap: 12px; margin-top: 8px;">
+          <button id="btnOfferConcession" class="btn btn-gold" onclick="submitNegotiation()">🤝 Zaoferuj Koncesję (-15 PC)</button>
+          <button class="btn btn-cyan" onclick="loadDealSuggestions()">💡 Doradca AI (Sugeruj Koncesje)</button>
+        </div>
+        <div id="negSuggestionsArea" style="margin-top: 10px; display: flex; flex-direction: column; gap: 6px;"></div>
+      </div>
+
+      <!-- Tab 4: History Table -->
+      <div id="tabHistory" class="tab-pane">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Bill ID</th>
+              <th>Status</th>
+              <th>FOR</th>
+              <th>AGAINST</th>
+              <th>ABS</th>
+              <th>Majority Rule</th>
+              <th>Resignations / Rebels</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let globalState = null;
+    let globalBills = [];
+
+    // Switch Tabs
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      const activeBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.getAttribute('onclick').includes(tabId));
+      if (activeBtn) activeBtn.classList.add('active');
+      const targetPane = document.getElementById(tabId);
+      if (targetPane) targetPane.classList.add('active');
+    }
+
+    // Fetch initial state and bills
+    async function initDashboard() {
+      try {
+        const [stateRes, billsRes] = await Promise.all([
+          fetch('/api/state'),
+          fetch('/api/bills')
+        ]);
+        globalState = await stateRes.json();
+        const billsData = await billsRes.json();
+        globalBills = billsData.bills || [];
+
+        renderState(globalState);
+        populateBillsDropdown(globalBills);
+        populateWhipControls(globalState);
+        populateNegotiationTargets(globalState);
+      } catch (err) {
+        console.error("Dashboard initialization error:", err);
+      }
+    }
+
+    function focusPendingBill() {
+      if (globalState && globalState.pending_proposals && globalState.pending_proposals.length > 0) {
+        const first = globalState.pending_proposals[0];
+        const select = document.getElementById('billSelect');
+        if (select) {
+          select.value = first.bill_id;
+          onBillChange();
+        }
+        switchTab('tabVoting');
+      }
+    }
+
+    let lastTurnNumber = null;
+    let lastPendingCount = null;
+    let lastVerdictsCount = null;
+    let lastRenderedVersion = null;
+    let lastRenderedResultId = null;
+
+    // Auto-poll savegame status smoothly every 1.5 seconds (non-blocking lightweight state sync)
+    setInterval(async () => {
+      try {
+        const res = await fetch('/api/state');
+        if (res.ok) {
+          const freshState = await res.json();
+          const turnChanged = (lastTurnNumber !== null && freshState.turn_number !== lastTurnNumber);
+          const countChanged = (lastPendingCount !== null && freshState.pending_count !== lastPendingCount);
+          const verdictsChanged = (lastVerdictsCount !== null && freshState.pending_verdicts_count !== lastVerdictsCount);
+          const needsBillRefresh = turnChanged || countChanged || verdictsChanged || (!globalBills || globalBills.length === 0);
+
+          lastTurnNumber = freshState.turn_number;
+          lastPendingCount = freshState.pending_count;
+          lastVerdictsCount = freshState.pending_verdicts_count;
+
+          renderState(freshState);
+
+          if (needsBillRefresh) {
+            const bRes = await fetch('/api/bills');
+            if (bRes.ok) {
+              const bData = await bRes.json();
+              globalBills = bData.bills || [];
+              populateBillsDropdown(globalBills);
+            }
+          }
+        }
+      } catch (e) {}
+    }, 1500);
+
+    function renderState(state) {
+      if (!state) return;
+      globalState = state;
+
+      // Game status badge
+      const statusBadge = document.getElementById('hdrGameStatusBadge');
+      const statusText = document.getElementById('hdrGameStatus');
+      if (statusBadge && statusText) {
+        if (!state.game_process_running) {
+          statusBadge.style.borderColor = '#ef4444';
+          statusText.style.color = '#ef4444';
+          statusText.innerText = '🔴 GRA WYŁĄCZONA';
+        } else if (!state.country_selected) {
+          statusBadge.style.borderColor = '#f59e0b';
+          statusText.style.color = '#f59e0b';
+          statusText.innerText = '🟡 WYBIERZ KRAJ W GRZE';
+        } else {
+          statusBadge.style.borderColor = '#10b981';
+          statusText.style.color = '#10b981';
+          const turn = state.turn_number ? ` (Tura ${state.turn_number})` : '';
+          statusText.innerText = `🟢 ${state.country_name || 'Gra'}${turn}`;
+        }
+      }
+
+      // Header Metrics
+      document.getElementById('hdrSeats').innerText = `${state.total_seats} Mandatów`;
+      document.getElementById('hdrMajority').innerText = state.is_majority_government ?
+        `Większość Rządowa (${state.government_seats})` : `Rząd Mniejszościowy (${state.government_seats})`;
+      
+      const stab = state.coalition_stability;
+      const stabPct = Math.round(stab.stability_index * 100);
+      const stabElem = document.getElementById('hdrStability');
+      stabElem.innerText = `${stabPct}% (${stab.is_stable ? 'STABILNY' : 'KRUCHY'})`;
+      stabElem.style.color = stab.is_stable ? '#10b981' : '#ef4444';
+
+      document.getElementById('hdrPC').innerText = `${state.pc_balance} PC`;
+
+      // Pending Bills Alert Banner
+      const pendingBanner = document.getElementById('pendingAlertBanner');
+      if (pendingBanner) {
+        if (state.pending_count > 0) {
+          pendingBanner.style.display = 'flex';
+          document.getElementById('pendingAlertTitle').innerText = `SEJMOWA KOLEJKA USTAW: ${state.pending_count} PROJEKT(ÓW) W TOKU OBRAD!`;
+          document.getElementById('pendingAlertSub').innerText = `Zgłoszone ustawy oczekują na decyzję Sejmu. Możesz głosować i zatwierdzać pojedynczo lub pakietem.`;
+        } else {
+          pendingBanner.style.display = 'none';
+        }
+      }
+
+      // Batch sync button visibility - hidden because verdicts apply automatically
+      const btnBatch = document.getElementById('btnApplyBatch');
+      if (btnBatch) {
+        btnBatch.style.display = 'none';
+      }
+
+      // Performance Optimization: Skip heavy DOM rebuilds (hemicycle, seat bars, whip controls)
+      // if state_version and last_result haven't changed since last frame.
+      const currentResultId = state.last_result ? state.last_result.bill_id : null;
+      if (lastRenderedVersion !== null && state.state_version === lastRenderedVersion && currentResultId === lastRenderedResultId) {
+        return;
+      }
+      lastRenderedVersion = state.state_version;
+      lastRenderedResultId = currentResultId;
+
+      // Hemicycle Render: show vote colors ONLY if last_result exists for current active bill
+      renderHemicycle(state.seats, !!state.last_result);
+
+      // Render Chamber Seats Bar Chart & Legend
+      renderChamberSeatsBar(state);
+
+      // Render Party Breakdown & Result if present
+      if (state.last_result) {
+        renderDivisionResult(state.last_result);
+      } else {
+        const select = document.getElementById('billSelect');
+        const currentBill = globalBills.find(x => x.bill_id === (select ? select.value : ''));
+        if (currentBill) {
+          resetOutcomeCardToAwaiting(currentBill);
+        } else {
+          renderDefaultBreakdown(state.parties);
+        }
+      }
+
+      // Render History Table
+      renderHistory(state.history || []);
+
+      // Dynamically update Whip Controls, Coalition Manager, and Negotiation Targets
+      if (state.parties) {
+        populateWhipControls(state);
+        populateCoalitionManager(state);
+        populateNegotiationTargets(state);
+      }
+    }
+
+    function renderChamberSeatsBar(state) {
+      const segContainer = document.getElementById('seatsBarSegments');
+      const legendContainer = document.getElementById('seatsLegendRow');
+      const majPill = document.getElementById('majorityStatusPill');
+      if (!segContainer || !state.parties) return;
+
+      segContainer.innerHTML = '';
+      if (legendContainer) legendContainer.innerHTML = '';
+
+      const totalSeats = state.total_seats || 460;
+      const majNeeded = Math.floor(totalSeats / 2) + 1;
+
+      if (majPill) {
+        if (state.is_majority_government) {
+          majPill.innerText = `Większość rządowa: ${state.government_seats} / ${totalSeats} mandatów (Próg: ${majNeeded})`;
+          majPill.style.background = 'rgba(16, 185, 129, 0.2)';
+          majPill.style.color = '#10b981';
+        } else {
+          const missing = majNeeded - state.government_seats;
+          majPill.innerText = `Rząd mniejszościowy: ${state.government_seats} / ${totalSeats} mandatów (brak ${missing})`;
+          majPill.style.background = 'rgba(239, 68, 68, 0.2)';
+          majPill.style.color = '#ef4444';
+        }
+      }
+
+      Object.entries(state.parties).forEach(([pid, p]) => {
+        if (!p.seats || p.seats <= 0) return; // Never render parties with 0 seats
+        const pct = ((p.seats / totalSeats) * 100).toFixed(1);
+        const color = `rgb(${p.color_rgb.join(',')})`;
+
+        // Bar segment
+        const seg = document.createElement('div');
+        seg.style.width = `${pct}%`;
+        seg.style.height = '100%';
+        seg.style.backgroundColor = color;
+        seg.style.display = 'flex';
+        seg.style.alignItems = 'center';
+        seg.style.justifyContent = 'center';
+        seg.style.fontSize = '11px';
+        seg.style.fontWeight = '700';
+        seg.style.color = '#fff';
+        seg.style.overflow = 'hidden';
+        seg.style.whiteSpace = 'nowrap';
+        seg.title = `${p.name}: ${p.seats} mandatów (${pct}%)`;
+        if (parseFloat(pct) >= 6.0) {
+          seg.innerText = `${p.seats}`;
+        }
+        segContainer.appendChild(seg);
+
+        // Legend item
+        if (legendContainer) {
+          const item = document.createElement('div');
+          item.style.display = 'flex';
+          item.style.alignItems = 'center';
+          item.style.gap = '5px';
+          item.style.background = 'rgba(15, 23, 42, 0.6)';
+          item.style.padding = '3px 8px';
+          item.style.borderRadius = '4px';
+          item.style.border = '1px solid rgba(255, 255, 255, 0.05)';
+
+          let roleTag = '';
+          if (p.status === 'GOVERNMENT_LEAD') roleTag = ' 👑 Rząd';
+          else if (p.status === 'COALITION_PARTNER') roleTag = ' 🤝 Koalicja';
+          else roleTag = ' 🛡️ Opozycja';
+
+          item.innerHTML = `
+            <span style="width: 10px; height: 10px; border-radius: 50%; background: ${color}; display: inline-block;"></span>
+            <strong>${p.name}</strong>: <span>${p.seats} (${pct}%)${roleTag}</span>
+          `;
+          legendContainer.appendChild(item);
+        }
+      });
+    }
+
+    function renderHemicycle(seats, showVoteResults = true) {
+      const svg = document.getElementById('hemicycleSvg');
+      svg.innerHTML = '';
+
+      const legend = document.getElementById('hemicycleLegend');
+      if (legend) {
+        if (showVoteResults) {
+          legend.innerHTML = `
+            <span style="display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 11px;">
+              <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: var(--color-for); display: inline-block;"></span> <span style="color: var(--color-for);">ZA (FOR)</span></span>
+              <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: var(--color-against); display: inline-block;"></span> <span style="color: var(--color-against);">PRZECIW (AGAINST)</span></span>
+              <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: var(--color-abstain); display: inline-block;"></span> <span style="color: var(--color-abstain);">WSTRZYMAŁ SIĘ</span></span>
+              <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--color-minister); display: inline-block;"></span> <span style="color: var(--color-minister);">MINISTER</span></span>
+            </span>
+          `;
+        } else {
+          legend.innerHTML = `<span style="font-size: 11px; color: var(--text-muted);">🏛️ Rozkład mandatów partyjnych | Kliknij posła, by zobaczyć profil</span>`;
+        }
+      }
+
+      if (!seats || seats.length === 0) return;
+
+      const isLargeChamber = seats.length > 200;
+      const seatRadius = isLargeChamber ? '4.0' : '7.5';
+      const strokeNormal = isLargeChamber ? '0.8' : '1.2';
+      const strokeMinister = isLargeChamber ? '2.2' : '2.5';
+
+      seats.forEach(s => {
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', s.x);
+        circle.setAttribute('cy', s.y);
+        circle.setAttribute('r', seatRadius);
+        circle.classList.add('seat-node');
+
+        let fill = s.party_color;
+        let voteLabel = 'Brak głosowania';
+        if (showVoteResults && s.vote) {
+          if (s.vote.choice === 'FOR') {
+            fill = 'var(--color-for)';
+            voteLabel = 'Głos: ZA (FOR)';
+          } else if (s.vote.choice === 'AGAINST') {
+            fill = 'var(--color-against)';
+            voteLabel = 'Głos: PRZECIW (AGAINST)';
+          } else if (s.vote.choice === 'ABSTAIN') {
+            fill = 'var(--color-abstain)';
+            voteLabel = 'Głos: WSTRZYMAŁ SIĘ (ABSTAIN)';
+          }
+        }
+
+        circle.setAttribute('fill', fill);
+        circle.setAttribute('stroke', s.is_minister ? 'var(--color-minister)' : '#0f172a');
+        circle.setAttribute('stroke-width', s.is_minister ? strokeMinister : strokeNormal);
+        circle.setAttribute('title', `${s.name} (${s.party_name}) - ${voteLabel}`);
+
+        // Mouse hover interaction
+        circle.addEventListener('mouseenter', () => showDossier(s, showVoteResults));
+        circle.addEventListener('click', () => {
+          showDossier(s, showVoteResults);
+          const targetSelect = document.getElementById('negTargetSelect');
+          if (targetSelect) {
+            targetSelect.value = `MP:${s.mp_id}`;
+            switchTab('tabNegotiate');
+          }
+        });
+
+        svg.appendChild(circle);
+      });
+    }
+
+    function showDossier(s, showVoteResults = true) {
+      document.getElementById('dossierName').innerText = `${s.name} ${s.is_minister ? '👑' : ''}`;
+      const factionText = s.faction_id ? ` • Frakcja: ${s.faction_id}` : '';
+      const portText = s.portfolio ? ` • Teka: ${s.portfolio}` : '';
+      document.getElementById('dossierParty').innerText = `${s.party_name} (Lojalność: ${(s.loyalty * 100).toFixed(0)}%)${factionText}${portText}`;
+
+      const voteElem = document.getElementById('dossierVote');
+      if (showVoteResults && s.vote && s.vote.choice && s.vote.choice !== 'NONE') {
+        const rebelTag = s.vote.is_rebel ? ' 🚨 [BUNTOWNIK]' : '';
+        const choiceLabels = {
+          'FOR': '🟢 GŁOS: ZA (FOR)',
+          'AGAINST': '🔴 GŁOS: PRZECIW (AGAINST)',
+          'ABSTAIN': '⚪ GŁOS: WSTRZYMAŁ SIĘ (ABSTAIN)'
+        };
+        const label = choiceLabels[s.vote.choice] || `Głos: ${s.vote.choice}`;
+        voteElem.innerText = `${label}${rebelTag} (Użyteczność U=${s.vote.utility})`;
+        voteElem.style.color = s.vote.choice === 'FOR' ? 'var(--color-for)' : (s.vote.choice === 'AGAINST' ? 'var(--color-against)' : 'var(--color-abstain)');
+      } else {
+        voteElem.innerText = `Mandat: ${s.party_name}`;
+        voteElem.style.color = 'var(--text-muted)';
+      }
+    }
+
+    function populateBillsDropdown(bills) {
+      const select = document.getElementById('billSelect');
+      if (!select) return;
+
+      const billKey = (bills || []).map(b => b.bill_id).join('|');
+      if (select.dataset.lastKeys === billKey && select.options.length > 0) {
+        return; // Options are completely identical: skip DOM wipe and prevent dropdown jumping
+      }
+      select.dataset.lastKeys = billKey;
+
+      const currentSelected = select.value;
+      select.innerHTML = '';
+
+      if (!bills || bills.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.innerText = '(Brak projektów ustaw w tej turze)';
+        opt.disabled = true;
+        select.appendChild(opt);
+        return;
+      }
+
+      const realProposals = bills.filter(b => b.bill_id !== 'CONFIDENCE-MOTION-OPP');
+      if (realProposals.length === 0) {
+        const optPlaceholder = document.createElement('option');
+        optPlaceholder.value = '';
+        optPlaceholder.innerText = '-- Brak oczekujących projektów z gry (zmień politykę w grze i zakończ turę) --';
+        optPlaceholder.disabled = true;
+        select.appendChild(optPlaceholder);
+      }
+
+      bills.forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b.bill_id;
+        if (b.bill_id === 'CONFIDENCE-MOTION-OPP') {
+          opt.innerText = `🚨 [WOTUM NIEUFNOŚCI] ${b.title}`;
+          opt.style.color = '#f59e0b';
+          opt.style.fontWeight = 'bold';
+        } else {
+          opt.innerText = `🔴 [PROJEKT Z GRY] ${b.title}`;
+          opt.style.fontWeight = 'bold';
+        }
+        select.appendChild(opt);
+      });
+
+      let changed = false;
+      if (currentSelected && bills.some(b => b.bill_id === currentSelected)) {
+        select.value = currentSelected;
+      } else {
+        const firstValid = Array.from(select.options).find(o => !o.disabled);
+        if (firstValid) {
+          select.value = firstValid.value;
+          changed = true;
+        }
+      }
+
+      // Only notify server of change if the selected bill was actually changed, NEVER unconditionally!
+      if (changed && select.value !== currentSelected) {
+        onBillChange();
+      }
+    }
+
+    async function refreshFromGame() {
+      try {
+        const res = await fetch('/api/refresh');
+        if (res.ok) {
+          const freshState = await res.json();
+          renderState(freshState);
+          const bRes = await fetch('/api/bills');
+          if (bRes.ok) {
+            const bData = await bRes.json();
+            globalBills = bData.bills || [];
+            populateBillsDropdown(globalBills);
+          }
+          const pCount = freshState.pending_count || 0;
+          const countryStr = freshState.country_name || 'Democracy 4';
+          const msg = pCount > 0 ?
+            `Wczytano zapis gry (${countryStr})! Wykryto ${pCount} projekt(ów) ustaw oczekujących na decyzję Sejmu.` :
+            `Wczytano zapis gry (${countryStr})! Brak nowych projektów w tej turze (zmień politykę w Democracy 4 i zakończ turę).`;
+          const ticker = document.getElementById('auditTicker');
+          if (ticker) {
+            ticker.innerHTML = `<div class="ticker-success">&bull; ${msg}</div>` + ticker.innerHTML;
+          }
+          alert(msg);
+        }
+      } catch (err) {
+        alert("Błąd odświeżania: " + err);
+      }
+    }
+
+    function onBillChange() {
+      const select = document.getElementById('billSelect');
+      const billId = select.value;
+      const b = globalBills.find(x => x.bill_id === billId);
+      if (!b) return;
+
+      document.getElementById('ruleSelect').value = b.voting_rule || 'SIMPLE';
+
+      // Notify backend of selection and render state with its recorded verdicts if available
+      fetch('/api/select_bill', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bill_id: billId })
+      }).then(res => res.json()).then(data => {
+        if (data.state) {
+          renderState(data.state);
+        }
+      }).catch(() => {
+        resetOutcomeCardToAwaiting(b);
+        if (globalState && globalState.seats) {
+          renderHemicycle(globalState.seats, false);
+        }
+      });
+    }
+
+    function resetOutcomeCardToAwaiting(b) {
+      const card = document.getElementById('outcomeCard');
+      const statusElem = document.getElementById('outcomeStatus');
+      const marginElem = document.getElementById('outcomeMargin');
+      const titleElem = document.getElementById('outcomeBillTitle');
+      const applyBtn = document.getElementById('btnApplyVerdict');
+
+      card.className = 'outcome-card outcome-neutral';
+      statusElem.innerText = '⏳ OCZEKUJE NA GŁOSOWANIE SEJMU';
+      statusElem.style.color = 'var(--accent-gold)';
+
+      marginElem.innerText = 'Wybierz wymaganą większość i kliknij [ 🗳️ ZARZĄDŹ GŁOSOWANIE WIĘKSZOŚCIĄ ]';
+      titleElem.innerText = `${b.title} [Dział: ${b.department}]`;
+
+      if (applyBtn) {
+        applyBtn.style.display = 'none';
+      }
+
+      const placeholder = document.getElementById('voteBarPlaceholder');
+      if (placeholder) placeholder.style.display = 'flex';
+
+      const bFor = document.getElementById('barFor');
+      const bAg = document.getElementById('barAgainst');
+      const bAbs = document.getElementById('barAbstain');
+      if (bFor) { bFor.style.width = '0%'; bFor.innerText = ''; }
+      if (bAg) { bAg.style.width = '0%'; bAg.innerText = ''; }
+      if (bAbs) { bAbs.style.width = '0%'; bAbs.innerText = ''; }
+
+      if (globalState && globalState.parties) {
+        renderDefaultBreakdown(globalState.parties);
+      }
+    }
+
+    function populateWhipControls(state) {
+      const container = document.getElementById('whipControlsGrid');
+      if (!container) return;
+      container.innerHTML = '';
+
+      Object.entries(state.parties).forEach(([pid, p]) => {
+        const card = document.createElement('div');
+        card.className = 'party-row';
+        card.style.flexDirection = 'column';
+        card.style.alignItems = 'stretch';
+        card.style.gap = '8px';
+
+        const isOpposition = (p.status === 'OPPOSITION');
+        const isPartner = (p.status === 'COALITION_PARTNER');
+        const whipLevel = (p.whip && p.whip.whip_level) ? p.whip.whip_level : 'TWO_LINE';
+
+        let statusBadge = `<span style="font-size: 11px; color: var(--color-for); font-weight: 700;">PARTIA RZĄDZĄCA (TWÓJ KLUB)</span>`;
+        if (isPartner) {
+          statusBadge = `<span style="font-size: 11px; color: #06b6d4; font-weight: 700;">KOALICJANT RZĄDOWY</span>`;
+        } else if (isOpposition) {
+          statusBadge = `<span style="font-size: 11px; color: var(--color-against); font-weight: 700;">KLUB OPOZYCYJNY</span>`;
+        }
+
+        const groupsText = p.target_voter_groups && p.target_voter_groups.length ? p.target_voter_groups.join(', ') : 'Brak danych grup wyborców';
+        const groupAffinityText = Object.entries(p.voter_group_affinity || {})
+          .sort((a, b) => b[1] - a[1]).slice(0, 4)
+          .map(([name, value]) => `${name} ${value >= 0 ? '+' : ''}${Number(value).toFixed(2)}`).join(' · ');
+
+        let controlHtml = '';
+        if (isOpposition) {
+          controlHtml = `
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: rgba(15, 23, 42, 0.4); border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.05);">
+              <span style="font-size: 12px; color: var(--text-muted);">🔒 Autonomiczna dyscyplina opozycji:</span>
+              <span style="font-size: 12px; font-weight: 700; color: #94a3b8; background: rgba(100, 116, 139, 0.2); padding: 2px 8px; border-radius: 4px;">
+                ${whipLevel === 'THREE_LINE' ? '3-Line (Ścisła dyscyplina)' : (whipLevel === 'TWO_LINE' ? '2-Line (Standardowa)' : '1-Line (Wolny głos)')}
+              </span>
+            </div>
+          `;
+        } else {
+          controlHtml = `
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <select id="whip_${pid}" onchange="updateWhip('${pid}')" style="flex: 1;">
+                <option value="ONE_LINE" ${whipLevel === 'ONE_LINE' ? 'selected' : ''}>1-Line (Wolny głos / Conscience Vote)</option>
+                <option value="TWO_LINE" ${whipLevel === 'TWO_LINE' ? 'selected' : ''}>2-Line (Standardowa dyscyplina rządowa)</option>
+                <option value="THREE_LINE" ${whipLevel === 'THREE_LINE' ? 'selected' : ''}>3-Line (Bezwzględna dyscyplina partyjna)</option>
+              </select>
+            </div>
+          `;
+        }
+
+        card.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="party-tag">
+              <span class="party-dot" style="background: rgb(${p.color_rgb.join(',')});"></span>
+              <strong>${p.name}</strong> (${p.seats} mandatów)
+            </span>
+            ${statusBadge}
+          </div>
+          <div style="font-size: 11px; color: var(--color-gold); font-weight: 600;">
+            🏛️ ${p.ideology_label || 'Brak profilu'}
+          </div>
+          <div style="font-size: 11px; color: #94a3b8;">
+            👥 <strong>Grupy z bieżącego zapisu:</strong> ${groupsText} (${p.profile_sample_size || 0} wyborców)
+          </div>
+          ${groupAffinityText ? `<div style="font-size: 10px; color: #94a3b8;">Średnia przynależność grupowa: ${groupAffinityText}</div>` : ''}
+          ${p.description ? `<div style="font-size: 11px; color: var(--text-muted); font-style: italic;">${p.description}</div>` : ''}
+          ${controlHtml}
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function populateCoalitionManager(state) {
+      const container = document.getElementById('coalitionPartiesGrid');
+      const badge = document.getElementById('coalitionStatusBadge');
+      if (!container || !badge) return;
+
+      container.innerHTML = '';
+
+      if (state.is_majority_government) {
+        badge.innerText = `🟢 WIĘKSZOŚĆ RZĄDOWA (${state.government_seats} / ${state.total_seats} mandatów)`;
+        badge.style.background = 'rgba(16, 185, 129, 0.2)';
+        badge.style.color = '#10b981';
+      } else {
+        const needed = Math.floor(state.total_seats / 2) + 1 - state.government_seats;
+        badge.innerText = `🟡 RZĄD MNIEJSZOŚCIOWY (${state.government_seats} / ${state.total_seats} mandatów - brak ${needed} do większości)`;
+        badge.style.background = 'rgba(245, 158, 11, 0.2)';
+        badge.style.color = '#f59e0b';
+      }
+
+      Object.entries(state.parties).forEach(([pid, p]) => {
+        const row = document.createElement('div');
+        row.className = 'party-row';
+        row.style.display = 'flex';
+        row.style.alignItems = 'center';
+        row.style.justifyContent = 'space-between';
+        row.style.padding = '10px 14px';
+
+        let actionHtml = '';
+        if (p.status === 'GOVERNMENT_LEAD') {
+          actionHtml = `<span style="font-size: 12px; font-weight: 700; color: #10b981; background: rgba(16, 185, 129, 0.15); padding: 4px 10px; border-radius: 4px;">👑 Lider Koalicji Rządowej</span>`;
+        } else if (p.status === 'COALITION_PARTNER') {
+          actionHtml = `<button class="btn btn-red" onclick="breakCoalitionPact('${pid}')" style="padding: 5px 12px; font-size: 11px;">❌ Zerwij Pakt Koalicyjny</button>`;
+        } else {
+          actionHtml = `<button class="btn btn-cyan" onclick="formCoalitionPact('${pid}')" style="padding: 5px 12px; font-size: 11px;">🤝 Zawrzyj Pakt Koalicyjny (Dołącz do rządu)</button>`;
+        }
+
+        row.innerHTML = `
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span class="party-dot" style="background: rgb(${p.color_rgb.join(',')});"></span>
+              <strong>${p.name}</strong> (${p.seats} mandatów)
+            </div>
+            <div style="font-size: 11px; color: var(--color-gold);">🏛️ ${p.ideology_label || 'Brak profilu'}</div>
+            <div style="font-size: 10px; color: #94a3b8;">👥 Grupy z zapisu: ${p.target_voter_groups && p.target_voter_groups.length ? p.target_voter_groups.join(', ') : 'brak danych'} (${p.profile_sample_size || 0} wyborców)</div>
+          </div>
+          <div>
+            ${actionHtml}
+          </div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    async function formCoalitionPact(pid) {
+      try {
+        const res = await fetch('/api/coalition/form', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ party_id: pid })
+        });
+        const data = await res.json();
+        if (data.result && data.result.message) {
+          const ticker = document.getElementById('auditTicker');
+          if (ticker) {
+            ticker.innerHTML = `<div class="ticker-success">&bull; ${data.result.message}</div>` + ticker.innerHTML;
+          }
+          alert(data.result.message);
+        }
+        if (data.state) {
+          renderState(data.state);
+        }
+      } catch (err) {
+        console.error("Form coalition failed:", err);
+      }
+    }
+
+    async function breakCoalitionPact(pid) {
+      if (!confirm("Czy na pewno chcesz zerwać pakt koalicyjny z tą partią? Przejdzie ona do opozycji.")) return;
+      try {
+        const res = await fetch('/api/coalition/break', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ party_id: pid })
+        });
+        const data = await res.json();
+        if (data.result && data.result.message) {
+          const ticker = document.getElementById('auditTicker');
+          if (ticker) {
+            ticker.innerHTML = `<div class="ticker-warning">&bull; ${data.result.message}</div>` + ticker.innerHTML;
+          }
+          alert(data.result.message);
+        }
+        if (data.state) {
+          renderState(data.state);
+        }
+      } catch (err) {
+        console.error("Dissolve coalition failed:", err);
+      }
+    }
+
+    function populateNegotiationTargets(state) {
+      const select = document.getElementById('negTargetSelect');
+      select.innerHTML = '';
+
+      // Add Factions
+      Object.values(state.parties).forEach(p => {
+        (p.factions || []).forEach(f => {
+          const opt = document.createElement('option');
+          opt.value = `FACTION:${f.faction_id}`;
+          opt.innerText = `[Faction] ${f.name} (${p.name})`;
+          select.appendChild(opt);
+        });
+      });
+
+      // Add Parties
+      Object.values(state.parties).forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = `PARTY:${p.party_id}`;
+        opt.innerText = `[Party] ${p.name} (${p.seats} seats)`;
+        select.appendChild(opt);
+      });
+
+      // Add Key MPs (Ministers and Caucus Leaders)
+      (state.mps || []).slice(0, 15).forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = `MP:${m.mp_id}`;
+        opt.innerText = `[MP] ${m.name} (${m.party_id})`;
+        select.appendChild(opt);
+      });
+    }
+
+    async function runDivision() {
+      const select = document.getElementById('billSelect');
+      const billId = select ? select.value : '';
+      if (!billId) {
+        alert("Wybierz najpierw projekt ustawy do głosowania!");
+        return;
+      }
+      const rule = document.getElementById('ruleSelect').value;
+
+      try {
+        const res = await fetch('/api/vote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bill_id: billId, voting_rule: rule })
+        });
+        const data = await res.json();
+        const voteRes = data.vote_result;
+
+        if (data.state) {
+          if (data.state.bills) {
+            globalBills = data.state.bills;
+            populateBillsDropdown(globalBills);
+          }
+          renderState(data.state);
+        }
+        if (voteRes) {
+          renderDivisionResult(voteRes);
+        }
+        const ticker = document.getElementById('auditTicker');
+        if (ticker) {
+          ticker.innerHTML = '<div class="ticker-success">&bull; ⚡ Głosowanie Sejmu zakończone — wynik natychmiast zastosowany w Democracy 4 (RAM + zapis)!</div>' + ticker.innerHTML;
+        }
+      } catch (err) {
+        console.error("Division failed:", err);
+      }
+    }
+
+    async function updateWhip(pid) {
+      const level = document.getElementById(`whip_${pid}`).value;
+      try {
+        const res = await fetch('/api/whip', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ party_id: pid, whip_level: level })
+        });
+        const data = await res.json();
+        renderState(data.state);
+      } catch (err) {
+        console.error("Whip update failed:", err);
+      }
+    }
+
+    function getConcessionCost(ctype) {
+      if (ctype === 'MINISTERIAL_PORTFOLIO') return 20;
+      if (ctype === 'SPENDING_PROMISE') return 18;
+      if (ctype === 'WHIP_RELIEF') return 10;
+      return 15;
+    }
+
+    function updateConcessionCostDisplay() {
+      const ctype = document.getElementById('negTypeSelect').value;
+      const cost = getConcessionCost(ctype);
+      const btn = document.getElementById('btnOfferConcession');
+      if (btn) btn.innerText = `🤝 Offer Concession (-${cost} PC)`;
+    }
+
+    async function submitNegotiation() {
+      const rawTarget = document.getElementById('negTargetSelect').value;
+      if (!rawTarget) return;
+      const [targetType, targetId] = rawTarget.split(':');
+      const concessionType = document.getElementById('negTypeSelect').value;
+      const val = parseFloat(document.getElementById('negValueRange').value);
+      const cost = getConcessionCost(concessionType);
+
+      const offer = {
+        offer_id: `OFFER-${Date.now()}`,
+        target_type: targetType,
+        target_id: targetId,
+        concession_type: concessionType,
+        description: `Executive Concession (${concessionType}) offered to ${targetId}`,
+        cost_pc: cost,
+        value: val
+      };
+
+      try {
+        const res = await fetch('/api/negotiate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ offer: offer })
+        });
+        const data = await res.json();
+        const negRes = data.negotiation_result;
+
+        const ticker = document.getElementById('auditTicker');
+        const alertClass = negRes.accepted ? 'ticker-success' : 'ticker-alert';
+        ticker.innerHTML = `<div class="${alertClass}">&bull; ${negRes.dialogue}</div>` + ticker.innerHTML;
+
+        renderState(data.state);
+      } catch (err) {
+        console.error("Negotiation failed:", err);
+      }
+    }
+
+    async function loadDealSuggestions() {
+      try {
+        const res = await fetch('/api/suggestions');
+        const data = await res.json();
+        const area = document.getElementById('negSuggestionsArea');
+        area.innerHTML = '';
+
+        if (!data.suggestions || data.suggestions.length === 0) {
+          area.innerHTML = '<div style="font-size: 12px; color: var(--text-muted);">No urgent concessions needed at current whip levels.</div>';
+          return;
+        }
+
+        data.suggestions.forEach(s => {
+          const div = document.createElement('div');
+          div.className = 'party-row';
+          div.style.padding = '8px 12px';
+          div.innerHTML = `
+            <div>
+              <strong>${s.target_name}</strong>: ${s.description}
+              <div style="font-size: 11px; color: var(--text-muted);">${s.concession_type} • Cost: ${s.cost_pc} PC</div>
+            </div>
+            <button class="btn btn-gold" style="padding: 4px 10px; font-size: 11px;" onclick='acceptSuggestedDeal(${JSON.stringify(s)})'>Offer Deal</button>
+          `;
+          area.appendChild(div);
+        });
+      } catch (err) {
+        console.error("Load suggestions failed:", err);
+      }
+    }
+
+    async function acceptSuggestedDeal(offer) {
+      try {
+        const res = await fetch('/api/negotiate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ offer: offer })
+        });
+        const data = await res.json();
+        const negRes = data.negotiation_result;
+
+        const ticker = document.getElementById('auditTicker');
+        const alertClass = negRes.accepted ? 'ticker-success' : 'ticker-alert';
+        ticker.innerHTML = `<div class="${alertClass}">&bull; ${negRes.dialogue}</div>` + ticker.innerHTML;
+
+        renderState(data.state);
+        loadDealSuggestions();
+      } catch (err) {
+        console.error("Suggested deal failed:", err);
+      }
+    }
+
+    async function syncSavegame() {
+      try {
+        const res = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: "{}" });
+        const data = await res.json();
+        const msg = data.message || (data.success ? "Zsynchronizowano z grą." : "Błąd synchronizacji.");
+        const ticker = document.getElementById('auditTicker');
+        if (ticker) {
+          ticker.innerHTML = `<div class="ticker-success">&bull; ${msg}</div>` + ticker.innerHTML;
+        }
+        showReloadModal("⚡ Decyzja Sejmu Zastosowana!", msg, data.ram_synced);
+        if (data.state) renderState(data.state);
+        // Refresh bills list
+        const bRes = await fetch('/api/bills');
+        if (bRes.ok) {
+          const bData = await bRes.json();
+          globalBills = bData.bills || [];
+          populateBillsDropdown(globalBills);
+        }
+      } catch (err) {
+        alert("Błąd synchronizacji: " + err);
+      }
+    }
+
+    async function syncBatchSavegame() {
+      try {
+        const res = await fetch('/api/sync_batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: "{}" });
+        const data = await res.json();
+        const msg = data.message || (data.success ? "Pakiet ustaw wprowadzony do gry." : "Błąd synchronizacji pakietu.");
+        const ticker = document.getElementById('auditTicker');
+        if (ticker) {
+          ticker.innerHTML = `<div class="ticker-success">&bull; ${msg}</div>` + ticker.innerHTML;
+        }
+        showReloadModal("📦 Pakiet Ustaw Zastosowany!", msg, data.ram_synced);
+        if (data.state) renderState(data.state);
+        // Refresh bills list
+        const bRes = await fetch('/api/bills');
+        if (bRes.ok) {
+          const bData = await bRes.json();
+          globalBills = bData.bills || [];
+          populateBillsDropdown(globalBills);
+        }
+      } catch (err) {
+        alert("Błąd synchronizacji pakietu: " + err);
+      }
+    }
+
+    function renderDivisionResult(result) {
+      const card = document.getElementById('outcomeCard');
+      const statusElem = document.getElementById('outcomeStatus');
+      const marginElem = document.getElementById('outcomeMargin');
+      const applyBtn = document.getElementById('btnApplyVerdict');
+      const btnBatch = document.getElementById('btnApplyBatch');
+
+      // Never show secondary manual save buttons - verdicts are applied automatically
+      if (applyBtn) applyBtn.style.display = 'none';
+      if (btnBatch) btnBatch.style.display = 'none';
+
+      card.classList.remove('outcome-neutral', 'outcome-passed', 'outcome-defeated');
+      const isConfidence = result.is_confidence_motion || result.bill_id === 'CONFIDENCE-MOTION-OPP';
+
+      if (isConfidence) {
+        if (result.passed) {
+          card.classList.add('outcome-defeated');
+          statusElem.innerText = '🚨 WOTUM NIEUFNOŚCI UCHWALONE - UPADEK RZĄDU!';
+          statusElem.style.color = 'var(--color-against)';
+          marginElem.innerText = `Wynik: ${result.for_votes} ZA odwołaniem, ${result.against_votes} PRZECIW. Rząd został odwołany przez Sejm — decyzja wprowadzona do gry.`;
+        } else {
+          card.classList.add('outcome-passed');
+          statusElem.innerText = '🛡️ WOTUM NIEUFNOŚCI ODRZUCONE - RZĄD OBRONIONY';
+          statusElem.style.color = 'var(--color-for)';
+          marginElem.innerText = `Wynik: ${result.for_votes} ZA odwołaniem, ${result.against_votes} PRZECIW odwołaniu. Większość sejmowa obroniła rząd Premiera!`;
+        }
+      } else {
+        if (result.passed) {
+          card.classList.add('outcome-passed');
+          statusElem.innerText = '✅ USTAWA UCHWALONA I WPROWADZONA DO GRY';
+          statusElem.style.color = 'var(--color-for)';
+          marginElem.innerText = `Wynik: ${result.for_votes} ZA, ${result.against_votes} PRZECIW, ${result.abstain_votes} WSTRZYMAŁO SIĘ. Ustawa została natychmiast zapisana i wdrożona w Democracy 4!`;
+        } else {
+          card.classList.add('outcome-defeated');
+          statusElem.innerText = '❌ PROJEKT ODRZUCONY PRZEZ SEJM (WETO)';
+          statusElem.style.color = 'var(--color-against)';
+          marginElem.innerText = `Wynik: ${result.for_votes} ZA, ${result.against_votes} PRZECIW, ${result.abstain_votes} WSTRZYMAŁO SIĘ. Projekt został wycofany z gry, anulowany i zwrócono kapitał polityczny!`;
+        }
+      }
+
+      // Update segmented progress bar
+      const placeholder = document.getElementById('voteBarPlaceholder');
+      if (placeholder) placeholder.style.display = 'none';
+
+      const total = Math.max(1, result.for_votes + result.against_votes + result.abstain_votes);
+      const forPct = (result.for_votes / total) * 100;
+      const againstPct = (result.against_votes / total) * 100;
+      const absPct = (result.abstain_votes / total) * 100;
+
+      const bFor = document.getElementById('barFor');
+      const bAg = document.getElementById('barAgainst');
+      const bAbs = document.getElementById('barAbstain');
+
+      if (bFor) {
+        bFor.style.width = `${forPct}%`;
+        bFor.innerText = forPct >= 8.0 ? `FOR: ${result.for_votes}` : (forPct > 2.0 ? `${result.for_votes}` : '');
+      }
+      if (bAg) {
+        bAg.style.width = `${againstPct}%`;
+        bAg.innerText = againstPct >= 8.0 ? `AGAINST: ${result.against_votes}` : (againstPct > 2.0 ? `${result.against_votes}` : '');
+      }
+      if (bAbs) {
+        bAbs.style.width = `${absPct}%`;
+        bAbs.innerText = absPct >= 8.0 ? `ABS: ${result.abstain_votes}` : (absPct > 2.0 ? `${result.abstain_votes}` : '');
+      }
+
+      // Dynamic Majority Threshold Line Position
+      const majLine = document.querySelector('.majority-line');
+      const ruleBadge = document.getElementById('divisionRuleBadge');
+      let thresholdPct = 50.0;
+      let thresholdLabel = '50% Simple Majority';
+      if (result.majority_rule === 'TWO_THIRDS') {
+        thresholdPct = 66.7;
+        thresholdLabel = '66.7% Two-Thirds Supermajority';
+      } else if (result.majority_rule === 'THREE_FIFTHS') {
+        thresholdPct = 60.0;
+        thresholdLabel = '60.0% Three-Fifths Supermajority';
+      } else if (result.majority_rule === 'ABSOLUTE') {
+        thresholdLabel = '>50% Absolute Majority of Chamber';
+      }
+      if (majLine) {
+        majLine.style.left = `${thresholdPct}%`;
+        majLine.title = `Threshold: ${thresholdLabel}`;
+      }
+      if (ruleBadge) ruleBadge.innerText = thresholdLabel;
+
+      // Update Breakdown List (Parties & Internal Factions)
+      const list = document.getElementById('partyBreakdownList');
+      list.innerHTML = '';
+      const factionsByParty = {};
+      if (result.faction_breakdown) {
+        Object.entries(result.faction_breakdown).forEach(([fid, ftally]) => {
+          const pId = ftally.party_id;
+          if (!factionsByParty[pId]) factionsByParty[pId] = [];
+          factionsByParty[pId].push({ faction_id: fid, ...ftally });
+        });
+      }
+
+      Object.entries(result.party_breakdown).forEach(([pid, tallies]) => {
+        const party = globalState.parties[pid];
+        if (party && party.seats <= 0) return; // Skip 0 seats
+        const pName = party ? party.name : pid;
+        const color = party ? party.color_rgb : [128, 128, 128];
+
+        const row = document.createElement('div');
+        row.className = 'party-row';
+        row.innerHTML = `
+          <span class="party-tag">
+            <span class="party-dot" style="background: rgb(${color.join(',')});"></span>
+            ${pName}
+          </span>
+          <span class="party-votes">
+            <span class="tag-for">FOR: ${tallies.FOR}</span>
+            <span class="tag-against">AGAINST: ${tallies.AGAINST}</span>
+            <span class="tag-abstain">ABS: ${tallies.ABSTAIN}</span>
+            ${tallies.REBELS > 0 ? `<span class="tag-rebels">⚠️ ${tallies.REBELS} Rebels</span>` : ''}
+          </span>
+        `;
+        list.appendChild(row);
+
+        // Render Faction Caucus sub-rows
+        if (factionsByParty[pid] && factionsByParty[pid].length > 0) {
+          factionsByParty[pid].forEach(f => {
+            const facRow = document.createElement('div');
+            facRow.className = 'party-row';
+            facRow.style.marginLeft = '18px';
+            facRow.style.backgroundColor = 'rgba(15, 23, 42, 0.6)';
+            facRow.style.borderLeft = `3px solid rgb(${color.join(',')})`;
+            facRow.style.padding = '4px 10px';
+            facRow.style.fontSize = '12px';
+            facRow.innerHTML = `
+              <span class="party-tag" style="font-weight: 500; font-size: 11px;">
+                ↳ <em>${f.name}</em>
+              </span>
+              <span class="party-votes" style="font-size: 11px;">
+                <span class="tag-for">FOR: ${f.FOR}</span>
+                <span class="tag-against">AGAINST: ${f.AGAINST}</span>
+                <span class="tag-abstain">ABS: ${f.ABSTAIN}</span>
+                ${f.REBELS > 0 ? `<span class="tag-rebels" style="font-size: 10px;">⚠️ ${f.REBELS} Rebels</span>` : ''}
+              </span>
+            `;
+            list.appendChild(facRow);
+          });
+        }
+      });
+
+      // Update Ticker
+      const ticker = document.getElementById('auditTicker');
+      let tickerHtml = '';
+      (result.minister_resignations || []).forEach(min => {
+        tickerHtml += `<div class="ticker-alert">⚠️ FORCED RESIGNATION: ${min} broke collective cabinet responsibility!</div>`;
+      });
+      (result.rebellions || []).forEach(reb => {
+        tickerHtml += `<div style="color: #fbbf24;">&bull; Backbench Rebellion: ${reb.mp_name} (${reb.party_id}) voted ${reb.choice} against party whip.</div>`;
+      });
+      if (!tickerHtml) {
+        tickerHtml = '<div class="ticker-success">&bull; Division concluded with full party discipline and no resignations.</div>';
+      }
+      ticker.innerHTML = tickerHtml;
+    }
+
+    function renderDefaultBreakdown(parties) {
+      const list = document.getElementById('partyBreakdownList');
+      if (!list) return;
+      list.innerHTML = '';
+      Object.entries(parties).forEach(([pid, p]) => {
+        if (!p.seats || p.seats <= 0) return; // Skip 0 seats
+        const row = document.createElement('div');
+        row.className = 'party-row';
+        row.style.flexDirection = 'column';
+        row.style.alignItems = 'stretch';
+        row.style.gap = '4px';
+
+        let statusText = '🛡️ Opozycja';
+        let statusColor = '#ef4444';
+        if (p.status === 'GOVERNMENT_LEAD') {
+          statusText = '👑 Rząd (Twój klub)';
+          statusColor = '#10b981';
+        } else if (p.status === 'COALITION_PARTNER') {
+          statusText = '🤝 Koalicjant';
+          statusColor = '#06b6d4';
+        }
+
+        const groupsText = p.target_voter_groups && p.target_voter_groups.length ? p.target_voter_groups.slice(0, 3).join(', ') : '';
+
+        row.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="party-tag">
+              <span class="party-dot" style="background: rgb(${p.color_rgb.join(',')});"></span>
+              <strong>${p.name}</strong>
+            </span>
+            <span style="font-size: 12px; font-weight: 700; color: ${statusColor};">
+              ${p.seats} mandatów (${statusText})
+            </span>
+          </div>
+          ${p.ideology_label ? `<div style="font-size: 11px; color: var(--color-gold); padding-left: 18px;">🏛️ ${p.ideology_label}</div>` : ''}
+          ${groupsText ? `<div style="font-size: 10px; color: #94a3b8; padding-left: 18px;">👥 Baza: ${groupsText}</div>` : ''}
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function renderHistory(history) {
+      const tbody = document.getElementById('historyTableBody');
+      tbody.innerHTML = '';
+      if (!history || history.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="color: var(--text-muted); text-align: center;">Brak zapisanych głosowań w Dzienniku Ustaw.</td></tr>';
+        return;
+      }
+      history.slice().reverse().forEach(h => {
+        const tr = document.createElement('tr');
+        const isConfidence = (h.bill_id && h.bill_id.includes('CONFIDENCE'));
+        let statusColor = h.passed ? 'var(--color-for)' : 'var(--color-against)';
+        let statusText = h.passed ? 'UCHWALONA' : 'ODRZUCONA';
+        if (isConfidence) {
+          statusText = h.passed ? '🚨 WOTUM PRZYJĘTE (UPADEK RZĄDU)' : '🛡️ WOTUM ODRZUCONE';
+          statusColor = h.passed ? '#ef4444' : '#10b981';
+        }
+        const rebelsCount = (h.rebellions || []).length;
+        const resignCount = (h.minister_resignations || []).length;
+
+        tr.innerHTML = `
+          <td><strong>${h.bill_id}</strong></td>
+          <td style="color: ${statusColor}; font-weight: 700;">${statusText}</td>
+          <td style="color: var(--color-for); font-weight: 700;">${h.for_votes}</td>
+          <td style="color: var(--color-against); font-weight: 700;">${h.against_votes}</td>
+          <td>${h.abstain_votes}</td>
+          <td>${h.majority_rule}</td>
+          <td>${rebelsCount} Buntów / ${resignCount} Dymisji</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function showReloadModal(title, msg, ramSynced = false) {
+      const modal = document.getElementById('saveReloadModal');
+      if (modal) {
+        if (title) document.getElementById('modalReloadTitle').innerText = title;
+        if (msg) document.getElementById('modalReloadMsg').innerText = msg;
+        const ramBox = document.getElementById('modalRamSyncedBox');
+        const reloadBox = document.getElementById('modalReloadBox');
+        if (ramBox && reloadBox) {
+          if (ramSynced) {
+            ramBox.style.display = 'block';
+            reloadBox.style.display = 'none';
+          } else {
+            ramBox.style.display = 'none';
+            reloadBox.style.display = 'block';
+          }
+        }
+        modal.style.display = 'flex';
+      }
+    }
+
+    function closeReloadModal() {
+      const modal = document.getElementById('saveReloadModal');
+      if (modal) modal.style.display = 'none';
+    }
+
+    // Launch on load
+    window.addEventListener('DOMContentLoaded', initDashboard);
+  </script>
+
+  <!-- Modal: Savegame & Live RAM Synchronization Notification -->
+  <div id="saveReloadModal" style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(8px); z-index: 9999; align-items: center; justify-content: center;">
+    <div style="background: #1e293b; border: 2px solid #3b82f6; border-radius: 12px; width: 90%; max-width: 540px; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7); text-align: center;">
+      <div style="font-size: 36px; margin-bottom: 8px;">⚡</div>
+      <h2 style="font-size: 20px; color: #60a5fa; margin-bottom: 12px;" id="modalReloadTitle">Werdykt Sejmu Zastosowany!</h2>
+      <p style="font-size: 13px; color: #cbd5e1; margin-bottom: 20px;" id="modalReloadMsg">Decyzja izby została zsynchronizowana.</p>
+      
+      <!-- Box 1: RAM Synced (Seamless, No Reload Required!) -->
+      <div id="modalRamSyncedBox" style="background: rgba(16, 185, 129, 0.15); border: 1px solid #10b981; border-radius: 8px; padding: 16px; text-align: left; margin-bottom: 24px;">
+        <div style="font-weight: 700; color: #34d399; font-size: 13px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px;">
+          <span>🟢</span>
+          <span>ZSYNCHRONIZOWANO BEZPOŚREDNIO W RAM DEMOCRACY 4!</span>
+        </div>
+        <p style="font-size: 13px; color: #e2e8f0; line-height: 1.5; margin: 0;">
+          Parametry ustawy zostały natychmiast zaktualizowane w pamięci działającego procesu gry oraz zapisane na dysku.<br><br>
+          <b>👉 NIE MUSISZ wchodzić w Esc ani wczytywać zapisu!</b> Po prostu przełącz się do gry i graj dalej.
+        </p>
+      </div>
+
+      <!-- Box 2: Offline / Fallback Reload Instructions -->
+      <div id="modalReloadBox" style="display: none; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 16px; text-align: left; margin-bottom: 24px;">
+        <div style="font-weight: 700; color: #fbbf24; font-size: 13px; margin-bottom: 10px;">⚡ JAK ZASTOSOWAĆ ZMIANY W DEMOCRACY 4:</div>
+        <ol style="font-size: 13px; color: #e2e8f0; margin-left: 20px; display: flex; flex-direction: column; gap: 8px;">
+          <li>Przełącz się na okno gry <b>Democracy 4</b>.</li>
+          <li>Wciśnij klawisz <b>[ Esc ]</b>, aby otworzyć menu główne gry.</li>
+          <li>Wybierz <b>Wczytaj grę (Load Game)</b> &rarr; <b>Autosave</b>.</li>
+          <li>Kliknij <b>Kolejna tura</b> &mdash; gra natychmiast uwzględni werdykt Sejmu!</li>
+        </ol>
+      </div>
+
+      <button class="btn btn-gold" style="width: 100%; padding: 12px; font-size: 14px; font-weight: 700;" onclick="closeReloadModal()">
+        ✅ ROZUMIEM, WRACAM DO GRY
+      </button>
+    </div>
+  </div>
+</body>
+</html>

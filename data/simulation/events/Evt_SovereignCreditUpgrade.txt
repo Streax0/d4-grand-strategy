@@ -1,0 +1,13 @@
+[config]
+Name = Evt_SovereignCreditUpgrade
+Texture = event45.png
+GUISound = DM4_Credit Rating Upgraded.wav
+MinimunTurn = 6
+OnImplement = CreateGrudge(Evt_SovereignCreditUpgrade,-0.9,0.85);CreateGrudge(CurrencyStrength,0.05,0.92);CreateGrudge(BusinessConfidence,0.06,0.90);CreateGrudge(ForeignInvestment,0.05,0.92);CreateGrudge(Capitalist,0.05,0.90);CreateGrudge(DebtCrisis,-0.12,0.88);
+
+[influences]
+0 = _default_,-0.40
+1 = _random_,0,0.2
+2 = SovereignCreditRatingDefenseFund,0+(0.35*x)
+3 = SovereignDebtAmortizationScheme,0+(0.35*x)
+4 = StrategicForeignExchangeReserve,0+(0.25*x)

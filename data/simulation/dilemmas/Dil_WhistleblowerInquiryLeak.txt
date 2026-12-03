@@ -1,0 +1,15 @@
+[dilemma]
+name = Dil_WhistleblowerInquiryLeak
+
+[influences]
+0 = _random_,0.1,0.45
+1 = Corruption,0.15+(0.4*x)
+
+[option0]
+OnImplement = CreateGrudge(Corruption,-0.08,0.9);CreateGrudge(Democracy,0.06,0.9);CreateGrudge(Stability,-0.03,0.85);
+
+[option1]
+OnImplement = CreateGrudge(Corruption,0.05,0.9);CreateGrudge(Democracy,-0.06,0.9);CreateGrudge(Stability,0.03,0.85);
+
+[option2]
+OnImplement = CreateGrudge(Liberal,0.04,0.85);CreateGrudge(Corruption,-0.04,0.85);

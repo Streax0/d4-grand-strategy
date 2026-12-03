@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="bg_grad" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#064E3B" />
+  <stop offset="100%" stop-color="#065F46" />
+  </linearGradient>
+  <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#34D399" />
+  <stop offset="100%" stop-color="#10B981" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#bg_grad)" stroke="#ffffff" stroke-width="2.5" />
+  <rect x="22" y="24" width="56" height="54" rx="5" fill="#ffffff" stroke="#ffffff" stroke-width="2.5" />
+  <rect x="22" y="24" width="56" height="14" fill="#ffffff" />
+  <line x1="34" y1="18" x2="34" y2="28" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+  <line x1="66" y1="18" x2="66" y2="28" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+  <rect x="28" y="44" width="8" height="8" rx="1.5" fill="#ffffff" />
+  <rect x="40" y="44" width="8" height="8" rx="1.5" fill="#ffffff" />
+  <rect x="52" y="44" width="8" height="8" rx="1.5" fill="#ffffff" />
+  <rect x="64" y="44" width="8" height="8" rx="1.5" fill="#ffffff" />
+  <rect x="28" y="58" width="8" height="8" rx="1.5" fill="#ffffff" />
+  <rect x="40" y="58" width="8" height="8" rx="1.5" fill="#ffffff" />
+  <circle cx="68" cy="62" r="5" fill="#ffffff" />
+</svg>

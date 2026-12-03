@@ -1,0 +1,19 @@
+[situation]
+name = Situation_ConstitutionalCrisis
+token = ConstitutionalCrisis
+department = LAWANDORDER
+positive = 0
+start_trigger = 0.58
+stop_trigger = 0.38
+icon = sit_icons_constitutionalcrisis
+
+[influences]
+0 = _default_,0.10
+1 = Democracy,-0.3+(0.4*x)
+2 = Stability,-0.25+(0.3*x)
+3 = ConstitutionalCourtReform,-0.2-(0.3*x)
+
+[effects]
+0 = Stability,-0.07-(0.06*x)
+1 = BusinessConfidence,-0.05-(0.05*x)
+2 = ForeignInvestment,-0.04-(0.05*x)

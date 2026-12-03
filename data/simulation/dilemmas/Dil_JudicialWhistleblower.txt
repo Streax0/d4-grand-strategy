@@ -1,0 +1,13 @@
+[dilemma]
+name = Dil_JudicialWhistleblower
+
+[influences]
+0 = _random_,0.1,0.5
+1 = IndependentAntiCorruptionAgency,0+(0.3*x)
+2 = Corruption,0+(0.35*x)
+
+[option0]
+OnImplement = CreateGrudge(Corruption,-0.08,0.85);CreateGrudge(Democracy,0.06,0.9);CreateGrudge(Liberal,0.08,0.85);CreateGrudge(Stability,-0.05,0.85);CreateGrudge(StateEmployees,-0.06,0.85);
+
+[option1]
+OnImplement = CreateGrudge(Stability,0.04,0.9);CreateGrudge(Liberal,-0.08,0.85);CreateGrudge(Democracy,-0.04,0.9);CreateGrudge(Corruption,0.03,0.85);

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="swf_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#001064" />
+  <stop offset="100%" stop-color="#1A237E" />
+  </linearGradient>
+  <linearGradient id="gold_coin" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#FFF176" />
+  <stop offset="50%" stop-color="#FBC02D" />
+  <stop offset="100%" stop-color="#F57F17" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#swf_bg)" stroke="#ffffff" stroke-width="2.5" />
+  <polygon points="18,36 50,20 82,36" fill="#ffffff" stroke="#ffffff" stroke-width="1.5" />
+  <rect x="22" y="36" width="56" height="4" fill="#ffffff" />
+  <rect x="25" y="40" width="7" height="34" fill="#ffffff" />
+  <rect x="40" y="40" width="7" height="34" fill="#ffffff" />
+  <rect x="53" y="40" width="7" height="34" fill="#ffffff" />
+  <rect x="68" y="40" width="7" height="34" fill="#ffffff" />
+  <rect x="20" y="74" width="60" height="6" fill="#ffffff" />
+  <circle cx="50" cy="56" r="18" fill="url(#gold_coin)" stroke="#ffffff" stroke-width="2" />
+  <circle cx="50" cy="56" r="14" fill="none" stroke="#ffffff" stroke-width="1.2" />
+  <path d="M 42,62 L 48,54 L 54,58 L 62,46" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  <polygon points="58,45 64,45 63,51" fill="#ffffff" />
+</svg>

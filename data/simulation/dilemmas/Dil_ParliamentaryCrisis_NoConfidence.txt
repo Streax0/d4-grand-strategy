@@ -1,0 +1,16 @@
+[dilemma]
+name = Dil_ParliamentaryCrisis_NoConfidence
+
+[influences]
+0 = _random_,0.1,0.5
+1 = Stability,0.4-(0.5*x)
+2 = Corruption,0.1+(0.3*x)
+
+[option0]
+OnImplement = CreateGrudge(Stability,0.08,0.9);CreateGrudge(Democracy,-0.05,0.85);CreateGrudge(Liberal,-0.06,0.85);CreateGrudge(Conservatives,0.05,0.9);
+
+[option1]
+OnImplement = CreateGrudge(Stability,0.04,0.95);CreateGrudge(Socialist,0.05,0.9);CreateGrudge(TradeUnionist,0.05,0.9);CreateGrudge(Capitalist,-0.04,0.85);CreateGrudge(Corruption,0.02,0.9);
+
+[option2]
+OnImplement = CreateGrudge(Democracy,0.09,0.95);CreateGrudge(Stability,-0.08,0.85);CreateGrudge(BusinessConfidence,-0.06,0.85);CreateGrudge(_All_,0.04,0.9);

@@ -1,0 +1,21 @@
+[config]
+name = szwecja
+guiname = "Szwecja"
+description = "Szwecja (Monarchia Konstytucyjna) - scenariusz D4GSE."
+jobtitle = "Premier / Glowa Panstwa"
+
+[stats]
+Population: = "10.5 mln"
+Size: = "D4GSE"
+Economy: = "D4GSE Grand Strategy"
+Currency: = "SEK"
+Governance: = "Monarchia Konstytucyjna"
+
+[jobs]
+FOREIGNPOLICY = "Minister Spraw Zagranicznych"
+WELFARE = "Minister Polityki Spolecznej"
+ECONOMY = "Minister Gospodarki"
+TAX = "Minister Finansow"
+PUBLICSERVICES = "Minister Uslug Publicznych"
+LAWANDORDER = "Minister Sprawiedliwosci"
+TRANSPORT = "Minister Infrastruktury"

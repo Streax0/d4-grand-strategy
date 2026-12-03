@@ -1,0 +1,21 @@
+[config]
+name = polska
+guiname = "Polska"
+description = "Polska (Republika Parlamentarna) - scenariusz D4GSE."
+jobtitle = "Premier / Glowa Panstwa"
+
+[stats]
+Population: = "37.7 mln"
+Size: = "312 696 km2"
+Economy: = "D4GSE Grand Strategy"
+Currency: = "PLN"
+Governance: = "Republika Parlamentarna"
+
+[jobs]
+FOREIGNPOLICY = "Minister Spraw Zagranicznych"
+WELFARE = "Minister Polityki Spolecznej"
+ECONOMY = "Minister Gospodarki"
+TAX = "Minister Finansow"
+PUBLICSERVICES = "Minister Uslug Publicznych"
+LAWANDORDER = "Minister Sprawiedliwosci"
+TRANSPORT = "Minister Infrastruktury"

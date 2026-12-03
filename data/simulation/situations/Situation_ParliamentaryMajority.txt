@@ -1,0 +1,23 @@
+[situation]
+name = Situation_ParliamentaryMajority
+token = ParliamentaryMajority
+department = LAWANDORDER
+positive = 1
+start_trigger = 0.65
+stop_trigger = 0.45
+icon = sit_icons_parliamentarymajority
+
+[influences]
+0 = _default_,0.1
+1 = Stability,0.4+(0.4*x)
+2 = CoalitionAgreementFramework,0.2+(0.3*x)
+3 = ParliamentaryWhipSystem,0.1+(0.2*x)
+4 = ConfidenceAndSupplyProtocol,0.15+(0.2*x)
+5 = Corruption,-0.1-(0.2*x)
+
+[effects]
+0 = Stability,0.06+(0.06*x)
+1 = BusinessConfidence,0.05+(0.05*x)
+2 = Democracy,0.04+(0.04*x)
+3 = _All_,0.05+(0.05*x)
+4 = ForeignInvestment,0.03+(0.04*x)

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="p_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#022C22" />
+  <stop offset="100%" stop-color="#0F766E" />
+  </linearGradient>
+  <linearGradient id="p_arrow" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#34D399" />
+  <stop offset="100%" stop-color="#10B981" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#p_bg)" stroke="#ffffff" stroke-width="2.5" />
+  <rect x="47" y="32" width="6" height="4" rx="1" fill="#ffffff" />
+  <rect x="48" y="36" width="4" height="4" fill="#ffffff" />
+  <rect x="44" y="40" width="12" height="26" rx="3" fill="#ffffff" stroke="#ffffff" stroke-width="1.2" />
+  <circle cx="50" cy="50" r="3" fill="#ffffff" />
+  <circle cx="50" cy="58" r="3" fill="#ffffff" />
+  <path d="M 38 28 L 60 28" fill="none" stroke="url(#p_arrow)" stroke-width="4.5" stroke-linecap="round" />
+  <polygon points="62,24 70,28 62,32" fill="#ffffff" />
+  <path d="M 68 38 L 56 70" fill="none" stroke="url(#p_arrow)" stroke-width="4.5" stroke-linecap="round" />
+  <polygon points="58,74 50,72 53,65" fill="#ffffff" />
+  <path d="M 44 70 L 32 38" fill="none" stroke="url(#p_arrow)" stroke-width="4.5" stroke-linecap="round" />
+  <polygon points="27,38 31,30 36,36" fill="#ffffff" />
+</svg>

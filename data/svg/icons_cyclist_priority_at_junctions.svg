@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100" fill="#ffffff">
+  <circle cx="26" cy="66" r="16" fill="none" stroke="#ffffff" stroke-width="5"/><circle cx="74" cy="66" r="16" fill="none" stroke="#ffffff" stroke-width="5"/><path d="M26 66 44 40h22L52 66zM44 40l-8-14M66 40h10" fill="none" stroke="#ffffff" stroke-width="5"/>
+</svg>

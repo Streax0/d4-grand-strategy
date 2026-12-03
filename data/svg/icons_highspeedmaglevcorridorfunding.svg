@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" version="1.0" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+  <linearGradient id="mag_train_bg" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#020617" />
+  <stop offset="100%" stop-color="#1E1B4B" />
+  </linearGradient>
+  <linearGradient id="mag_body" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#FFFFFF" />
+  <stop offset="100%" stop-color="#E2E8F0" />
+  </linearGradient>
+  <linearGradient id="mag_track" x1="0%" y1="0%" x2="100%" y2="100%">
+  <stop offset="0%" stop-color="#38BDF8" />
+  <stop offset="100%" stop-color="#6366F1" />
+  </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="90" height="90" rx="16" fill="url(#mag_train_bg)" stroke="#ffffff" stroke-width="2.5" />
+  <line x1="12" y1="72" x2="88" y2="72" stroke="url(#mag_track)" stroke-width="4.5" stroke-linecap="round" />
+  <rect x="24" y="74" width="6" height="14" fill="#ffffff" rx="1" />
+  <rect x="70" y="74" width="6" height="14" fill="#ffffff" rx="1" />
+  <line x1="18" y1="68" x2="82" y2="68" stroke="#ffffff" stroke-width="1.8" />
+  <path d="M 16 64 L 62 64 C 74 64 84 56 86 48 C 84 44 76 40 64 40 L 16 40 Z" fill="url(#mag_body)" stroke="#ffffff" stroke-width="1.5" />
+  <path d="M 64 43 C 74 43 80 47 82 50 L 64 50 Z" fill="#ffffff" stroke="#ffffff" stroke-width="1" />
+  <rect x="22" y="44" width="36" height="6" rx="1.5" fill="#ffffff" />
+  <path d="M 16 54 L 66 54 C 74 54 80 52 82 50" fill="none" stroke="#ffffff" stroke-width="2" />
+  <line x1="12" y1="32" x2="48" y2="32" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" />
+  <line x1="18" y1="26" x2="38" y2="26" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" />
+</svg>
