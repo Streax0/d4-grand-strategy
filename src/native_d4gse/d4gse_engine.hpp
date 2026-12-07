@@ -3,12 +3,22 @@
 #define NOMINMAX
 #include <windows.h>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <algorithm>
+#include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
 namespace d4gse::engine {
+
+// S4: pierscieniowy log ostatnich delt neuronow zastosowanych przez most
+// (najnowsze na przodzie, cap 8). Globalny, bo GameBridge jest stanowy const.
+inline std::vector<std::string>& recent_neuron_deltas() {
+    static std::vector<std::string> log;
+    return log;
+}
 
 // Verified RVAs from Democracy4.exe (v1.67 x86, ImageBase = 0x00400000, ASLR enabled)
 constexpr uint32_t RVA_GAME_MODE_STATE       = 0x34E6AC; // int32_t: 1 = active campaign, 2 = main menu
@@ -50,7 +60,6 @@ constexpr uint32_t RVA_ELECTION_SCREEN_FINISH= 0x0FFEF0; // void __fastcall FUN_
 constexpr uint32_t RVA_ELECTION_FINALISE     = 0x1EB010; // void __fastcall FUN_005eb010(SIM_ElectionResults*)
 constexpr uint32_t RVA_VOTER_CALC_VOTE_CHANCE= 0x246840; // void __fastcall FUN_00646840(SIM_Voter*)
 constexpr uint32_t RVA_VOTER_CAST_VOTE       = 0x246C20; // void __fastcall FUN_00646c20(SIM_Voter*)
-
 // Verified Struct Offsets
 namespace off {
 constexpr uint32_t POLICY_VAL            = 0x01C; // float
@@ -188,7 +197,16 @@ public:
         patch[0] = 0xE9;
         const int32_t jmp_rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(detour_addr) - (target_ + 5));
         std::memcpy(patch + 1, &jmp_rel, 4);
-        std::memcpy(reinterpret_cast<void*>(target_), patch, copy_len_);
+        // Two-phase hot patch: write the tail bytes first (while the original byte 0
+        // still heads the original instruction, so no thread executes them as a new
+        // instruction start), then flip byte 0 atomically. Any concurrent thread sees
+        // either the full original instruction or the full JMP - never a torn mix.
+        if (copy_len_ > 1)
+            std::memcpy(reinterpret_cast<void*>(target_ + 1), patch + 1, copy_len_ - 1);
+        FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target_ + 1), copy_len_ - 1);
+        volatile uint8_t* first_byte = reinterpret_cast<volatile uint8_t*>(target_);
+        *first_byte = patch[0]; // x86 guarantees atomicity for an aligned 1-byte store
+        FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target_), copy_len_);
         DWORD ignored = 0;
         VirtualProtect(reinterpret_cast<void*>(target_), copy_len_, old_prot, &ignored);
         FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target_), copy_len_);
@@ -199,6 +217,9 @@ public:
     void remove() {
         if (!installed_)
             return;
+        // Single memcpy un-patch: a thread entering the target mid-restore would see a
+        // torn instruction. Only safe when no thread can be inside the hooked functions
+        // (process/dll teardown); the trampoline is intentionally never freed (see below).
         DWORD old_prot = 0;
         if (VirtualProtect(reinterpret_cast<void*>(target_), copy_len_, PAGE_EXECUTE_READWRITE, &old_prot)) {
             std::memcpy(reinterpret_cast<void*>(target_), original_, copy_len_);
@@ -207,7 +228,9 @@ public:
             FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target_), copy_len_);
         }
         if (trampoline_) {
-            VirtualFree(trampoline_, 0, MEM_RELEASE);
+            // Intentionally leak: another thread may still be executing inside the
+            // trampoline's stolen bytes, so freeing it here is a use-after-free.
+            // The page is reclaimed at process exit.
             trampoline_ = nullptr;
         }
         installed_ = false;
@@ -246,6 +269,9 @@ struct LiveParty {
     float avg_liberal = 0.0f;
     float avg_income = 0.0f;
     int voter_sample = 0;
+    // Share of non-voting / undecided SIM_Voters matching this ideological profile
+    int non_voter_sample = 0;
+    float non_voter_share = 0.0f;
 };
 
 struct ElectionOutcomeInfo {
@@ -342,6 +368,11 @@ public:
 
     bool spend_pc(float delta) {
         return set_pc(get_pc() - delta);
+    }
+
+    bool apply_pc_delta(float delta) {
+        // U3: single atomic write path for PC adjustments
+        return set_pc(get_pc() + delta);
     }
 
     void refresh_top_strip() {
@@ -488,38 +519,62 @@ public:
             out.push_back(std::move(lp));
         }
 
-        // Accumulate live voter ideological samples grouped by party_ptr
+        // Accumulate live voter ideological samples grouped by party_ptr, plus non-voters (party_ptr < 0x10000)
         uintptr_t v_beg = 0, v_end = 0;
         if (safe_read(exe_base + RVA_VOTER_VEC_BEGIN, v_beg) &&
             safe_read(exe_base + RVA_VOTER_VEC_END, v_end) &&
             v_beg >= 0x10000 && v_end >= v_beg) {
             size_t v_count = std::min<size_t>(4096, (v_end - v_beg) / 4);
+            int total_non_voters = 0;
+            // 4 ideological buckets for non-voters: [0]=Green/Lib, [1]=National/Cons, [2]=Market/Lib, [3]=Social/Left
+            int nv_buckets[4] = {0, 0, 0, 0};
             for (size_t i = 0; i < v_count; ++i) {
                 uintptr_t vp = 0;
                 if (!safe_read(v_beg + i * 4, vp) || vp < 0x10000)
                     continue;
                 uintptr_t party_ptr = 0;
-                if (!safe_read(vp + off::VOTER_PARTY_PTR, party_ptr) || party_ptr < 0x10000)
+                safe_read(vp + off::VOTER_PARTY_PTR, party_ptr);
+                float inc = 0.5f, soc = 0.5f, lib = 0.5f;
+                safe_read(vp + off::VOTER_INCOME, inc);
+                safe_read(vp + off::VOTER_SOCIAL, soc);
+                safe_read(vp + off::VOTER_LIBERAL, lib);
+                float finc = inc * 2.0f - 1.0f;
+                float fsoc = soc * 2.0f - 1.0f;
+                float flib = lib * 2.0f - 1.0f;
+                if (party_ptr < 0x10000) {
+                    total_non_voters++;
+                    if (fsoc <= 0.0f && flib >= 0.0f) nv_buckets[0]++;
+                    else if (fsoc > 0.0f && flib < 0.0f) nv_buckets[1]++;
+                    else if (finc >= 0.0f && flib >= 0.0f) nv_buckets[2]++;
+                    else nv_buckets[3]++;
                     continue;
+                }
                 for (auto& lp : out) {
                     if (lp.ptr == party_ptr) {
-                        float inc = 0.5f, soc = 0.5f, lib = 0.5f;
-                        safe_read(vp + off::VOTER_INCOME, inc);
-                        safe_read(vp + off::VOTER_SOCIAL, soc);
-                        safe_read(vp + off::VOTER_LIBERAL, lib);
-                        lp.avg_income += (inc * 2.0f - 1.0f);
-                        lp.avg_social += (soc * 2.0f - 1.0f);
-                        lp.avg_liberal += (lib * 2.0f - 1.0f);
+                        lp.avg_income += finc;
+                        lp.avg_social += fsoc;
+                        lp.avg_liberal += flib;
                         lp.voter_sample++;
                         break;
                     }
                 }
             }
-            for (auto& lp : out) {
+            const float nv_total_ratio = (v_count > 0) ? (static_cast<float>(total_non_voters) / static_cast<float>(v_count)) : 0.0f;
+            for (size_t idx = 0; idx < out.size(); ++idx) {
+                auto& lp = out[idx];
                 if (lp.voter_sample > 0) {
                     lp.avg_income /= static_cast<float>(lp.voter_sample);
                     lp.avg_social /= static_cast<float>(lp.voter_sample);
                     lp.avg_liberal /= static_cast<float>(lp.voter_sample);
+                }
+                if (idx == 0) {
+                    lp.non_voter_sample = total_non_voters;
+                    lp.non_voter_share = nv_total_ratio;
+                } else if (idx <= 4) {
+                    lp.non_voter_sample = nv_buckets[idx - 1];
+                    lp.non_voter_share = (total_non_voters > 0)
+                        ? (static_cast<float>(nv_buckets[idx - 1]) / static_cast<float>(total_non_voters))
+                        : 0.25f;
                 }
             }
         }
@@ -601,12 +656,9 @@ public:
         bool ok = safe_write(base + 0x4C, outcome_code);
         ok &= safe_write(base + 0x58, loss_flag);
         ok &= safe_write(base + 0x64, partner_ptr);
-        if (outcome_code == 1 && partner_ptr == 0) {
-            int32_t pv = 0, ov = 0;
-            if (safe_read(base + 0x18, pv) && safe_read(base + 0x1C, ov) && pv <= ov) {
-                safe_write(base + 0x18, ov + 1);
-            }
-        }
+        // Nie fabrykujemy glosow gracza (wczesniej pv=ov+1) — baner "MAJORITY!
+        // (X% of vote)" liczony z tych pol pokazywal wiecej niz 50% nawet po
+        // przegranej. Uczciwy wynik zostaje, werdykt wyswietla overlay moda.
         return ok;
     }
 
@@ -623,18 +675,42 @@ public:
             !safe_read(exe_base + RVA_NEURON_VEC_END, vec_end) ||
             vec_beg < 0x10000 || vec_end <= vec_beg)
             return fallback;
+        // opti: cache nazwa->ptr (liniowy skan z alokacja MSVC-stringa per neuron
+        // wykonywany raz na nazwe; mapa czyszczona, gdy wektor neuronow zmieni adres).
+        static std::map<std::string, uintptr_t> neuron_ptr_cache;
+        static std::mutex neuron_ptr_cache_mtx;
+        static uintptr_t cache_vec_beg = 0, cache_vec_end = 0;
+        {
+            std::lock_guard<std::mutex> lk(neuron_ptr_cache_mtx);
+            if (cache_vec_beg != vec_beg || cache_vec_end != vec_end) {
+                neuron_ptr_cache.clear();
+                cache_vec_beg = vec_beg;
+                cache_vec_end = vec_end;
+            }
+            const auto it = neuron_ptr_cache.find(name);
+            if (it != neuron_ptr_cache.end()) {
+                float v = fallback;
+                if (safe_read(it->second + off::NEURON_TARG, v) && v >= -1.0f && v <= 2.0f)
+                    return std::clamp(v, 0.0f, 1.0f);
+                return fallback;
+            }
+        }
+        uintptr_t found = 0;
         size_t count = std::min<size_t>(2048, (vec_end - vec_beg) / 4);
         for (size_t i = 0; i < count; ++i) {
             uintptr_t np = 0;
             if (!safe_read(vec_beg + i * 4, np) || np < 0x10000) continue;
             std::string nname = read_msvc_string(np + 0x20);
-            if (nname == name) {
-                float v = fallback;
-                if (safe_read(np + off::NEURON_TARG, v) && v >= -1.0f && v <= 2.0f)
-                    return std::clamp(v, 0.0f, 1.0f);
-                return fallback;
-            }
+            if (nname == name) { found = np; break; }
         }
+        if (!found) return fallback;
+        {
+            std::lock_guard<std::mutex> lk(neuron_ptr_cache_mtx);
+            neuron_ptr_cache[name] = found;
+        }
+        float v = fallback;
+        if (safe_read(found + off::NEURON_TARG, v) && v >= -1.0f && v <= 2.0f)
+            return std::clamp(v, 0.0f, 1.0f);
         return fallback;
     }
 
@@ -662,6 +738,12 @@ public:
         if (std::fabs(delta) < 1e-4f) return false;
         float cur = read_neuron_value(name, -1.0f);
         if (cur < 0.0f) return false;
+        // S4: log ostatnich zastosowanych delt dla zakladki STATYSTYKI.
+        auto& log = recent_neuron_deltas();
+        char entry[96];
+        std::snprintf(entry, sizeof(entry), "%s %+.3f", name.c_str(), delta);
+        log.insert(log.begin(), entry);
+        if (log.size() > 8) log.resize(8);
         return write_neuron_value(name, std::clamp(cur + delta, 0.0f, 1.0f));
     }
 
