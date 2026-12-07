@@ -89,6 +89,21 @@ int main() {
               "def_index: count 3->0, 4->1");
     }
 
+    // 3b. B1 (review opti 2033): wskazniki wektora po grow — end na NOWYM buforze.
+    {
+        using d4gse::parties::grow_vector_ptrs;
+        const uint32_t stary_vb = 0x00710000, stary_ve = 0x0071000C; // 3 partii x 4 B
+        const uint32_t count = 3, grow = 5;
+        const uint32_t nb = 0x009A0000; // nowa alokacja != stary bufor
+        const auto r = grow_vector_ptrs(nb, count, grow);
+        check(r.vb == nb, "grow: begin = nowy bufor");
+        check(r.ve == nb + count * 4, "grow: end przesuniety o count*4 od NOWEGO bufora");
+        check(r.vc == nb + grow * 4, "grow: capacity = nb + grow*4");
+        check(r.ve >= r.vb && r.ve < r.vc, "grow: end wewnatrz nowej alokacji (push bezpieczny)");
+        check(r.ve - r.vb == count * 4 && r.ve != stary_ve, "grow: end roznica wg count, nie stary end");
+        check(r.vb != stary_vb, "grow: begin rozny od zwolnionego starego bufora");
+    }
+
     // 4. E4: rekord mpar| — format i tolerancyjny parser.
     {
         ExtraPartyDef def; def.name = "Zieloni"; def.color_r = 60; def.color_g = 180; def.color_b = 75; def.type = 1;

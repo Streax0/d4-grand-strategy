@@ -19,6 +19,18 @@ constexpr size_t MAX_GUI_NAME = 15;
 constexpr int MIN_PARTIES = 3;
 constexpr int MAX_PARTIES_CAP = 12;
 
+// B1 (review opti 2033): wskazniki wektora partii po grow. End MUSI wskazywac
+// na nowy bufor (nb + count*4), nie na zwolniony stary — inaczej push trafia
+// w freed pamiec, a end wychodzi poza nowa alokacje.
+struct VecGrowResult { uint32_t vb; uint32_t ve; uint32_t vc; };
+inline VecGrowResult grow_vector_ptrs(uint32_t nb, uint32_t count, uint32_t grow_elems) {
+    VecGrowResult r;
+    r.vb = nb;
+    r.ve = nb + count * 4;
+    r.vc = nb + grow_elems * 4;
+    return r;
+}
+
 struct ExtraPartyDef {
     std::string name;              // max 15 znakow (SSO std::string gry)
     int32_t color_r = 0, color_g = 0, color_b = 0;
