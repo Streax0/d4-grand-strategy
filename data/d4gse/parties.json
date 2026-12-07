@@ -1,0 +1,35 @@
+{
+  "_opis": "PARTIE 4+ (wariant C, etap E2). DLL dosponuje kolejne partie, gdy licznik oportunizmu menedzera partii przekroczy THIRD_PARTY_HIGHER_THRESHOLD (odczytywany na zywo z SIM_PartyManager). Wszystkie stale w danych - zero liczb w C++. Nazwa partii: max 15 znakow (SSO std::string gry). Kolor: RGB 0-255. type: 1 = opozycja.",
+  "enabled": 1,
+  "max_parties": 6,
+  "parties": [
+    {
+      "name": "Zieloni",
+      "color_r": 60,
+      "color_g": 180,
+      "color_b": 75,
+      "type": 1
+    },
+    {
+      "name": "Ruch Regionalny",
+      "color_r": 200,
+      "color_g": 120,
+      "color_b": 40,
+      "type": 1
+    },
+    {
+      "name": "Nowa Prawica",
+      "color_r": 90,
+      "color_g": 90,
+      "color_b": 200,
+      "type": 1
+    },
+    {
+      "name": "Lewica Razem",
+      "color_r": 190,
+      "color_g": 40,
+      "color_b": 60,
+      "type": 1
+    }
+  ]
+}

@@ -41,6 +41,19 @@ constexpr uint32_t RVA_ELECTION_RESULTS      = 0x3100E0; // SIM_ElectionResults 
 constexpr uint32_t RVA_NEURON_VEC_BEGIN      = 0x3F80E0; // std::vector<SIM_Neuron*> begin
 constexpr uint32_t RVA_NEURON_VEC_END        = 0x3F80E4; // std::vector<SIM_Neuron*> end
 
+// PARTIE 4+ (E2): SIM_PartyManager — globalna instancja to sam wektor partii
+// (begin/end/capacity) + pola progow/opportunizmu za nim (dekompilat
+// SIM_RandomNeuron.cpp FUN_00618050/FUN_00619650, SIM_LoadGame.cpp thresh_*).
+constexpr uint32_t RVA_PARTY_MGR_FIELD_BASE  = 0x31D588; // = RVA_PARTY_VEC_BEGIN; pola partii liczona od tej bazy
+constexpr uint32_t PARTYMGR_THRESH_LOW       = 0x01C;    // float thresh_low (DAT_0071d5a4)
+constexpr uint32_t PARTYMGR_THRESH_HIGH      = 0x020;    // float thresh_high (DAT_0071d5a8)
+constexpr uint32_t PARTYMGR_THRESH_OPP       = 0x024;    // float licznik oportunizmu (DAT_0071d5ac)
+constexpr uint32_t PARTYMGR_THRESH_LOWER     = 0x028;    // float THIRD_PARTY_LOWER_THRESHOLD
+constexpr uint32_t PARTYMGR_THRESH_HIGHER    = 0x02C;    // float THIRD_PARTY_HIGHER_THRESHOLD
+constexpr uint32_t PARTYMGR_OPP_CENTER       = 0x030;    // float 0.5 (srodek formuly celu)
+constexpr uint32_t PARTYMGR_OPP_LIMIT        = 0x034;    // float PARTY_OPPORTUNISM_LIMIT
+constexpr uint32_t PARTYMGR_OPP_PER_TURN     = 0x038;    // float PARTY_OPPORTUNISM_PER_TURN
+
 // Verified Function RVAs
 constexpr uint32_t RVA_APPLY_CHANGES         = 0x19F090; // void __cdecl FUN_0059f090(void) (GUI_NewPolicyDetails::Implement)
 constexpr uint32_t RVA_POLICY_DETAILS_COMMIT = 0x088700; // void __cdecl FUN_00488700(void) (GUI_PolicyDetails::CommitChanges)
@@ -60,6 +73,16 @@ constexpr uint32_t RVA_ELECTION_SCREEN_FINISH= 0x0FFEF0; // void __fastcall FUN_
 constexpr uint32_t RVA_ELECTION_FINALISE     = 0x1EB010; // void __fastcall FUN_005eb010(SIM_ElectionResults*)
 constexpr uint32_t RVA_VOTER_CALC_VOTE_CHANCE= 0x246840; // void __fastcall FUN_00646840(SIM_Voter*)
 constexpr uint32_t RVA_VOTER_CAST_VOTE       = 0x246C20; // void __fastcall FUN_00646c20(SIM_Voter*)
+constexpr uint32_t RVA_D4_ASSERT            = 0x413640; // void __cdecl D4_Assert(char, uint32_t, uint32_t, char*, char)
+// PARTIE 4+ (E2): funkcje gry uzywane przez spawner partii (dekompilat
+// SIM_RandomNeuron.cpp:968 SIM_Party::SIM_Party, function_map.csv:7167-7168).
+constexpr uint32_t RVA_PARTY_MGR_NEXT_TURN   = 0x219620; // void __thiscall FUN_00619620(SIM_PartyManager*)
+constexpr uint32_t RVA_SIM_PARTY_CTOR        = 0x217030; // void __thiscall SIM_Party::SIM_Party(SIM_Party*) (0xD4 bajty)
+constexpr uint32_t RVA_OPERATOR_NEW          = 0x25B6B6; // void* __cdecl operator_new(size_t) (MSVCR120)
+constexpr uint32_t RVA_OPERATOR_DELETE       = 0x25B6BC; // void __cdecl operator_delete(void*)
+// PARTIE 4+ (E3): patch klikalnego kadlubka asercji "partyindex < 3" w
+// GUI_VotingIntentions::FUN_004c2420 (dekompilat GUI_VotingIntentions.cpp:608).
+constexpr uint32_t RVA_VI_ASSERT_PATCH       = 0x0C257D; // 52 bajty: call D4_Assert + zapis do rekordu grafu
 // Verified Struct Offsets
 namespace off {
 constexpr uint32_t POLICY_VAL            = 0x01C; // float
@@ -81,6 +104,8 @@ constexpr uint32_t PARTY_TYPE            = 0x058; // int32_t
 constexpr uint32_t PARTY_COLOR_R         = 0x0B0; // int32_t
 constexpr uint32_t PARTY_COLOR_G         = 0x0B4; // int32_t
 constexpr uint32_t PARTY_COLOR_B         = 0x0B8; // int32_t
+constexpr uint32_t PARTY_COLOR_BLOCK     = 0x0B0; // 9 x int32_t (0xB0..0xD0, blok kolorow/serii)
+constexpr uint32_t PARTY_OBJECT_SIZE     = 0x0D4; // sizeof(SIM_Party) (operator_new(0xd4) w FUN_00618e40)
 
 constexpr uint32_t VOTER_VOTE_CHANCE     = 0x140; // float [0..1]
 constexpr uint32_t VOTER_INCOME          = 0x148; // float
@@ -135,6 +160,18 @@ inline bool safe_write(uintptr_t addr, const T& val) {
     }
 }
 
+// PARTIE 4+ (E2): odpowiednik safe_read_bytes dla zapisow (SEH-guarded).
+inline bool safe_write_bytes(uintptr_t addr, const void* src, size_t size) {
+    if (addr < 0x10000 || !src || size == 0)
+        return false;
+    __try {
+        std::memcpy(reinterpret_cast<void*>(addr), src, size);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 inline std::string read_msvc_string(uintptr_t str_addr) {
     uint32_t size = 0;
     uint32_t cap = 0;
@@ -153,6 +190,43 @@ inline std::string read_msvc_string(uintptr_t str_addr) {
     while (!result.empty() && result.back() == '\0')
         result.pop_back();
     return result;
+}
+
+// PARTIE 4+ (E2): zapis nazwy partii do MSVC 2012 std::string w trybie SSO
+// (bufor inline, capacity=0xF). Nazwy >15 znakow sa odrucane — SSO wymusza
+// limit, bo dluzsze wymagalyby alokacji sterta gry przy assign.
+inline bool write_msvc_string_sso(uintptr_t str_addr, const std::string& text) {
+    if (str_addr < 0x10000) return false;
+    if (text.size() > 15) return false; // wolamy sie tylko z obcieta nazwa
+    uint8_t buf[16] = {};
+    std::memcpy(buf, text.c_str(), text.size());
+    if (!safe_write<uint8_t>(str_addr + 0x14, 0x0F)) return false;
+    if (!safe_write<uint32_t>(str_addr + 0x10, static_cast<uint32_t>(text.size()))) return false;
+    return safe_write_bytes(str_addr, buf, 16);
+}
+
+// PARTIE 4+ (E3): mala latka kodu w sekcji .text z weryfikacja oryginalnych
+// bajtow. Dwie fazy jak w InlineHook: najpierw ogon, potem pierwszy bajt
+// (atomowy zapis 1 bajtu), zeby zaden watek nie wykonal podartej instrukcji.
+inline bool patch_code_bytes(uintptr_t target, const uint8_t* expected, size_t len,
+                             const uint8_t* replacement) {
+    if (target < 0x10000 || !expected || !replacement || len == 0 || len > 64)
+        return false;
+    uint8_t probe[64] = {};
+    if (!safe_read_bytes(target, probe, len)) return false;
+    if (std::memcmp(probe, expected, len) != 0) return false;
+    DWORD old_prot = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(target), len, PAGE_EXECUTE_READWRITE, &old_prot))
+        return false;
+    if (len > 1)
+        std::memcpy(reinterpret_cast<void*>(target + 1), replacement + 1, len - 1);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target + 1), len - 1);
+    volatile uint8_t* first = reinterpret_cast<volatile uint8_t*>(target);
+    *first = replacement[0];
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target), len);
+    VirtualProtect(reinterpret_cast<void*>(target), len, old_prot, &old_prot);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target), len);
+    return true;
 }
 
 class InlineHook {
@@ -734,16 +808,20 @@ public:
         return false;
     }
 
-    bool apply_neuron_delta(const std::string& name, float delta) const {
+    // R2 (opti): log_recent=false dla przeplywow per-tura idacych przez akumulator
+    // mostow (sync_budget_to_neurons) — bez zalewania logu S4 (cap 8) drobnymi deltami.
+    bool apply_neuron_delta(const std::string& name, float delta, bool log_recent = true) const {
         if (std::fabs(delta) < 1e-4f) return false;
         float cur = read_neuron_value(name, -1.0f);
         if (cur < 0.0f) return false;
-        // S4: log ostatnich zastosowanych delt dla zakladki STATYSTYKI.
-        auto& log = recent_neuron_deltas();
-        char entry[96];
-        std::snprintf(entry, sizeof(entry), "%s %+.3f", name.c_str(), delta);
-        log.insert(log.begin(), entry);
-        if (log.size() > 8) log.resize(8);
+        if (log_recent) {
+            // S4: log ostatnich zastosowanych delt dla zakladki STATYSTYKI.
+            auto& log = recent_neuron_deltas();
+            char entry[96];
+            std::snprintf(entry, sizeof(entry), "%s %+.3f", name.c_str(), delta);
+            log.insert(log.begin(), entry);
+            if (log.size() > 8) log.resize(8);
+        }
         return write_neuron_value(name, std::clamp(cur + delta, 0.0f, 1.0f));
     }
 
