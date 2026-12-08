@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "d4gse_parliament.hpp"
+#include "d4gse_regime_tree.hpp" // P2 DRZEWKO USTROJOW: dane JSON + render/hit-test
 #include "d4gse_defence.hpp" // MIL-KON A1: gotowosc obronna (sekcja OBRONNOSC, GOSPOD.)
 
 #pragma comment(lib, "gdiplus.lib")
@@ -343,9 +344,26 @@ enum HitAction {
     ACT_WAR_DIARY_OPEN = 235,         // W1: dziennik wojny (index=-2 otwiera, -1 zamyka)
     ACT_GUARANTEE = 236,              // W1: gwarancja niepodleglosci (sub_index=map_country_idx)
     ACT_DIPLO_ACTIONS_TOGGLE = 237,   // W1: rozwijanie bloku AKCJE DYPLOMATYCZNE (inspektor RELACJE)
+    // W3a (2026-12-07): mapa pelnoekranowa - kody 241-246 (241 zarezerwowany
+    // przez kappi jako ACT_MAP_FULLSCREEN; 238-240 zajete przez umowe vappi).
+    ACT_MAP_FULLSCREEN = 241,         // W3a: wejscie/wyjscie z mapy pelnoekranowej
+    ACT_MAP_FS_FILTER = 242,          // W3a: filtr listy krajow (0-3)
+    ACT_MAP_FS_COUNTRY = 243,         // W3a: wybor kraju z listy (index = map_countries)
+    ACT_MAP_FS_PAGE = 244,            // W3a: pager listy krajow (+/-1)
+    ACT_MAP_FS_TOGGLE = 245,          // W3a: przelacznik panelu (0 lista, 1 inspektor)
+    ACT_MAP_FS_REGION_LAYER = 246,    // W3a: warstwa granic regionow (LOD, zoom >= 2)
     ACT_FOCUS_SELECT = 209,           // FOCUS-KON: wybor wezla programu (index=-1 zamyka modal)
     ACT_FOCUS_START = 210,            // FOCUS-KON: rozpoczecie programu (koszt z danych)
     ACT_FOCUS_PAGE = 211,             // FOCUS-KON: pager poziomow drzewa (+/-1)
+    // E3: partie 4+ - pager ofert koalicyjnych
+    ACT_RESCUE_PAGE_PREV = 247,        // E3: poprzednia strona ofert koalicyjnych
+    ACT_RESCUE_PAGE_NEXT = 248,        // E3: nastepna strona ofert koalicyjnych
+    ACT_COALITION_PARTY_PAGE_PREV = 249, // E3: poprzednia strona listy partii KOALICJA
+    ACT_COALITION_PARTY_PAGE_NEXT = 250, // E3: nastepna strona listy partii KOALICJA
+    ACT_DISCIPLINE_PARTY_PAGE_PREV = 251, // E3: poprzednia strona listy partii DYSCYPLINA
+    ACT_DISCIPLINE_PARTY_PAGE_NEXT = 252, // E3: nastepna strona listy partii DYSCYPLINA
+    ACT_NEGOT_TABLE_PAGE_PREV = 253,    // E3: poprzednia strona listy negocjacji
+    ACT_NEGOT_TABLE_PAGE_NEXT = 254,    // E3: nastepna strona listy negocjacji
 };
 
 struct UiCallbacks {
@@ -497,10 +515,12 @@ public:
     static_assert(MODAL_X1 <= PANEL_W - 20.0f, "UI-C1: modal wychodzi za prawa krawedz panelu");
     static_assert(MODAL_Y1 <= 682.0f, "UI-C1: modal nachodzi na pasek protestu/statusu");
 
-    // UI-C1: wspolne centrowanie modala w obszarze roboczym (skala panelu 1280x760).
-    static void modal_rect(float want_w, float want_h, float& mx, float& my) {
-        const float w = std::min(want_w, MODAL_X1 - MODAL_X0);
-        const float h = std::min(want_h, MODAL_Y1 - MODAL_Y0);
+    // UI-C1/1955-HIGH: obcina want_w/want_h do obszaru roboczego NA MIEJSCU —
+    // wczesniej konstytucja 1140x556 wychodzila prawa krawedzia poza panel
+    // (1304 > 1280), a 4 modale siegaly pasa dolnego (dol 688-702 > 682).
+    static void modal_rect(float& w, float& h, float& mx, float& my) {
+        w = std::min(w, MODAL_X1 - MODAL_X0);
+        h = std::min(h, MODAL_Y1 - MODAL_Y0);
         mx = MODAL_X0 + (MODAL_X1 - MODAL_X0 - w) * 0.5f;
         my = MODAL_Y0 + (MODAL_Y1 - MODAL_Y0 - h) * 0.5f;
     }
@@ -553,6 +573,7 @@ public:
     int regime_page = 0;
     bool regime_tree_view = true;
     int selected_tree_node = 0;
+    int regime_graph_sel = -1; // DRZEWKO P2: indeks wezla w regime_transitions.json (-1 = brak)
     int focus_level = 0;          // FOCUS-KON: lewe okno poziomow drzewa (4 kolumny)
     int selected_focus_node = -1; // FOCUS-KON: indeks wezla w parl.focus.nodes
     bool focus_modal_open = false;
@@ -590,6 +611,26 @@ public:
     bool map_war_layer = true;
     // MAP-2 KON: pomiar kosztu petli poligonow (Gate M1 opti, budzet <0,1 ms).
     double map_render_us_last = 0.0;
+    // W3a (2026-12-07): mapa pelnoekranowa - stan wylacznie prezentacyjny,
+    // nie trafia do save'a (zero nowych linii zapisu).
+    int map_fullscreen_active = 0;
+    int map_fs_filter = 0;          // 0 WSZYSTKIE, 1 SOJUSZNICY, 2 WROGOWIE, 3 WPLYW
+    int map_fs_page = 0;
+    int map_fs_list_open = 1;
+    int map_fs_inspector_open = 1;
+    int map_fs_region_layer = 0;    // warstwa granic regionow (LOD) wl/wyl
+    int map_fs_last_was_cached = 0; // 1 = klatka z bufora (diagnostyka opti)
+    double map_fs_render_us_last = 0.0;
+    // Bufor warstwy mapy fullscreen: przebudowa tylko przy zmianie kamery/trybu.
+    std::unique_ptr<Gdiplus::Bitmap> map_fs_layer_cache;
+    int map_fs_cache_dw = 0, map_fs_cache_dh = 0;
+    float map_fs_cache_zoom = -1.0f, map_fs_cache_px = 0.0f, map_fs_cache_py = 0.0f;
+    int map_fs_cache_mode = -1, map_fs_cache_color = -1, map_fs_cache_gs = -2;
+    int map_fs_cache_war = -1, map_fs_cache_selc = -1, map_fs_cache_selr = -1;
+    int map_fs_cache_regions = -1;
+    int map_fs_cache_turn = -1;     // fix opti W3a: bufor invaliduje sie przy zmianie tury
+    std::string map_fs_cache_country;
+    std::vector<Gdiplus::PointF> map_fs_pts_scratch; // scratch LOD (bez alokacji w petli)
     float map_canvas_x = 180.0f;
     float map_canvas_y = 216.0f;
     float map_canvas_w = 540.0f;
@@ -606,6 +647,10 @@ public:
     int pres_policy_idx = 0;
     int government_bill_filter = 0;
     uint32_t election_calc_mask = 1u;
+    int rescue_offers_page = 0; // E3: strona ofert koalicyjnych (0=pierwsza)
+    int coalition_party_page = 0; // E3: strona listy partii w KOALICJA (0=pierwsza)
+    int discipline_party_page = 0; // E3: strona listy partii w DYSCYPLINA (0=pierwsza)
+    int negotiation_table_page = 0; // E3: strona listy negocjacji (0=pierwsza)
     int ui_density = 1; // 0=Podsumowanie, 1=Decyzje, 2=Historia
     bool const_modal_open = false;
     bool regime_node_modal_open = false;
@@ -1249,6 +1294,30 @@ public:
                 case ACT_FORM_NEGOTIATE:
                     if (cb.on_form_negotiate) cb.on_form_negotiate(h.index);
                     break;
+                case ACT_RESCUE_PAGE_PREV:
+                    if (rescue_offers_page > 0) --rescue_offers_page;
+                    break;
+                case ACT_RESCUE_PAGE_NEXT:
+                    ++rescue_offers_page;
+                    break;
+                case ACT_COALITION_PARTY_PAGE_PREV:
+                    if (coalition_party_page > 0) --coalition_party_page;
+                    break;
+                case ACT_COALITION_PARTY_PAGE_NEXT:
+                    ++coalition_party_page;
+                    break;
+                case ACT_DISCIPLINE_PARTY_PAGE_PREV:
+                    if (discipline_party_page > 0) --discipline_party_page;
+                    break;
+                case ACT_DISCIPLINE_PARTY_PAGE_NEXT:
+                    ++discipline_party_page;
+                    break;
+                case ACT_NEGOT_TABLE_PAGE_PREV:
+                    if (negotiation_table_page > 0) --negotiation_table_page;
+                    break;
+                case ACT_NEGOT_TABLE_PAGE_NEXT:
+                    ++negotiation_table_page;
+                    break;
                 case ACT_FORM_TOGGLE_POINT:
                     if (cb.on_form_toggle_point) cb.on_form_toggle_point(h.sub_index);
                     break;
@@ -1324,8 +1393,9 @@ public:
                     regime_tree_view = !regime_tree_view;
                     break;
                 case ACT_REGIME_TREE_NODE:
-                    selected_tree_node = std::clamp(h.index, 0, 4);
-                    regime_node_modal_open = true;
+                    // DRZEWKO P2: wybor wezla (0..14) — szczegoly w dolnym boxie
+                    // karty USTROJ; modal SCIEZKA USTROJU zostaje na ACT_REGIME_PATH.
+                    regime_graph_sel = std::clamp(h.index, 0, 14);
                     break;
                 case ACT_REGIME_NODE_CLOSE:
                     regime_node_modal_open = false;
@@ -1881,6 +1951,34 @@ public:
                                   map_canvas_x + map_canvas_w * 0.5f,
                                   map_canvas_y + map_canvas_h * 0.5f);
                     break;
+                // W3a (2026-12-07): mapa pelnoekranowa - wejscie/wyjscie i panele.
+                case ACT_MAP_FULLSCREEN:
+                    map_fullscreen_active = map_fullscreen_active ? 0 : 1;
+                    reset_map_camera();
+                    map_region_search.clear();
+                    map_search_focused = false;
+                    break;
+                case ACT_MAP_FS_FILTER:
+                    map_fs_filter = std::clamp(h.index, 0, 3);
+                    map_fs_page = 0;
+                    break;
+                case ACT_MAP_FS_COUNTRY:
+                    if (h.index >= 0 && h.index < static_cast<int>(parl.world.map_countries.size())) {
+                        selected_map_country = h.index;
+                        map_world_mode = true;
+                        map_inspect_country.clear();
+                    }
+                    break;
+                case ACT_MAP_FS_PAGE:
+                    map_fs_page = std::max(0, map_fs_page + h.index);
+                    break;
+                case ACT_MAP_FS_TOGGLE:
+                    if (h.index == 0) map_fs_list_open = map_fs_list_open ? 0 : 1;
+                    else map_fs_inspector_open = map_fs_inspector_open ? 0 : 1;
+                    break;
+                case ACT_MAP_FS_REGION_LAYER:
+                    map_fs_region_layer = map_fs_region_layer ? 0 : 1;
+                    break;
                 case ACT_DIPLOMACY_ACTION:
                     if (cb.on_diplomacy_action && h.sub_index >= 0 &&
                         h.sub_index < static_cast<int>(parl.world.map_countries.size()))
@@ -2331,6 +2429,15 @@ private:
         Gdiplus::SolidBrush c_green(Gdiplus::Color(255, 16, 185, 129));
         Gdiplus::SolidBrush c_red(Gdiplus::Color(255, 239, 68, 68));
 
+        // W3a: mapa pelnoekranowa zastepuje cala tresc panelu (jeden render na
+        // klatke - karta MAPA nie jest rysowana pod spodem, budzet opti).
+        if (map_fullscreen_active) {
+            render_map_fullscreen(g, parl, pc_in_game, f_h2, f_body, f_small,
+                                  c_white, c_gold, c_muted, c_green, c_red);
+            if (had_hover) hovered_hitbox = -1;
+            return;
+        }
+
         Gdiplus::StringFormat sf_c;
         sf_c.SetAlignment(Gdiplus::StringAlignmentCenter);
         sf_c.SetLineAlignment(Gdiplus::StringAlignmentCenter);
@@ -2483,11 +2590,13 @@ private:
         draw_clipped(g, sb, f_small, parl.status_banner.empty() ? c_muted : c_gold, 30.0f, 721.0f, PANEL_W - 60.0f, 16.0f);
 
         if (parl.rescue_state == parl::RescueState::NEGOTIATING && !debate_modal_open) {
+            // E3: reset pager when modal opens
+            if (rescue_offers_page < 0) rescue_offers_page = 0;
             render_rescue_coalition_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
         } else if (debate_modal_open) {
             render_debate_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
         } else if (parl.pending_judicial_block.active) {
-            const float mw = PANEL_W - 320.0f, mh = 340.0f;
+            float mw = PANEL_W - 320.0f, mh = 340.0f;
             float mx = 0.0f, my = 0.0f;
             modal_rect(mw, mh, mx, my);
             modal_scrim(g);
@@ -2499,7 +2608,7 @@ private:
             draw_btn(g, mx + 26, my + 240, 420, 48, L"USZANUJ WYROK TK (+4 Legitymizacji, zwrot 50% PC)", ACT_JUDICIAL_DECISION, 0, true, true);
             draw_btn(g, mx + 466, my + 240, 460, 48, L"ZIGNORUJ WYROK (-12 PC, -20 Legitymizacji!)", ACT_JUDICIAL_DECISION, 1, false, pc_in_game >= 12.0f);
         } else if (parl.pending_exec_veto.active) {
-            const float mw = PANEL_W - 320.0f, mh = 340.0f;
+            float mw = PANEL_W - 320.0f, mh = 340.0f;
             float mx = 0.0f, my = 0.0f;
             modal_rect(mw, mh, mx, my);
             modal_scrim(g);
@@ -2543,7 +2652,7 @@ private:
         } else if (parl.pending_event_modal.active) {
             const bool has_event_choices = !parl.pending_event_modal.choice_a_label.empty() &&
                 !parl.pending_event_modal.choice_b_label.empty();
-            const float mw = PANEL_W - 360.0f, mh = has_event_choices ? 330.0f : 310.0f;
+            float mw = PANEL_W - 360.0f, mh = has_event_choices ? 330.0f : 310.0f;
             float mx = 0.0f, my = 0.0f;
             modal_rect(mw, mh, mx, my);
             modal_scrim(g);
@@ -2733,7 +2842,7 @@ private:
                              const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
                              const Gdiplus::SolidBrush& c_red) {
         if (!debate_modal_open) return;
-        const float mw = PANEL_W - 380.0f, mh = 460.0f;
+        float mw = PANEL_W - 380.0f, mh = 460.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -2778,7 +2887,7 @@ private:
                                        const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
                                        const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
                                        const Gdiplus::SolidBrush& c_red) {
-        const float mw = PANEL_W - 180.0f, mh = 560.0f;
+        float mw = PANEL_W - 180.0f, mh = 560.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -2787,10 +2896,12 @@ private:
 
         // PREZ-1: noc wynikow prezydenckich — wspoldzielony ekran WYB-2, bez drugiego ekranu wynikow.
         if (parl.presidential_night_active) {
-            g.DrawString(L"WYBORY PREZYDENCKIE \xe2\x80\x94 WYNIKI", -1, &f_h2, Gdiplus::PointF(mx + 24.0f, my + 16.0f), &c_gold);
+            g.DrawString(L"WYBORY PREZYDENCKIE \u2014 WYNIKI", -1, &f_h2, Gdiplus::PointF(mx + 24.0f, my + 16.0f), &c_gold);
             draw_btn(g, mx + mw - 140, my + 14, 116, 28, L"ZAMKNIJ", ACT_ELECTION_NIGHT_CLOSE, 0, false, true);
             if (parl.presidential_night_runoff)
-                g.DrawString(L"TURA 2/2 \xe2\x80\x94 DOGRYWKA", -1, &f_h2, Gdiplus::PointF(mx + mw - 340.0f, my + 16.0f), &c_gold);
+                // 1955/MID-5: chip z f_small zamiast f_h2 — naglowek f_h2 nachodzil na ZAMKNIJ.
+                draw_clipped(g, L"TURA 2/2 \u2014 DOGRYWKA", f_small, c_gold,
+                             mx + mw - 340.0f, my + 16.0f, 180.0f, 18.0f);
             char pn_buf[256];
             std::snprintf(pn_buf, sizeof(pn_buf),
                 "Frekwencja: %.0f%%  |  Tryb: %s  |  PC: %.0f",
@@ -2867,13 +2978,15 @@ private:
         g.DrawString(utf8_w(info_buf).c_str(), -1, &f_body, Gdiplus::PointF(mx + 24.0f, my + 44.0f), &c_white);
 
         int calc_seats = 0;
-        const size_t n_calc = std::min<size_t>(4, parl.parties.size());
-        const float cw_calc = (mw - 48.0f - 200.0f) / std::max<size_t>(1, n_calc);
+        const size_t n_calc = std::min<size_t>(8, parl.parties.size());
+        const float cw_calc = (mw - 48.0f - 200.0f) / 4.0f;
         for (size_t pi = 0; pi < n_calc; ++pi) {
             const bool sel_c = (election_calc_mask & (1u << static_cast<unsigned>(pi))) != 0;
             if (sel_c) calc_seats += parl.parties[pi].seats;
             std::string clbl = parl.parties[pi].name.substr(0, 10) + ": " + std::to_string(parl.parties[pi].seats);
-            draw_btn(g, mx + 24.0f + static_cast<float>(pi) * (cw_calc + 4.0f), my + 64.0f, cw_calc, 20.0f,
+            const size_t row = pi / 4;
+            const size_t col = pi % 4;
+            draw_btn(g, mx + 24.0f + static_cast<float>(col) * (cw_calc + 4.0f), my + 64.0f + row * 26.0f, cw_calc, 20.0f,
                      utf8_w(clbl), ACT_ELECTION_CALC, static_cast<int>(pi), false, true, sel_c);
         }
         char calc_tot[64];
@@ -2953,26 +3066,58 @@ private:
                 cy += 64.0f;
             }
 
+            // E3: pager for coalition offers - 2 columns x 3 rows = 6 offers per page
+            const int offers_per_page = 6;
+            const int total_pages = (static_cast<int>(parl.rescue_offers.size()) + offers_per_page - 1) / offers_per_page;
+            const int start_idx = rescue_offers_page * offers_per_page;
+            const int end_idx = std::min(start_idx + offers_per_page, static_cast<int>(parl.rescue_offers.size()));
+            
+            // Draw pager info
+            if (total_pages > 1) {
+                wchar_t page_info[64];
+                std::swprintf(page_info, 64, L"Oferty %d-%d z %d", 
+                    start_idx + 1, end_idx, static_cast<int>(parl.rescue_offers.size()));
+                g.DrawString(page_info, -1, &f_small, Gdiplus::PointF(mx + 24.0f, cy - 24.0f), &c_muted);
+            }
+            
             int shown = 0;
-            for (size_t i = 0; i < parl.rescue_offers.size() && shown < 4; ++i, ++shown) {
+            for (int i = start_idx; i < end_idx; ++i, ++shown) {
                 const auto& off = parl.rescue_offers[i];
-                fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 23, 33, 54)), mx + 24.0f, cy, mw - 48.0f, 60.0f, 8.0f);
+                const int col = shown % 2;
+                const int row = shown / 2;
+                const float card_w = (mw - 48.0f - 16.0f) / 2.0f;
+                const float card_x = mx + 24.0f + col * (card_w + 8.0f);
+                const float card_y = cy + row * 68.0f;
+                
+                fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 23, 33, 54)), card_x, card_y, card_w, 60.0f, 8.0f);
                 draw_round_rect(g, Gdiplus::Pen(off.failed ? Gdiplus::Color(255, 185, 28, 28) : Gdiplus::Color(255, 51, 70, 102), 1.1f),
-                                mx + 24.0f, cy, mw - 48.0f, 60.0f, 8.0f);
+                                card_x, card_y, card_w, 60.0f, 8.0f);
 
-                g.DrawString(utf8_w(off.label).c_str(), -1, &f_body, Gdiplus::PointF(mx + 38.0f, cy + 8.0f), &c_white);
+                g.DrawString(utf8_w(off.label).c_str(), -1, &f_body, Gdiplus::PointF(card_x + 14.0f, card_y + 8.0f), &c_white);
                 char det[192];
                 std::snprintf(det, sizeof(det),
-                    "Mandaty razem: %d/%d  |  Wejscie w negocjacje: %d PC  |  Szansa bazowa: %d%%  |  Kara stab.: -%d",
+                    "%d/%d mand. | %d PC | %d%% | -%d stab.",
                     off.combined_seats, parl.total_seats, off.pc_cost, off.success_pct, off.start_stability_penalty);
-                g.DrawString(utf8_w(det).c_str(), -1, &f_small, Gdiplus::PointF(mx + 38.0f, cy + 34.0f),
+                g.DrawString(utf8_w(det).c_str(), -1, &f_small, Gdiplus::PointF(card_x + 14.0f, card_y + 34.0f),
                              off.failed ? &c_red : &c_green);
 
                 bool can_try = !off.attempted && !off.failed && parl.rescue_attempts_left > 0 && pc_in_game >= 4.0f;
-                draw_btn(g, mx + mw - 230.0f, cy + 12.0f, 190.0f, 36.0f,
-                         off.failed ? L"ODRZUCILI" : L"NEGOCJUJ KOALICJ\u0118",
-                         ACT_FORM_NEGOTIATE, static_cast<int>(i), true, can_try);
-                cy += 68.0f;
+                draw_btn(g, card_x + card_w - 190.0f, card_y + 12.0f, 170.0f, 36.0f,
+                         off.failed ? L"ODRZUCILI" : L"NEGOCJUJ",
+                         ACT_FORM_NEGOTIATE, i, true, can_try);
+            }
+            cy += ((end_idx - start_idx + 1) / 2) * 68.0f;
+            
+            // Draw pager buttons
+            if (total_pages > 1) {
+                const float pager_y = cy + 4.0f;
+                if (rescue_offers_page > 0) {
+                    draw_btn(g, mx + 24.0f, pager_y, 80.0f, 30.0f, L"< POPRZEDNIA", ACT_RESCUE_PAGE_PREV, 0, true, true);
+                }
+                if (rescue_offers_page < total_pages - 1) {
+                    draw_btn(g, mx + mw - 104.0f, pager_y, 80.0f, 30.0f, L"NAST\u0118PNA >", ACT_RESCUE_PAGE_NEXT, 0, true, true);
+                }
+                cy += 38.0f;
             }
         }
 
@@ -3660,31 +3805,59 @@ private:
             }
         }
 
+        // E3: pager for party list - 44px row height for >5 parties, 56px otherwise
+        const int parties_per_page = 8;
+        const int total_party_pages = (static_cast<int>(parl.parties.size()) + parties_per_page - 1) / parties_per_page;
+        const int party_start_idx = coalition_party_page * parties_per_page;
+        const int party_end_idx = std::min(party_start_idx + parties_per_page, static_cast<int>(parl.parties.size()));
+        const float row_h = (parl.parties.size() > 5) ? 44.0f : 56.0f;
+        
+        // Pager info
+        if (total_party_pages > 1) {
+            wchar_t page_info[64];
+            std::swprintf(page_info, 64, L"Partie %d-%d z %d", 
+                party_start_idx + 1, party_end_idx, static_cast<int>(parl.parties.size()));
+            g.DrawString(page_info, -1, &f_small, Gdiplus::PointF(lx + 16, by + 32), &c_muted);
+        }
+        
         float py = by + 48.0f;
-        for (int i = 0; i < static_cast<int>(parl.parties.size()) && i < 8; ++i) {
+        for (int i = party_start_idx; i < party_end_idx; ++i) {
             const auto& p = parl.parties[i];
             bool sel = (i == selected_party);
             fill_grad_rect(g, sel ? Gdiplus::Color(255, 36, 58, 92) : Gdiplus::Color(255, 22, 33, 52),
                            sel ? Gdiplus::Color(255, 26, 44, 72) : Gdiplus::Color(255, 17, 26, 42),
-                           lx + 14, py, lw - 28, 50.0f, 7.0f);
+                           lx + 14, py, lw - 28, row_h, 7.0f);
             Gdiplus::Pen rp(sel ? Gdiplus::Color(255, 64, 178, 255) : Gdiplus::Color(255, 44, 64, 92), 1.2f);
-            draw_round_rect(g, rp, lx + 14, py, lw - 28, 50.0f, 7.0f);
-            add_hitbox(lx + 14, py, lw - 28, 50.0f, ACT_SELECT_PARTY, i);
+            draw_round_rect(g, rp, lx + 14, py, lw - 28, row_h, 7.0f);
+            add_hitbox(lx + 14, py, lw - 28, row_h, ACT_SELECT_PARTY, i);
 
             Gdiplus::SolidBrush cbr(Gdiplus::Color(255, p.r, p.g, p.b));
-            g.FillEllipse(&cbr, lx + 24, py + 17, 14.0f, 14.0f);
-            g.DrawEllipse(&Gdiplus::Pen(Gdiplus::Color(180, 255, 255, 255), 1.0f), lx + 24, py + 17, 14.0f, 14.0f);
+            g.FillEllipse(&cbr, lx + 24, py + (row_h - 14.0f) * 0.5f, 14.0f, 14.0f);
+            g.DrawEllipse(&Gdiplus::Pen(Gdiplus::Color(180, 255, 255, 255), 1.0f), lx + 24, py + (row_h - 14.0f) * 0.5f, 14.0f, 14.0f);
             std::wstring pn = utf8_w(p.name + "  \u2022  " + std::to_string(p.seats) + " mandat\u00f3w");
             std::wstring ps = p.status == parl::PartyStatus::GOV_LEAD ? L"RZ\u0104DZ\u0104CA"
                 : (p.status == parl::PartyStatus::COALITION ? L"KOALICJANT"
                 : (p.status == parl::PartyStatus::BANNED ? L"ZDELEGALIZOWANA" : L"OPOZYCJA"));
             ps += L"  |  " + utf8_w(p.ideology_label);
-            draw_clipped(g, pn, f_body, c_white, lx + 46, py + 6, lw - 62, 17.0f);
+            const float text_y1 = py + (row_h > 44.0f ? 6.0f : 4.0f);
+            const float text_y2 = py + (row_h > 44.0f ? 26.0f : 22.0f);
+            draw_clipped(g, pn, f_body, c_white, lx + 46, text_y1, lw - 62, 17.0f);
             draw_clipped(g, ps, f_small,
                          p.status == parl::PartyStatus::BANNED ? c_red
                          : (p.status == parl::PartyStatus::OPPOSITION ? c_muted : c_green),
-                         lx + 46, py + 26, lw - 62, 15.0f);
-            py += 56.0f;
+                         lx + 46, text_y2, lw - 62, 15.0f);
+            py += row_h;
+        }
+        
+        // Pager buttons
+        if (total_party_pages > 1) {
+            const float pager_y = py + 4.0f;
+            if (coalition_party_page > 0) {
+                draw_btn(g, lx + 16, pager_y, 80.0f, 30.0f, L"< POPRZEDNIA", ACT_COALITION_PARTY_PAGE_PREV, 0, true, true);
+            }
+            if (coalition_party_page < total_party_pages - 1) {
+                draw_btn(g, lx + lw - 96, pager_y, 80.0f, 30.0f, L"NAST\u0118PNA >", ACT_COALITION_PARTY_PAGE_NEXT, 0, true, true);
+            }
         }
 
         if (!parl.campaign_poll_history.empty() && !parl.active_demand.active) {
@@ -3869,7 +4042,7 @@ private:
                 g.DrawString(L"Twoja w\u0142asna partia przewodzi rz\u0105dowi.", -1, &f_body, Gdiplus::PointF(rx + 18, by + bh - 92), &c_green);
             } else {
                 std::wstring info = is_banned
-                    ? L"Partia zdelegalizowana \xe2\x80\x94 nie bierze udzia\u0142u w wyborach ani Sejmie."
+                    ? L"Partia zdelegalizowana \u2014 nie bierze udzia\u0142u w wyborach ani Sejmie."
                     : (is_coal ? L"Partia nale\u017cy do koalicji rz\u0105dowej (aktywny pakt)."
                     : (L"Relacje: " + std::to_wstring(p.relationship) + L"%  |  Koszt paktu przy stole: " + std::to_wstring(cost) + L" PC"));
                 g.DrawString(info.c_str(), -1, &f_small, Gdiplus::PointF(rx + 18, by + bh - 114), is_banned ? &c_red : (can_join || is_coal ? &c_white : &c_red));
@@ -3909,13 +4082,28 @@ private:
                                const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
                                const Gdiplus::SolidBrush& c_muted) {
         g.DrawString(L"DYSCYPLINA PARTYJNA I FRAKCJE", -1, &f_h2, Gdiplus::PointF(lx + 16, by + 12), &c_gold);
+        // E3: pager for party list - 44px row height for >5 parties
+        const int disc_parties_per_page = 8;
+        const int disc_total_party_pages = (static_cast<int>(parl.parties.size()) + disc_parties_per_page - 1) / disc_parties_per_page;
+        const int disc_party_start_idx = discipline_party_page * disc_parties_per_page;
+        const int disc_party_end_idx = std::min(disc_party_start_idx + disc_parties_per_page, static_cast<int>(parl.parties.size()));
+        const float disc_row_h = (parl.parties.size() > 5) ? 44.0f : 56.0f;
+        
+        // Pager info
+        if (disc_total_party_pages > 1) {
+            wchar_t page_info[64];
+            std::swprintf(page_info, 64, L"Partie %d-%d z %d", 
+                disc_party_start_idx + 1, disc_party_end_idx, static_cast<int>(parl.parties.size()));
+            g.DrawString(page_info, -1, &f_small, Gdiplus::PointF(lx + 16, by + 32), &c_muted);
+        }
+        
         float py = by + 48.0f;
-        for (int i = 0; i < static_cast<int>(parl.parties.size()) && i < 8; ++i) {
+        for (int i = disc_party_start_idx; i < disc_party_end_idx; ++i) {
             const auto& p = parl.parties[i];
             bool sel = (i == selected_party);
             Gdiplus::SolidBrush rb(sel ? Gdiplus::Color(255, 34, 54, 84) : Gdiplus::Color(255, 22, 33, 52));
-            fill_round_rect(g, rb, lx + 14, py, lw - 28, 50.0f, 6.0f);
-            add_hitbox(lx + 14, py, lw - 28, 50.0f, ACT_SELECT_PARTY, i);
+            fill_round_rect(g, rb, lx + 14, py, lw - 28, disc_row_h, 6.0f);
+            add_hitbox(lx + 14, py, lw - 28, disc_row_h, ACT_SELECT_PARTY, i);
             const wchar_t* wname = p.whip == parl::WhipLevel::THREE_LINE ? L"3-liniowa (Rygor)"
                 : (p.whip == parl::WhipLevel::TWO_LINE ? L"2-liniowa (Zwyk\u0142a)" : L"1-liniowa (Wolna)");
             std::wstring fline = wname + std::wstring(L"  |  Autorytet bata: ") +
@@ -3926,9 +4114,22 @@ private:
                          std::to_wstring(p.factions[2].member_count) + L"/" +
                          std::to_wstring(p.factions[3].member_count);
             }
-            g.DrawString(utf8_w(p.name).c_str(), -1, &f_body, Gdiplus::PointF(lx + 26, py + 5), &c_white);
-            g.DrawString(fline.c_str(), -1, &f_small, Gdiplus::PointF(lx + 26, py + 25), &c_gold);
-            py += 56.0f;
+            const float text_y1 = py + (disc_row_h > 44.0f ? 5.0f : 3.0f);
+            const float text_y2 = py + (disc_row_h > 44.0f ? 25.0f : 21.0f);
+            g.DrawString(utf8_w(p.name).c_str(), -1, &f_body, Gdiplus::PointF(lx + 26, text_y1), &c_white);
+            g.DrawString(fline.c_str(), -1, &f_small, Gdiplus::PointF(lx + 26, text_y2), &c_gold);
+            py += disc_row_h;
+        }
+        
+        // Pager buttons
+        if (disc_total_party_pages > 1) {
+            const float pager_y = py + 4.0f;
+            if (discipline_party_page > 0) {
+                draw_btn(g, lx + 16, pager_y, 80.0f, 30.0f, L"< POPRZEDNIA", ACT_DISCIPLINE_PARTY_PAGE_PREV, 0, true, true);
+            }
+            if (discipline_party_page < disc_total_party_pages - 1) {
+                draw_btn(g, lx + lw - 96, pager_y, 80.0f, 30.0f, L"NAST\u0118PNA >", ACT_DISCIPLINE_PARTY_PAGE_NEXT, 0, true, true);
+            }
         }
 
         // Dolna sekcja lewego panelu: 6 Ministerstw (obsada / wotum / komisja) + Pakt Koalicyjny
@@ -5278,94 +5479,85 @@ private:
         draw_btn(g, rx + rw - 52.0f, by + 34.0f, 28.0f, 22.0f, L">", ACT_REGIME_PAGE, +1, false, !regime_tree_view && cur_page + 1 < total_pages);
 
         if (regime_tree_view) {
-            struct TreeNodeInfo {
-                const char* id;
-                const wchar_t* label;
-                const wchar_t* sub;
-                float nx, ny; // uklad wzgledny 0..1
-            };
-            static const TreeNodeInfo kNodes[5] = {
-                {"PARLIAMENTARY_DEMOCRACY", L"DEM. PARLAMENTARNA", L"Rzad Sejmu | Prog 1/2",   0.50f, 0.14f},
-                {"CONSTITUTIONAL_MONARCHY", L"MONARCHIA KONST.",   L"Korona + Premier",       0.19f, 0.48f},
-                {"PRESIDENTIAL_DEMOCRACY",  L"DEM. PREZYDENCKA",   L"Silny Prezydent + Weto", 0.81f, 0.48f},
-                {"AUTHORITARIAN_REPUBLIC",  L"REP. AUTORYTARNA",   L"Dekrety | Kontrola",     0.72f, 0.83f},
-                {"ONE_PARTY_STATE",         L"JEDNOPARTYJNY",      L"Monopol | Bez wyborow",  0.28f, 0.83f},
-            };
-            static const int kEdges[6][2] = {
-                {0, 1}, {0, 2}, {2, 3}, {0, 3}, {3, 4}, {4, 0}
-            };
-            const float gx = rx + 14.0f, gy = by + 96.0f, gw = rw - 28.0f, gh = bh - 186.0f;
-            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 14, 21, 34)), gx, gy, gw, gh, 8.0f);
-            draw_round_rect(g, Gdiplus::Pen(Gdiplus::Color(255, 44, 64, 92), 1.0f), gx, gy, gw, gh, 8.0f);
-
-            const auto active_pols = parl.collect_active_policy_ids();
-            bool node_unlocked[5] = {};
-            bool node_current[5] = {};
-            std::string node_err[5];
-            for (int ni = 0; ni < 5; ++ni) {
-                node_current[ni] = (reg.current_regime_id == kNodes[ni].id);
-                node_unlocked[ni] = node_current[ni] ||
-                    reg.is_constitution_path_unlocked(kNodes[ni].id, active_pols, node_err[ni]);
+            // DRZEWKO USTROJOW (P2): dane z data\d4gse\regime_transitions.json,
+            // render w d4gse_regime_tree.hpp; silnik = zrodlo prawdy (stany liczone
+            // z is_constitution_path_unlocked). Brak danych = widok listy ponizej.
+            static d4gse::regimetree::RegimeTreeData rtree;
+            static bool rtree_tried = false;
+            if (!rtree.loaded && !rtree_tried) {
+                rtree_tried = true;
+                const auto rpaths = parl.read_paths_ini();
+                const std::string rsub = "\\data\\d4gse\\regime_transitions.json";
+                if (!rtree.load_json(rpaths.second + rsub))
+                    rtree.load_json(rpaths.first + rsub);
             }
-
-            const float nw = 166.0f, nh = 58.0f;
-            auto node_cx = [&](int ni) { return gx + kNodes[ni].nx * gw; };
-            auto node_cy = [&](int ni) { return gy + kNodes[ni].ny * gh; };
-
-            for (int ei = 0; ei < 6; ++ei) {
-                int a = kEdges[ei][0], b = kEdges[ei][1];
-                Gdiplus::Color ecol = (node_current[a] && node_unlocked[b]) ? Gdiplus::Color(255, 62, 214, 132)
-                    : (node_unlocked[b] ? Gdiplus::Color(255, 245, 158, 11) : Gdiplus::Color(255, 58, 72, 96));
-                Gdiplus::Pen epen(ecol, (node_current[a] && node_unlocked[b]) ? 2.4f : 1.5f);
-                g.DrawLine(&epen, node_cx(a), node_cy(a), node_cx(b), node_cy(b));
-            }
-
-            for (int ni = 0; ni < 5; ++ni) {
-                float x0 = node_cx(ni) - nw * 0.5f;
-                float y0 = node_cy(ni) - nh * 0.5f;
-                bool sel = (selected_tree_node == ni);
-                Gdiplus::Color bg = node_current[ni] ? Gdiplus::Color(255, 22, 60, 88)
-                    : (node_unlocked[ni] ? Gdiplus::Color(255, 18, 52, 42) : Gdiplus::Color(255, 26, 34, 52));
-                Gdiplus::Color brd = sel ? Gdiplus::Color(255, 251, 191, 36)
-                    : (node_current[ni] ? Gdiplus::Color(255, 56, 189, 248)
-                    : (node_unlocked[ni] ? Gdiplus::Color(255, 62, 214, 132) : Gdiplus::Color(255, 71, 85, 105)));
-                fill_round_rect(g, Gdiplus::SolidBrush(bg), x0, y0, nw, nh, 7.0f);
-                draw_round_rect(g, Gdiplus::Pen(brd, sel ? 2.2f : 1.3f), x0, y0, nw, nh, 7.0f);
-                add_hitbox(x0, y0, nw, nh, ACT_REGIME_TREE_NODE, ni);
-                g.DrawString(kNodes[ni].label, -1, &f_small, Gdiplus::PointF(x0 + 8.0f, y0 + 6.0f), &c_white);
-                g.DrawString(kNodes[ni].sub, -1, f_tag_.get(), Gdiplus::PointF(x0 + 8.0f, y0 + 25.0f), &c_muted);
-                const wchar_t* st_txt = node_current[ni] ? L"[AKTYWNY]" : (node_unlocked[ni] ? L"[DOST\u0118PNY]" : L"[WYMAGA REFORM]");
-                g.DrawString(st_txt, -1, f_tag_.get(), Gdiplus::PointF(x0 + 8.0f, y0 + 40.0f),
-                             node_current[ni] ? &c_gold : (node_unlocked[ni] ? &c_green : &c_red));
-            }
+            if (rtree.loaded && !rtree.nodes.empty()) {
+                const auto active_pols = parl.collect_active_policy_ids();
+                const auto avail = [&](const std::string& target, std::string& miss) {
+                    return reg.is_constitution_path_unlocked(target, active_pols, miss);
+                };
+                const float gx = rx + 14.0f, gy = by + 96.0f, gw = rw - 28.0f, gh = bh - 186.0f;
+                const auto tree_view = d4gse::regimetree::evaluate(
+                    rtree, reg.current_regime_id, avail,
+                    d4gse::regimetree::kCanvasW, d4gse::regimetree::kCanvasH);
+                Gdiplus::Pen frame_pen(Gdiplus::Color(255, 44, 64, 92), 1.0f);
+                Gdiplus::Pen edge_pen(Gdiplus::Color(255, 58, 72, 96), 1.2f);
+                static const Gdiplus::SolidBrush panel_brush(Gdiplus::Color(255, 14, 21, 34));
+                d4gse::regimetree::TreeStyle tst;
+                tst.f_h2 = &f_h2; tst.f_body = &f_body; tst.f_small = &f_small;
+                tst.c_white = &c_white; tst.c_muted = &c_muted; tst.c_gold = &c_gold;
+                tst.c_green = &c_green; tst.c_red = &c_red; tst.c_panel = &panel_brush;
+                tst.p_frame = &frame_pen; tst.p_edge = &edge_pen;
+                d4gse::regimetree::render_regime_tree(g, rtree, tree_view, gx, gy, gw, gh, tst,
+                                                      def.name_pl, reg.regime_legitimacy,
+                                                      regime_graph_sel);
+                // Hitboxy wezlow — te same przeliczenia skali co w render_regime_tree.
+                const float tscale = (std::min)(gw / d4gse::regimetree::kCanvasW,
+                                                (gh - 60.0f) / d4gse::regimetree::kCanvasH);
+                const float tox = gx + (gw - d4gse::regimetree::kCanvasW * tscale) * 0.5f;
+                const float toy = gy + 26.0f;
+                for (int ni = 0; ni < static_cast<int>(tree_view.nodes.size()); ++ni) {
+                    const auto& tnv = tree_view.nodes[static_cast<size_t>(ni)];
+                    if (!tnv.def) continue;
+                    add_hitbox(tox + tnv.x * tscale, toy + tnv.y * tscale,
+                               d4gse::regimetree::kNodeW * tscale, d4gse::regimetree::kNodeH * tscale,
+                               ACT_REGIME_TREE_NODE, ni);
+                }
 
             // Dolny box wybranego wezla drzewka + akcja bezposrednia
-            const int sn = std::clamp(selected_tree_node, 0, 4);
-            const float bx_y = by + bh - 80.0f;
-            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 16, 24, 38)), rx + 14.0f, bx_y, rw - 28.0f, 72.0f, 6.0f);
-            draw_round_rect(g, Gdiplus::Pen(node_unlocked[sn] ? Gdiplus::Color(255, 62, 214, 132) : Gdiplus::Color(255, 244, 86, 86), 1.2f),
-                            rx + 14.0f, bx_y, rw - 28.0f, 72.0f, 6.0f);
-            g.DrawString(kNodes[sn].label, -1, &f_body, Gdiplus::PointF(rx + 24.0f, bx_y + 6.0f), &c_gold);
-            std::string req_str = node_current[sn] ? "Obecnie obowiazujacy ustroj panstwa."
-                : (node_unlocked[sn] ? "Wszystkie warunki spelnione \xe2\x80\x94 mozesz zmienic ustroj!" : ("Brak: " + node_err[sn]));
-            Gdiplus::StringFormat sf_req;
-            sf_req.SetTrimming(Gdiplus::StringTrimmingEllipsisWord);
-            sf_req.SetFormatFlags(Gdiplus::StringFormatFlagsLineLimit);
-            g.DrawString(utf8_w(req_str).c_str(), -1, &f_small, Gdiplus::RectF(rx + 24.0f, bx_y + 28.0f, rw - 48.0f, 40.0f), &sf_req,
-                         node_unlocked[sn] ? &c_green : &c_red);
+            const int sn = regime_graph_sel;
+            if (sn >= 0 && sn < static_cast<int>(tree_view.nodes.size()) && tree_view.nodes[static_cast<size_t>(sn)].def) {
+                const auto& tnv = tree_view.nodes[static_cast<size_t>(sn)];
+                const std::string& target_id = tnv.def->id;
+                using d4gse::regimetree::NodeState;
+                const float bx_y = by + bh - 80.0f;
+                fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 16, 24, 38)), rx + 14.0f, bx_y, rw - 28.0f, 72.0f, 6.0f);
+                draw_round_rect(g, Gdiplus::Pen(tnv.state != NodeState::BLOCKED ? Gdiplus::Color(255, 62, 214, 132) : Gdiplus::Color(255, 244, 86, 86), 1.2f),
+                                rx + 14.0f, bx_y, rw - 28.0f, 72.0f, 6.0f);
+                g.DrawString(utf8_w(tnv.def->name_pl).c_str(), -1, &f_body, Gdiplus::PointF(rx + 24.0f, bx_y + 6.0f), &c_gold);
+                std::string req_str = tnv.state == NodeState::ACTIVE ? "Obecnie obowiazujacy ustroj panstwa."
+                    : (tnv.state == NodeState::AVAILABLE ? "Wszystkie warunki spelnione \xe2\x80\x94 mozesz zmienic ustroj!" : ("Brak: " + tnv.missing_pl));
+                Gdiplus::StringFormat sf_req;
+                sf_req.SetTrimming(Gdiplus::StringTrimmingEllipsisWord);
+                sf_req.SetFormatFlags(Gdiplus::StringFormatFlagsLineLimit);
+                g.DrawString(utf8_w(req_str).c_str(), -1, &f_small, Gdiplus::RectF(rx + 24.0f, bx_y + 28.0f, rw - 48.0f, 40.0f), &sf_req,
+                             tnv.state != NodeState::BLOCKED ? &c_green : &c_red);
 
-            int match_act = -1;
-            for (size_t ai = 0; ai < reg.available_actions.size(); ++ai) {
-                if (reg.available_actions[ai].target_regime_id == kNodes[sn].id) { match_act = static_cast<int>(ai); break; }
-            }
-            if (match_act >= 0 && !node_current[sn]) {
-                const auto& mact = reg.available_actions[static_cast<size_t>(match_act)];
-                int mcost = std::max(4, static_cast<int>(std::lround(mact.pc_cost * def.pc_cost_mult)));
-                draw_btn(g, rx + rw - 134.0f, bx_y + 6.0f, 108.0f, 22.0f,
-                         L"REFORMA (" + std::to_wstring(mcost) + L")",
-                         ACT_REGIME_REFORM, match_act, true, node_unlocked[sn] && pc_in_game >= static_cast<float>(mcost));
+                int match_act = -1;
+                for (size_t ai = 0; ai < reg.available_actions.size(); ++ai) {
+                    if (reg.available_actions[ai].target_regime_id == target_id) { match_act = static_cast<int>(ai); break; }
+                }
+                if (match_act >= 0 && tnv.state != NodeState::ACTIVE) {
+                    const auto& mact = reg.available_actions[static_cast<size_t>(match_act)];
+                    int mcost = std::max(4, static_cast<int>(std::lround(mact.pc_cost * def.pc_cost_mult)));
+                    draw_btn(g, rx + rw - 134.0f, bx_y + 6.0f, 108.0f, 22.0f,
+                             L"REFORMA (" + std::to_wstring(mcost) + L")",
+                             ACT_REGIME_REFORM, match_act, true,
+                             tnv.state == NodeState::AVAILABLE && pc_in_game >= static_cast<float>(mcost));
+                }
             }
             return;
+            } // rtree.loaded
         }
 
         float ay = by + 96.0f;
@@ -5675,7 +5867,7 @@ private:
         std::string reason;
         const NodeStatus st = parl.focus.status_of(node, ctx, reason);
 
-        const float mw = 900.0f, mh = 500.0f;
+        float mw = 900.0f, mh = 500.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -5785,7 +5977,7 @@ private:
                                   const Gdiplus::Font& f_small, const Gdiplus::SolidBrush& c_white,
                                   const Gdiplus::SolidBrush& c_gold, const Gdiplus::SolidBrush& c_muted,
                                   const Gdiplus::SolidBrush& c_green, const Gdiplus::SolidBrush& c_red) {
-        const float mw = 900.0f, mh = 540.0f;
+        float mw = 900.0f, mh = 540.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -5928,7 +6120,7 @@ private:
                                 const Gdiplus::Font& f_small, const Gdiplus::SolidBrush& c_white,
                                 const Gdiplus::SolidBrush& c_gold, const Gdiplus::SolidBrush& c_muted,
                                 const Gdiplus::SolidBrush& c_green, const Gdiplus::SolidBrush& c_red) {
-        const float mw = 980.0f, mh = 560.0f;
+        float mw = 980.0f, mh = 560.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -5994,7 +6186,7 @@ private:
                                      const Gdiplus::Font& f_small, const Gdiplus::SolidBrush& c_white,
                                      const Gdiplus::SolidBrush& c_gold, const Gdiplus::SolidBrush& c_muted,
                                      const Gdiplus::SolidBrush& c_green, const Gdiplus::SolidBrush& c_red) {
-        const float mw = 900.0f, mh = 460.0f;
+        float mw = 900.0f, mh = 460.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -6047,7 +6239,7 @@ private:
             ++player_mp_count;
         }
         if (player_mp_count == 0)
-            g.DrawString(L"Twoja partia nie ma pos\u0142\u00f3w \xe2\x80\x94 kampania dzia\u0142a na kandydata partii.",
+            g.DrawString(L"Twoja partia nie ma pos\u0142\u00f3w \u2014 kampania dzia\u0142a na kandydata partii.",
                          -1, &f_body, Gdiplus::PointF(mx + 26, my + 96), &c_red);
         draw_btn(g, mx + 26, my + mh - 64, 280, 40, L"WYZNACZ KANDYDATA",
                  ACT_PRES_CANDIDATE_CONFIRM, 0, true, sel_mp_index >= 0, false, sel_mp_index);
@@ -6060,7 +6252,7 @@ private:
                                         const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
                                         const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
                                         const Gdiplus::SolidBrush& c_red) {
-        const float mw = PANEL_W - 220.0f, mh = 570.0f;
+        float mw = PANEL_W - 220.0f, mh = 570.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -6142,11 +6334,49 @@ private:
         } else {
             // Stan pusty: "z kim i za ile" — jedna lista, klik rozwija pare akcji.
             g.DrawString(L"Z KIM MO\u017bNA NEGOCJOWA\u0106", -1, &f_h2, Gdiplus::PointF(mx + 26, my + 100), &c_gold);
-            float ry = my + 134.0f;
-            int listed = 0;
+            
+            // E3: count eligible parties for pager
+            int eligible_parties = 0;
             for (size_t i = 0; i < parl.parties.size(); ++i) {
                 const auto& p = parl.parties[i];
+                if (p.status != parl::PartyStatus::GOV_LEAD && p.status != parl::PartyStatus::BANNED) ++eligible_parties;
+            }
+            const int negoc_per_page = 5;
+            const int negoc_total_pages = (eligible_parties + negoc_per_page - 1) / negoc_per_page;
+            
+            // Pager info
+            if (negoc_total_pages > 1) {
+                int first_eligible = 0;
+                for (int i = 0, count = 0; i < static_cast<int>(parl.parties.size()) && count < negotiation_table_page * negoc_per_page; ++i) {
+                    const auto& p = parl.parties[i];
+                    if (p.status != parl::PartyStatus::GOV_LEAD && p.status != parl::PartyStatus::BANNED) ++count;
+                    first_eligible = i + 1;
+                }
+                int last_eligible = first_eligible;
+                for (int i = first_eligible, count = negotiation_table_page * negoc_per_page; 
+                     i < static_cast<int>(parl.parties.size()) && count < (negotiation_table_page + 1) * negoc_per_page; 
+                     ++i) {
+                    const auto& p = parl.parties[i];
+                    if (p.status != parl::PartyStatus::GOV_LEAD && p.status != parl::PartyStatus::BANNED) {++count; last_eligible = i + 1;}
+                }
+                wchar_t page_info[64];
+                std::swprintf(page_info, 64, L"Partie %d-%d z %d", 
+                    first_eligible + 1, last_eligible, eligible_parties);
+                g.DrawString(page_info, -1, &f_small, Gdiplus::PointF(mx + 26, my + 118), &c_muted);
+            }
+            
+            float ry = my + 134.0f;
+            int listed = 0;
+            int shown_on_page = 0;
+            for (size_t i = 0; i < parl.parties.size() && shown_on_page < negoc_per_page; ++i) {
+                const auto& p = parl.parties[i];
                 if (p.status == parl::PartyStatus::GOV_LEAD || p.status == parl::PartyStatus::BANNED) continue;
+                
+                // Only show parties for current page
+                int party_page = listed / negoc_per_page;
+                if (party_page < negotiation_table_page) {++listed; continue;}
+                if (party_page > negotiation_table_page) break;
+                
                 const int cost = coalition_pact_cost(p.seats);
                 const bool expanded = (negoc_table_sel == static_cast<int>(i));
                 fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 22, 33, 52)),
@@ -6174,12 +6404,26 @@ private:
                              ACT_SATELLITE_PARTY, static_cast<int>(i), false, !p.is_satellite && pc_in_game >= 5.0f);
                 }
                 ry += expanded ? 92.0f : 44.0f;
-                if (++listed >= 7 || ry > my + mh - 60.0f) break;
+                ++listed;
+                ++shown_on_page;
+                if (ry > my + mh - 60.0f) break;
             }
             if (listed == 0)
                 g.DrawString(L"Brak partii opozycyjnych do negocjacji.", -1, &f_body,
                              Gdiplus::PointF(mx + 26, ry), &c_muted);
-            g.DrawString(L"Koszt paktu przy stole wg mandatu \xe2\x80\xa2 twardy warunek paktu: 4 tury.", -1, &f_body,
+            
+            // Pager buttons
+            if (negoc_total_pages > 1) {
+                const float pager_y = ry + 4.0f;
+                if (negotiation_table_page > 0) {
+                    draw_btn(g, mx + 26, pager_y, 80.0f, 30.0f, L"< POPRZEDNIA", ACT_NEGOT_TABLE_PAGE_PREV, 0, true, true);
+                }
+                if (negotiation_table_page < negoc_total_pages - 1) {
+                    draw_btn(g, mx + mw - 106, pager_y, 80.0f, 30.0f, L"NAST\u0118PNA >", ACT_NEGOT_TABLE_PAGE_NEXT, 0, true, true);
+                }
+            }
+            
+            g.DrawString(L"Koszt paktu przy stole wg mandatu \u2022 twardy warunek paktu: 4 tury.", -1, &f_body,
                          Gdiplus::PointF(mx + 26, my + mh - 44), &c_muted);
         }
         draw_btn(g, mx + 26, my + mh - 54, mw - 52, 36, L"WR\u00d3\u0106 DO PANELU KOALICJI", ACT_NEGOT_MODAL_TOGGLE, 0, false, true);
@@ -6208,7 +6452,7 @@ private:
         const bool unlocked = is_cur ||
             reg.is_constitution_path_unlocked(target_id, active_pols, prereq_err);
 
-        const float mw = PANEL_W - 320.0f, mh = 540.0f;
+        float mw = PANEL_W - 320.0f, mh = 540.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -6285,7 +6529,7 @@ private:
                                                 const Gdiplus::SolidBrush& c_gold, const Gdiplus::SolidBrush& c_muted,
                                                 const Gdiplus::SolidBrush& c_red) {
         const auto& reg = parl.regime;
-        const float mw = PANEL_W - 240.0f, mh = 340.0f;
+        float mw = PANEL_W - 240.0f, mh = 340.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -6318,7 +6562,7 @@ private:
                                     const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
                                     const Gdiplus::SolidBrush& c_red) {
         const auto& reg = parl.regime;
-        const float mw = PANEL_W - 240.0f, mh = 490.0f;
+        float mw = PANEL_W - 240.0f, mh = 490.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -6363,7 +6607,7 @@ private:
                                    const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
                                    const Gdiplus::SolidBrush& c_red) {
         const auto& cd = parl.regime.const_draft;
-        const float mw = PANEL_W - 140.0f, mh = 556.0f;
+        float mw = PANEL_W - 140.0f, mh = 556.0f;
         float mx = 0.0f, my = 0.0f;
         modal_rect(mw, mh, mx, my);
         modal_scrim(g);
@@ -7344,7 +7588,7 @@ private:
                              -1, &f_body, Gdiplus::PointF(cw_top + 12, by + 386), &c_white);
                 draw_btn(g, cw_top + 12, by + 410, 150, 26, L"WSKA\u017b KANDYDATA", ACT_PRES_CANDIDATE, -2, true, true);
             } else {
-                g.DrawString(L"Twoja partia nie ma kandydata \xe2\x80\x94 wska\u017c pos\u0142a.", -1, &f_body,
+                g.DrawString(L"Twoja partia nie ma kandydata \u2014 wska\u017c pos\u0142a.", -1, &f_body,
                              Gdiplus::PointF(cw_top + 12, by + 386), &c_red);
                 draw_btn(g, cw_top + 12, by + 410, 150, 26, L"WSKA\u017b KANDYDATA", ACT_PRES_CANDIDATE, -2, true, true);
             }
@@ -9421,12 +9665,13 @@ private:
                         const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
                         const Gdiplus::SolidBrush& c_red) {
         std::wstring map_title = map_world_mode
-            ? (L"MAPA \u015aWIATA (GEOPOLITYKA) \u2022 T" + std::to_wstring(parl.turn) +
-               L" \u2022 Q" + std::to_wstring(parl.turn % 4 + 1))
+            ? (L"MAPA \u015aWIATA \u2022 T" + std::to_wstring(parl.turn))
             : std::wstring(L"MAPA KRAJU I REGIONY");
-        g.DrawString(map_title.c_str(), -1, &f_h2, Gdiplus::PointF(lx + 16, by + 12), &c_gold);
-        draw_btn(g, lx + lw - 244.0f, by + 8.0f, 110.0f, 26.0f, L"REGIONY", ACT_MAP_VIEW_MODE, 0, !map_world_mode, true);
-        draw_btn(g, lx + lw - 126.0f, by + 8.0f, 110.0f, 26.0f, L"\u015aWIAT", ACT_MAP_VIEW_MODE, 1, map_world_mode, true);
+        // W3a: tytul przyciety, zeby zmiescil sie trzeci przycisk naglowka.
+        draw_clipped(g, map_title, f_h2, c_gold, lx + 16, by + 12, 280.0f, 24.0f);
+        draw_btn(g, lx + lw - 268.0f, by + 8.0f, 78.0f, 26.0f, L"REGIONY", ACT_MAP_VIEW_MODE, 0, !map_world_mode, true);
+        draw_btn(g, lx + lw - 186.0f, by + 8.0f, 78.0f, 26.0f, L"\u015aWIAT", ACT_MAP_VIEW_MODE, 1, map_world_mode, true);
+        draw_btn(g, lx + lw - 104.0f, by + 8.0f, 96.0f, 26.0f, L"PE\u0141NY EKRAN", ACT_MAP_FULLSCREEN, 0, false, true);
 
         // MAP-DIP: soczewki 6->9 (RELACJE / TRAKTATY / ORGANIZACJE na mapie swiata).
         const wchar_t* lens_lbl[9] = {L"KONTROLA", L"PRODUKCJA", L"INFRASTR.", L"NIEPOKOJE", L"LOJAL.", L"POPULACJA", L"RELACJE", L"TRAKTATY", L"ORGANIZACJE"};
@@ -9525,6 +9770,19 @@ private:
                              f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
     }
 
+public:
+    // W3a: deklaracje metod zdefiniowanych w d4gse_map_fullscreen.hpp.
+    // Publiczne: jedna z drzew renderu (dostep takze dla testu offline T-H8/EN-0).
+    void render_map_fullscreen(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl, float pc_in_game,
+                               const Gdiplus::Font& f_h2, const Gdiplus::Font& f_body, const Gdiplus::Font& f_small,
+                               const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
+                               const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
+                               const Gdiplus::SolidBrush& c_red);
+    void draw_map_region_layer(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl);
+
 };
+
+// W3a: mapa pelnoekranowa (definicje metod NativeSejmUI).
+#include "d4gse_map_fullscreen.hpp"
 
 } // namespace d4gse::ui
