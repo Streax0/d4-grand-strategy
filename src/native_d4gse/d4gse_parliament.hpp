@@ -4,6 +4,16 @@
 #include "d4gse_regime.hpp"
 #include "d4gse_constitution.hpp"
 #include "d4gse_courts.hpp"
+#include "d4gse_world.hpp"
+#include "d4gse_orgs.hpp"
+#include "d4gse_focus.hpp"
+#include "d4gse_programs.hpp"
+#include "d4gse_war.hpp"
+#include "d4gse_wai.hpp"
+#include "d4gse_bridges.hpp"
+#include "d4gse_json.hpp"
+#include "d4gse_policy_gate.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -15,6 +25,8 @@
 #include <sstream>
 #include <string>
 #include <vector>
+
+using std::clamp;
 
 namespace d4gse::parl {
 
@@ -37,7 +49,9 @@ enum class BillType {
     MINISTER_NO_CONFIDENCE = 10,
     CONSTRUCTIVE_NO_CONFIDENCE = 11,
     IMPEACH_PRESIDENT = 12,
-    IMPEACH_PM = 13
+    IMPEACH_PM = 13,
+    NATIONAL_PROGRAM = 14, // PROG (fala B2): ustawa tworzy program narodowy
+    WAR_DECLARATION = 15   // WOJ-1 KON: ustawa wypowiadajaca wojne (target = regime_action_id)
 };
 enum class BillStage {
     DRAFT = 0,
@@ -57,6 +71,10 @@ struct PolicyMeta {
     int base_impl_turns = 1;
     int intro_pc = 12;
     int cancel_pc = 8;
+    float min_cost = 0.0f;
+    float max_cost = 0.0f;
+    float min_income = 0.0f;
+    float max_income = 0.0f;
     std::array<float, 6> ideology{}; // [Socialism, Liberalism, Env, Nationalism, FiscalCons, LawOrder]
 };
 
@@ -123,6 +141,8 @@ struct Bill {
     int proposed_turn = 0;
     bool staged_draft = false;
     int amendments_applied = 0;
+    int floor_rounds_used = 0;      // GLOS-1: rundy poprawek poselskich (maks. 2)
+    int opp_floor_amend_used = 0;   // GLOS-1: poprawka poselska w projekcie opozycji (maks. 1)
     bool opp_amendment_bonus = false;
     int gov_pressure_on_pres = 0; // -1 = nacisk na weto, 0 = brak, +1 = nacisk na podpis
     std::string amendment_note;
@@ -172,6 +192,45 @@ struct CabinetSlot {
     std::string minister_name;
     int competence = 0;
     bool scandal_active = false;
+    int experience = 40;
+    int administrative_performance = 50;
+    int relation_with_pm = 60;
+    int relation_with_coalition = 55;
+};
+
+struct MinistryState {
+    std::string id;
+    std::string name_pl;
+    int budget_share = 6;        // % budzetu, suma ~100
+    int capacity = 55;           // 0..100
+    int performance = 55;        // 0..100
+    int corruption_risk = 30;    // 0..100
+    int minister_slot = -1;
+    int active_programmes = 0;
+    std::string pending_decision_pl;
+};
+
+struct ProgrammeTarget {
+    std::string id;
+    std::string name_pl;
+    std::string metric_key;
+    float target_value = 60.0f;
+    float current_value = 0.0f;
+    float progress_pct = 0.0f;
+    bool completed = false;
+    int turns_satisfied = 0;
+    int linked_ministry = 0;
+};
+
+struct GovernmentPlan {
+    int horizon_turns = 12;
+    int main_goal = 0;
+    int funding_pct = 20;
+    int milestones_done = 0;
+    int turns_elapsed = 0;
+    float progress_pct = 0.0f;
+    bool active = false;
+    std::string note_pl;
 };
 
 struct ElectionPledge {
@@ -179,11 +238,36 @@ struct ElectionPledge {
     std::string title_pl;
     std::string policy_id;
     bool fulfilled = false;
+    int turn_created = 0;        // tura zlozenia obietnicy
+    int turn_fulfilled = 0;      // tura spelnienia (0 = nigdy)
+    float voter_impact = 0.0f;   // skumulowany wplyw na lojalnosc partyjna (limit +/-0.15)
+    std::string game_pledge_name; // nazwa w manifeste gry (B1); pusta = brak synchronizacji
+    int game_fulfilled = -1;     // flaga fulfilled w zapisie gry; -1 = nieznana (brak syncu)
 };
 
 struct PressureGroupStance {
     std::string name;
     int stance = 0; // -1 przeciw, 0 neutralnie, +1 za
+};
+
+// GLOS-2: lobbing per-ustawa - deterministyczna oferta grupy nacisku i jej efekty.
+struct BillLobbyingData {
+    int offer_group_idx = -1;     // indeks w compute_pressure_groups (tylko grupy z postawą)
+    int offer_pct = 0;            // 3..8: dawka glosow ZA przyjeta oferte
+    int offer_cost_pc = 0;        // 2..5 PC
+    int scandal_risk = 0;         // 10..70: szansa skandalu przy przyjeciu
+    bool offer_declined = false;
+    int applied_for_pct = 0;      // efekt przyjetego lobbingu (dodatkowe % ZA)
+    int applied_against_soft = 0; // efekt kontrlobbingu (% PRZECIW -> WSTRZ.)
+    int counter_used = 0;
+};
+
+// KOA-3: punkt umowy koalicyjnej (status: 0 W TOKU, 1 SPELNIONY, 2 ZLAMANY).
+struct CoalitionAgreementPoint {
+    std::string description;
+    int status = 0;
+    int created_turn = 0;
+    int resolved_turn = 0;
 };
 
 struct Concession {
@@ -275,6 +359,15 @@ struct PresidentialCandidate {
     bool is_incumbent = false;
 };
 
+struct CampaignPollSnapshot {
+    int turn = 0;
+    int national_support = 0;
+    std::array<int, 5> regional_support{};
+    std::array<int, 4> demographic_support{};
+    // WYB-1: poparcie kazdej partii (party_id -> 0..100), suma ~100.
+    std::vector<std::pair<std::string, int>> party_support;
+};
+
 struct SenateSeatShare {
     std::string party_id;
     std::string party_name;
@@ -299,12 +392,7 @@ struct ParliamentaryInquiry {
     bool concluded = false;
 };
 
-struct CustomEventDef {
-    std::string id;
-    std::string title_pl;
-    int cooldown_turns = 5;
-    int last_fired_turn = -100;
-    std::string trigger_expr;
+struct EventEffects {
     int effect_legitimacy = 0;
     int effect_friction = 0;
     int effect_resistance = 0;
@@ -313,6 +401,24 @@ struct CustomEventDef {
     int effect_rating = 0;
     float effect_inflation = 0.0f;
     float effect_rate = 0.0f;
+    int effect_sanctions = 0;
+};
+
+struct EventChoice {
+    std::string label;
+    std::string summary;
+    std::string next_event_id;
+    EventEffects effects;
+};
+
+struct CustomEventDef : EventEffects {
+    std::string id;
+    std::string title_pl;
+    int cooldown_turns = 5;
+    int last_fired_turn = -100;
+    std::string trigger_expr;
+    EventChoice choice_a;
+    EventChoice choice_b;
 };
 
 struct ActiveEventModal {
@@ -322,6 +428,10 @@ struct ActiveEventModal {
     std::string trigger_expr;
     std::string effects_summary;
     int turn = 0;
+    std::string choice_a_label;
+    std::string choice_a_summary;
+    std::string choice_b_label;
+    std::string choice_b_summary;
 };
 
 struct FiredEventRecord {
@@ -329,6 +439,14 @@ struct FiredEventRecord {
     std::string id;
     std::string title_pl;
     std::string effects_summary;
+};
+
+// Probka trendow wyborcow na ture (S4); wartosci 0..1.
+struct TurnStatSnapshot {
+    int turn = 0;
+    float happiness = 0.0f; // srednia zadowolnosc grup wyborcow
+    float loyalty = 0.0f;   // srednia lojalnosc poslow
+    float approval = 0.0f;  // poparcie rzadu
 };
 
 struct PresidentialElectionRecord {
@@ -409,6 +527,44 @@ struct RescueCoalitionOffer {
     bool failed = false;
 };
 
+// WYB-2: oficjalny wynik jednej nocy wyborczej (historia, cap 10).
+struct ElectionResultRecord {
+    int turn = 0;
+    std::vector<std::pair<std::string, int>> seats; // party_id -> mandaty
+    std::vector<std::pair<std::string, int>> votes; // party_id -> % glosow
+    float turnout_pct = 0.0f;
+    int system_used = 0;    // ElectoralSystem jako int
+    bool was_override = false;
+    // T7: udzial w elektoracie PO redystrybucji nieglosujacych i malych partii
+    // (% elektoratu, suma ~100). Pusta lista = brak redystrybucji (stare save).
+    std::vector<std::pair<std::string, int>> votes_redistributed;
+};
+
+// T7 KON: reguly redystrybucji glosow (dane w data\d4gse\ai_rules.json).
+// Pule: nieglosujacy (100 - frekwencja) i male partie (ponizej progu) sa
+// rozdzielane na partie nie-gracza wg wag ze spektrum (left/center/right),
+// z korekta: partie o niskim poparciu zyskuja wiecej z apatii.
+struct ElectionRedistributionRules {
+    bool loaded = false;
+    int minor_party_max_pct = 4;      // partia ponizej tego % glosow = dawca
+    float low_support_threshold = 15; // ponizej tego % elektoratu rośnie boost
+    float low_support_boost = 0.35f;  // max wzmocnienie wagi niskiego supportu
+    std::string default_spectrum = "center";
+    // pula -> spektrum -> waga % (sumy 100 egzekwowane normalizacja)
+    std::map<std::string, std::map<std::string, float>> pool_weights;
+    std::map<std::string, std::vector<std::string>> spectrum_keywords;
+};
+
+// KOA-1: fazy negocjacji formacyjnych po wyborach.
+enum class FormationPhase { NONE = 0, PROGRAM = 1, POSITION = 2, COMPLETE = 3 };
+
+struct FormationPoint {
+    std::string description;
+    int pc_cost = 2;
+    int sat_gain = 8;             // satysfakcja partnera gdy punkt w ofercie
+    bool partner_counter = false; // punkt dolozony przez partnera w kontraofercie
+};
+
 struct PolicyTrack {
     std::string name;
     uintptr_t ptr = 0;
@@ -427,17 +583,49 @@ struct CoalitionDemand {
     std::string policy_id;
     std::string policy_title_pl;
     uintptr_t policy_ptr = 0;
+    float current_slider = 0.0f;
     float target_slider = 0.65f;
     bool is_repeal = false;
+    bool countered = false;
     int turns_remaining = 3;
+};
+
+// P2H.1/P3H.1: cykl zycia poprawki konstytucyjnej (API dla panelu PARLAMENT).
+enum class AmendmentStage { PENDING = 0, RATIFIED = 1, REJECTED = 2 };
+
+// P2H.3: wpis z historii glosow zaufania (wotum zaufania/nieufnosci/konstruktywne).
+struct ConfidenceVoteRecord {
+    int turn = 0;
+    int bill_type = 0; // BillType
+    bool passed = false;
+    int for_votes = 0;
+    int against_votes = 0;
+};
+
+struct ConstitutionalAmendment {
+    std::string id;                 // id artykulu (np. "A01")
+    std::string title;              // tytul artykulu z konstytucji
+    std::string description;        // efekt + wartosc (np. "quorum_pct = 33")
+    AmendmentStage stage = AmendmentStage::PENDING;
+    int proposed_turn = 0;
+    int ratification_turn = 0;
+    std::string proposer;
+    int for_votes = 0;
+    int against_votes = 0;
+    bool requires_referendum = false;
+    bool requires_supermajority = false;
 };
 
 class ParliamentEngine {
 public:
     std::recursive_mutex mtx;
     std::string country = "Polska";
+    // Misja/kraj, dla ktorego zbudowano izbe i swiat. Zmiana misji bez restartu
+    // gry (np. wczytanie scenariusza innego kraju) musi przebudowac stan.
+    std::string last_initialized_country;
     ElectoralSystem electoral_system = ElectoralSystem::DHONDT;
     int turn = 0;
+    int last_domestic_relation_avg = 0; // Wave 6.4: poparcie z trendu relacji zagranicznych
     int last_turns_since_election = -1;
     int last_pc_tick_turn = -1;   // 11.5: pc_per_turn wyplacany raz na ture
     int inquiries_this_term = 0;  // 11.6: limit 2 komisji na kadencje
@@ -445,6 +633,14 @@ public:
     long long citizen_signatures = 0;      // 11.7: inicjatywa obywatelska (100k)
     bool citizen_initiative_ready = false; // 11.7
     int lobby_pressure = 0;                // 11.7: lobby i korupcja
+    std::map<std::string, BillLobbyingData> per_bill_lobbying; // GLOS-2: lobbing per-ustawa
+    // GLOS-4: sesja sejmu z porzadkiem dziennym.
+    int session_next_turn = 0;
+    int session_current_idx = -1;          // -1 = brak sesji
+    bool session_filibuster = false;
+    int session_quorum_present = 0;
+    std::vector<std::string> session_bill_ids;
+    std::vector<CoalitionAgreementPoint> coalition_agreement_points; // KOA-3
     int total_seats = 460;
     int vacant_seats = 0;
     bool initialized = false;
@@ -454,6 +650,7 @@ public:
     int recent_rebels = 0;
     int failed_gov_bills = 0;
     int terms_served = 0;
+    bool snap_election_used_this_term = false;
     int pm_appointment_cooldown_turns_left = 0;
     bool court_ordered_election_pending = false;
     int coalition_friction = 0;
@@ -484,6 +681,22 @@ public:
     int rescue_attempts_left = 2;
     uintptr_t rescue_partner_ptr = 0;
     std::vector<RescueCoalitionOffer> rescue_offers;
+    // WYB-1/WYB-2: sondaze wszystkich partii (cap 10) i historia nocnych wyborczych.
+    std::vector<CampaignPollSnapshot> campaign_poll_history_all;
+    std::vector<ElectionResultRecord> election_results_history;
+    float last_turnout_pct = 0.0f;
+    // T7: reguly redystrybucji glosow (ladowane raz na sesje z ai_rules.json).
+    ElectionRedistributionRules election_rules;
+    // KOA-1: negocjacje formacyjne (stan ulotny w ramach nocy wyborczej).
+    FormationPhase formation_phase = FormationPhase::NONE;
+    int formation_round = 0;          // 1..4
+    int formation_offer_idx = -1;
+    std::vector<FormationPoint> formation_points;  // pula 6 punktow programowych
+    std::vector<int> formation_selected;           // indeksy wybrane w tej rundzie
+    std::string formation_reply;
+    int formation_reply_kind = 0;     // 0 brak, 1 przyjmuje, 2 kontraoferta, 3 odrzuca
+    int formation_sat = 50;           // satysfakcja partnera 0..100
+    std::vector<int> formation_slots_partner; // sloty gabinetu oddane partnerowi
 
     MajorityRule selected_rule = MajorityRule::SIMPLE;
     std::vector<Party> parties;
@@ -504,8 +717,15 @@ public:
     std::vector<Concession> active_concessions;
     std::map<std::string, PolicyMeta> meta_db;
     std::map<std::string, PolicyTrack> tracked;
+    // K1: bramka dostepnosci polityk per kraj (dane: policy_availability.json
+    // + tags w country_presets.json). Load-raz, fail-open, zero zapisu do save.
+    d4gse::policygate::PolicyGate policy_gate;
     d4gse::regime::RegimeEngine regime;
     d4gse::constitution::ConstitutionEngine constitution;
+    // P2H.1/P3H.1: ewidencja poprawek konstytucyjnych dla panelu PARLAMENT.
+    std::vector<ConstitutionalAmendment> pending_amendments;
+    std::vector<ConstitutionalAmendment> recent_amendments; // ostatnie rozstrzygniete, cap 10
+    std::string selected_amendment_id; // wynik select_amendment_for_ratification
     d4gse::courts::CourtEngine courts;
     d4gse::econ::EconomyEngine economy;
     std::string player_party_id;
@@ -513,15 +733,47 @@ public:
     CoalitionDemand active_demand;
     PendingJudicialBlock pending_judicial_block;
     PendingExecutiveVeto pending_exec_veto;
+    // P2H.2: proby odrzucen weta Prezydenta w tej kadencji.
+    int veto_override_attempts = 0;
+    int veto_overrides_passed = 0;
+    // P2H.3: historia glosow zaufania (najnowsze na przodzie, cap 12).
+    std::vector<ConfidenceVoteRecord> confidence_history;
     std::vector<CabinetSlot> cabinet;
     std::vector<CabinetSlot> shadow_cabinet;
+    // Faza 3/4: centrum zarzadzania rzadem, program, plan, agenda prezydenta.
+    std::array<MinistryState, 15> ministries{};
+    bool ministries_seeded = false;
+    std::vector<ProgrammeTarget> programme_targets;
+    GovernmentPlan government_plan;
+    int president_agenda = 0;          // 0..6
+    int president_influence = 45;      // 0..100 (nieformalne)
+    int president_agenda_cooldown = 0;
+    std::array<int, 7> president_relations = {60, 60, 55, 60, 55, 60, 55};
+    int president_informal_cooldown = 0;
     std::vector<CustomEventDef> custom_events;
     std::vector<PolicyFamilyInfo> policy_families;
     ActiveEventModal pending_event_modal;
+    std::string pending_decision_chain_id;
+    int pending_decision_chain_turn = 0;
     std::vector<FiredEventRecord> event_history;
+    // S4: probki trendow (cap 60).
+    std::vector<TurnStatSnapshot> stat_history;
     std::vector<PresidentialElectionRecord> presidential_election_history;
     std::vector<PresidentialCandidate> presidential_candidates;
+    std::vector<CampaignPollSnapshot> campaign_poll_history;
     int presidential_campaign_cooldown = 0;
+    // PREZ-1: realny cykl prezydencki — tryb, faza kampanii, kandydat gracza, noc wynikow.
+    int presidential_head_selection = 0;      // ostatni rozstrzygniety tryb (0 bezposr., 1 parlament, 2 mieszany)
+    int presidential_campaign_phase = 0;      // 0=brak kampanii, 1..3 = tura kampanii przed glosowaniem
+    int player_candidate_mp_index = -1;       // wskazany posel partii gracza (modal WYZNACZ KANDYDATA)
+    bool presidential_night_active = false;   // wspoldzielony ekran WYB-2 z wariantem WYBORY PREZYDENCKIE
+    bool presidential_night_runoff = false;   // true = dogrywka (linia TURA 2/2)
+    std::string presidential_night_winner_name;
+    std::string presidential_night_winner_party;
+    float presidential_night_turnout = 0.0f;
+    std::vector<PresidentialCandidate> presidential_night_results;
+    // PREZ-1: sciezka glosu parlamentu (selection==1) — zywa linia za/przeciw per kandydat.
+    std::vector<std::pair<std::string, std::pair<int, int>>> presidential_pv_lines; // nazwa -> (za, przeciw)
     int head_initiative_cooldown = 0;
     int pardon_cooldown = 0;
     bool president_immunity_lifted = false;
@@ -533,20 +785,110 @@ public:
     std::string last_head_request_reason;
     ConstRatificationStage const_ratification_stage = ConstRatificationStage::NONE;
     bool const_ratification_touches_pres = false;
+    std::string pending_regime_action_id;
+    bool pending_regime_change_by_decree = false;
+    bool const_opp_pact_bonus = false;
+    bool const_pres_compromise = false;
+    bool const_pres_vetoed = false;
     int election_campaign_stage = 0;      // 0=brak, 1=Etap 1 (Debata), 2=Etap 2 (Finisz)
     float election_campaign_momentum = 0.0f; // -0.10..+0.15
+    float turnout_multiplier = 1.0f;         // WYB-3: mobilizacja wlasnego elektoratu (0.9..1.25)
+    int debate_strategy = -1;                // WYB-4: wybrana strategia debaty (0..2), -1 = brak
+    bool debate_used = false;                // WYB-4: raz na cykl wyborczy
     std::vector<MediaOutlet> media_outlets;
     int last_custom_event_turn = -10;
     std::vector<ElectionPledge> pledges;
     std::vector<std::string> banned_party_ids;
     std::vector<uintptr_t> banned_party_ptrs;
+    // PARTIE 4+ (E4): rekordy partii dosponowanych przez DLL (format linii
+    // "mpar|" w save_state; pelny opis w d4gse_native_overlay.cpp).
+    std::vector<std::string> mod_spawned_party_records;
     CoalitionPact coalition_pact;
+    // Pakty partnerow nizszej rangi (kazda partia koalicyjna moze miec wlasny pakt)
+    std::vector<CoalitionPact> partner_pacts;
+
+    CoalitionPact* pact_for_party(const std::string& pid) {
+        if (coalition_pact.active && coalition_pact.partner_party_id == pid) return &coalition_pact;
+        for (auto& pc : partner_pacts)
+            if (pc.active && pc.partner_party_id == pid) return &pc;
+        return nullptr;
+    }
+    const CoalitionPact* pact_for_party(const std::string& pid) const {
+        if (coalition_pact.active && coalition_pact.partner_party_id == pid) return &coalition_pact;
+        for (const auto& pc : partner_pacts)
+            if (pc.active && pc.partner_party_id == pid) return &pc;
+        return nullptr;
+    }
+    int active_pact_count() const {
+        int n = coalition_pact.active ? 1 : 0;
+        for (const auto& pc : partner_pacts) if (pc.active) ++n;
+        return n;
+    }
+    // S4: probka trendow na ture (jedna probka na ture, nadpisuj aktualna).
+    void record_turn_stats(float happiness, float loyalty, float approval) {
+        if (!stat_history.empty() && stat_history.back().turn == turn)
+            stat_history.back() = {turn, happiness, loyalty, approval};
+        else
+            stat_history.push_back({turn, happiness, loyalty, approval});
+        if (stat_history.size() > 60) stat_history.erase(stat_history.begin());
+    }
+    void deactivate_pact_for(const std::string& pid) {
+        if (coalition_pact.active && coalition_pact.partner_party_id == pid)
+            coalition_pact.active = false;
+        partner_pacts.erase(
+            std::remove_if(partner_pacts.begin(), partner_pacts.end(),
+                [&](const CoalitionPact& pc) { return pc.partner_party_id == pid; }),
+            partner_pacts.end());
+    }
+    void deactivate_all_pacts() {
+        coalition_pact.active = false;
+        partner_pacts.clear();
+    }
+    // Awans pierwszego dodatkowego paktu na glowny (po zerwaniu glownego paktu)
+    void promote_first_extra_pact() {
+        if (coalition_pact.active || partner_pacts.empty()) return;
+        coalition_pact = partner_pacts.front();
+        partner_pacts.erase(partner_pacts.begin());
+    }
+    std::vector<std::string> coalition_activity_log;
+    std::vector<std::string> presidential_decision_log;
     std::vector<ParliamentaryInquiry> inquiries;
     TermStats current_term_stats;
     std::vector<TermStats> past_terms;
     bool prev_opp_ban_policy_active = false;
+    d4gse::world::WorldEngine world;
+    d4gse::orgs::OrgEngine orgs; // Wave 6.3: ONZ/NATO/UE/WTO/MFW/WHO
+    d4gse::focus::FocusEngine focus; // FOCUS-KON: drzewo programow strategicznych (dane w focus_tree.json)
+    d4gse::prog::NationalProgramEngine programs; // PROG (fala B2): programy narodowe (dane w programs.json)
+    d4gse::war::WarEngine wars; // WOJ-1 KON: stan wojny data-driven (dane w war_rules.json)
+    d4gse::ibrg::IntegrationBridges bridges; // MIN: mosty mod->sym (dane w integration.ini)
+    d4gse::wai::DomesticEventEngine wai; // WAI-KON: zdarzenia wewnetrzne panstw (dane w domestic_events.json)
 
     std::string status_banner;
+
+    void record_coalition_activity(const std::string& event) {
+        std::string clean = event;
+        for (char& ch : clean) {
+            if (ch == '|') ch = '/';
+            else if (ch == '\r' || ch == '\n') ch = ' ';
+        }
+        coalition_activity_log.push_back("T" + std::to_string(turn) + ": " + clean);
+        if (coalition_activity_log.size() > 8)
+            coalition_activity_log.erase(coalition_activity_log.begin(),
+                coalition_activity_log.begin() + (coalition_activity_log.size() - 8));
+    }
+
+    void record_presidential_decision(const std::string& event) {
+        std::string clean = event;
+        for (char& ch : clean) {
+            if (ch == '|') ch = '/';
+            else if (ch == '\r' || ch == '\n') ch = ' ';
+        }
+        presidential_decision_log.push_back("T" + std::to_string(turn) + ": " + clean);
+        if (presidential_decision_log.size() > 8)
+            presidential_decision_log.erase(presidential_decision_log.begin(),
+                presidential_decision_log.begin() + (presidential_decision_log.size() - 8));
+    }
 
     static std::string to_lower_ascii(std::string s) {
         for (char& c : s)
@@ -565,6 +907,30 @@ public:
         return out;
     }
 
+    // Presety kraju sa zapisane pod polskimi nazwami misji (egipt, meksyk),
+    // a D4 potrafi podac angielska nazwe misji. Sprawdzamy oba warianty.
+    static std::vector<std::string> preset_key_candidates(const std::string& mission) {
+        std::vector<std::string> keys;
+        const std::string norm = normalize_id(mission);
+        if (!norm.empty()) keys.push_back(norm);
+        const std::string canonical = d4gse::world::WorldEngine::canonical_country_id(norm);
+        if (!canonical.empty() && std::find(keys.begin(), keys.end(), canonical) == keys.end())
+            keys.push_back(canonical);
+        return keys;
+    }
+
+    static size_t find_preset_key(const std::string& json, const std::vector<std::string>& keys,
+                                  std::string* out_key = nullptr) {
+        for (const auto& key : keys) {
+            const size_t pos = json.find("\"" + key + "\"");
+            if (pos != std::string::npos) {
+                if (out_key) *out_key = key;
+                return pos;
+            }
+        }
+        return std::string::npos;
+    }
+
     std::pair<std::string, std::string> read_paths_ini() const {
         std::string game_dir, mod_dir;
         wchar_t dll_path[MAX_PATH] = {};
@@ -578,8 +944,9 @@ public:
                 GetPrivateProfileStringW(L"D4GSE", key, L"", buf, MAX_PATH, ini.c_str());
                 if (!buf[0]) return std::string{};
                 int len = WideCharToMultiByte(CP_UTF8, 0, buf, -1, nullptr, 0, nullptr, nullptr);
-                std::string res(len > 0 ? len - 1 : 0, '\0');
+                std::string res(len > 0 ? len : 0, '\0');
                 WideCharToMultiByte(CP_UTF8, 0, buf, -1, res.data(), len, nullptr, nullptr);
+                res.resize(len > 0 ? len - 1 : 0); // drop the terminator the API wrote
                 return res;
             };
             game_dir = read_key(L"GameDir");
@@ -621,6 +988,14 @@ public:
                 m.intro_pc = std::max(0, std::atoi(cols[5].c_str()));
                 m.cancel_pc = std::max(0, std::atoi(cols[6].c_str()));
                 m.department = cols[9].empty() ? "ECONOMY" : cols[9];
+                if (cols.size() > 12) {
+                    m.min_cost = std::strtof(cols[11].c_str(), nullptr);
+                    m.max_cost = std::strtof(cols[12].c_str(), nullptr);
+                }
+                if (cols.size() > 17) {
+                    m.min_income = std::strtof(cols[16].c_str(), nullptr);
+                    m.max_income = std::strtof(cols[17].c_str(), nullptr);
+                }
                 m.base_impl_turns = std::max(1, std::atoi(cols[15].c_str()));
                 m.ideology = infer_policy_ideology(m.id, m.department, line);
                 auto it = meta_db.find(m.id);
@@ -745,6 +1120,7 @@ public:
 
     int seats_for_country(const std::string& mission) const {
         std::string m = normalize_id(mission);
+        const auto keys = preset_key_candidates(mission);
         auto [game_dir, mod_dir] = read_paths_ini();
         std::vector<std::string> preset_paths;
         if (!mod_dir.empty()) preset_paths.push_back(mod_dir + "\\data\\d4gse\\country_presets.json");
@@ -753,8 +1129,7 @@ public:
             std::ifstream f(path, std::ios::binary);
             if (!f) continue;
             std::string json((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            const std::string key = "\"" + m + "\"";
-            const size_t key_pos = json.find(key);
+            const size_t key_pos = find_preset_key(json, keys);
             if (key_pos == std::string::npos) continue;
             const size_t object_end = json.find('}', key_pos);
             if (object_end == std::string::npos) continue;
@@ -784,6 +1159,7 @@ public:
 
     int senate_size_for_country(const std::string& mission) const {
         std::string m = normalize_id(mission);
+        const auto keys = preset_key_candidates(mission);
         auto [game_dir, mod_dir] = read_paths_ini();
         std::vector<std::string> preset_paths;
         if (!mod_dir.empty()) preset_paths.push_back(mod_dir + "\\data\\d4gse\\country_presets.json");
@@ -792,8 +1168,7 @@ public:
             std::ifstream f(path, std::ios::binary);
             if (!f) continue;
             std::string json((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            const std::string key = "\"" + m + "\"";
-            const size_t key_pos = json.find(key);
+            const size_t key_pos = find_preset_key(json, keys);
             if (key_pos == std::string::npos) continue;
             const size_t object_end = json.find('}', key_pos);
             if (object_end == std::string::npos) continue;
@@ -819,7 +1194,7 @@ public:
         out_upper = true; // Senat domyslnie dostepny dla kazdego kraju
         out_src = "fallback";
         out_conf = "fallback";
-        std::string m = normalize_id(mission);
+        const auto keys = preset_key_candidates(mission);
         auto [game_dir, mod_dir] = read_paths_ini();
         std::vector<std::string> preset_paths;
         if (!mod_dir.empty()) preset_paths.push_back(mod_dir + "\\data\\d4gse\\country_presets.json");
@@ -828,8 +1203,7 @@ public:
             std::ifstream f(path, std::ios::binary);
             if (!f) continue;
             std::string json((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            const std::string key = "\"" + m + "\"";
-            const size_t key_pos = json.find(key);
+            const size_t key_pos = find_preset_key(json, keys);
             if (key_pos == std::string::npos) continue;
             const size_t object_end = json.find('}', key_pos);
             if (object_end == std::string::npos) continue;
@@ -875,6 +1249,13 @@ public:
         return h;
     }
 
+    // Zapis jest pozycyjny z separatorem '|': wolne teksty (nazwy, noty) nie moga
+    // zawierac separatora, bo przesuna wszystkie polskie pola przy odczycie.
+    static std::string scrub_pipe(std::string s) {
+        for (char& c : s) if (c == '|') c = '/';
+        return s;
+    }
+
     void save_state() const {
         std::string path = state_file_path();
         if (path.empty()) return;
@@ -894,31 +1275,114 @@ public:
         f << "rule=" << static_cast<int>(selected_rule) << "\n";
         f << "failed_gov=" << failed_gov_bills << "\n";
         f << "terms=" << terms_served << "\n";
+        f << "snap_used=" << (snap_election_used_this_term ? 1 : 0) << "\n";
         f << "pm_cooldown=" << std::clamp(pm_appointment_cooldown_turns_left, 0, 1000) << "\n";
         f << "cfric=" << coalition_friction << "\n";
         f << "player_pid=" << player_party_id << "\n";
         f << "esys=" << static_cast<int>(electoral_system) << "\n";
         f << "vacant=" << vacant_seats << "\n";
         f << "pact|" << (coalition_pact.active ? 1 : 0) << "|" << coalition_pact.partner_party_id << "|"
-          << coalition_pact.partner_name << "|" << coalition_pact.turns_remaining << "|"
+          << scrub_pipe(coalition_pact.partner_name) << "|" << coalition_pact.turns_remaining << "|"
           << coalition_pact.bonus_loyalty << "|" << (coalition_pact.block_resignations ? 1 : 0) << "|"
           << coalition_pact.review_countdown << "|" << coalition_pact.partner_satisfaction << "|"
           << coalition_pact.fulfilled_promises << "|" << coalition_pact.joint_votes_ok << "|"
           << coalition_pact.joint_votes_total << "|" << coalition_pact.swap_variants[0] << "|"
-          << coalition_pact.swap_variants[1] << "|" << coalition_pact.hard_demand << "|"
-          << coalition_pact.swappable_demands[0] << "|" << coalition_pact.swappable_demands[1] << "|"
-          << coalition_pact.last_kpi_note << "\n";
+          << coalition_pact.swap_variants[1] << "|" << scrub_pipe(coalition_pact.hard_demand) << "|"
+          << scrub_pipe(coalition_pact.swappable_demands[0]) << "|" << scrub_pipe(coalition_pact.swappable_demands[1]) << "|"
+          << scrub_pipe(coalition_pact.last_kpi_note) << "|" << coalition_pact.policy_commitment_id << "\n";
+        for (const auto& xp : partner_pacts) {
+            f << "pactx|" << (xp.active ? 1 : 0) << "|" << xp.partner_party_id << "|"
+              << scrub_pipe(xp.partner_name) << "|" << xp.turns_remaining << "|"
+              << xp.bonus_loyalty << "|" << (xp.block_resignations ? 1 : 0) << "|"
+              << xp.review_countdown << "|" << xp.partner_satisfaction << "|"
+              << xp.fulfilled_promises << "|" << xp.joint_votes_ok << "|"
+              << xp.joint_votes_total << "|" << xp.swap_variants[0] << "|"
+              << xp.swap_variants[1] << "|" << scrub_pipe(xp.hard_demand) << "|"
+              << scrub_pipe(xp.swappable_demands[0]) << "|" << scrub_pipe(xp.swappable_demands[1]) << "|"
+              << scrub_pipe(xp.last_kpi_note) << "|" << xp.policy_commitment_id << "\n";
+        }
+        for (const auto& entry : coalition_activity_log)
+            f << "coal_log|" << entry << "\n";
+        for (const auto& entry : presidential_decision_log)
+            f << "pres_log|" << entry << "\n";
+        if (active_demand.active)
+            f << "demand|1|" << active_demand.party_id << "|" << active_demand.policy_id << "|"
+              << active_demand.current_slider << "|" << active_demand.target_slider << "|"
+              << (active_demand.is_repeal ? 1 : 0) << "|" << active_demand.turns_remaining << "|"
+              << (active_demand.countered ? 1 : 0) << "\n";
         f << "headmeta|" << presidential_campaign_cooldown << "|" << head_initiative_cooldown << "|"
-          << pardon_cooldown << "|" << last_head_request_reason << "\n";
+          << pardon_cooldown << "|" << scrub_pipe(last_head_request_reason) << "\n";
+        // PREZ-1: cykl prezydencki (append, default 0 = zachowanie dzisiejsze).
+        f << "prescyc|" << presidential_head_selection << "|" << presidential_campaign_phase << "|"
+          << player_candidate_mp_index << "|" << (presidential_night_active ? 1 : 0) << "|"
+          << (presidential_night_runoff ? 1 : 0) << "|" << scrub_pipe(presidential_night_winner_name) << "|"
+          << scrub_pipe(presidential_night_winner_party) << "|" << static_cast<int>(presidential_night_turnout) << "\n";
         f << "crat|" << static_cast<int>(const_ratification_stage) << "|"
           << (const_ratification_touches_pres ? 1 : 0) << "\n";
-        f << "camp|" << election_campaign_stage << "|" << election_campaign_momentum << "\n";
+        f << "rtrans|" << pending_regime_action_id << "|"
+          << (pending_regime_change_by_decree ? 1 : 0) << "\n";
+        f << "camp|" << election_campaign_stage << "|" << election_campaign_momentum
+          << "|" << turnout_multiplier << "|" << (debate_used ? 1 : 0) << "\n";
+        // GLOS-4: stan sesji sejmu.
+        f << "sess|" << session_next_turn << "|" << session_current_idx << "|"
+          << (session_filibuster ? 1 : 0) << "|" << session_quorum_present;
+        for (const auto& sb : session_bill_ids) f << "|" << sb;
+        f << "\n";
+        for (const auto& ap : coalition_agreement_points)
+            f << "kag|" << ap.status << "|" << ap.created_turn << "|" << ap.resolved_turn << "|"
+              << scrub_pipe(ap.description) << "\n";
+        for (const auto& pledge : pledges)
+            f << "pledge|" << pledge.id << "|" << scrub_pipe(pledge.title_pl) << "|" << pledge.policy_id << "|"
+              << (pledge.fulfilled ? 1 : 0) << "|" << pledge.turn_created << "|" << pledge.turn_fulfilled << "|"
+              << pledge.voter_impact << "|" << pledge.game_pledge_name << "|" << pledge.game_fulfilled << "\n";
+        for (const auto& poll : campaign_poll_history) {
+            f << "poll|" << poll.turn << "|" << poll.national_support;
+            for (int value : poll.regional_support) f << "|" << value;
+            for (int value : poll.demographic_support) f << "|" << value;
+            f << "\n";
+        }
+        // WYB-1: sondaze wszystkich partii ("polla|turn|national|id:pct|...").
+        for (const auto& poll : campaign_poll_history_all) {
+            f << "polla|" << poll.turn << "|" << poll.national_support;
+            for (const auto& ps : poll.party_support) f << "|" << ps.first << ":" << ps.second;
+            f << "\n";
+        }
+        // WYB-2: historia noc wyborczych
+        // ("elres|turn|sys|override|turnout|id:seats|...|id#votes|...").
+        for (const auto& er : election_results_history) {
+            f << "elres|" << er.turn << "|" << er.system_used << "|" << (er.was_override ? 1 : 0) << "|"
+              << er.turnout_pct;
+            for (const auto& s : er.seats) f << "|" << s.first << ":" << s.second;
+            for (const auto& v : er.votes) f << "|" << v.first << "#" << v.second;
+            f << "\n";
+        }
+        // T7: redystrybucja ("elrred|turn|id:pct|..." — pary do konca linii).
+        for (const auto& er : election_results_history) {
+            if (er.votes_redistributed.empty()) continue;
+            f << "elrred|" << er.turn;
+            for (const auto& v : er.votes_redistributed) f << "|" << v.first << ":" << v.second;
+            f << "\n";
+        }
+        // FOCUS-KON: stan programow strategicznych (completed/active/excluded).
+        focus.save(f);
+        // PROG (fala B2): programy narodowe (active/done).
+        programs.save(f);
+        // WOJ-1 KON: aktywne wojny, war_support, cooldown AI.
+        wars.save(f);
+        // WAI-KON: metryki krajow pelnych (stabilnosc/popularnosc/kurs reform).
+        wai.save(f);
+        // MIN: mosty integracyjne (akumulatory cap per most).
+        bridges.save(f);
+        // KOA-1: stan negocjacji formacyjnych (pula punktow regenerowana przy odczycie).
+        if (formation_phase != FormationPhase::NONE)
+            f << "form|" << static_cast<int>(formation_phase) << "|" << formation_round << "|"
+              << formation_offer_idx << "|" << formation_sat << "|" << formation_reply_kind << "\n";
         for (const auto& pc : presidential_candidates) {
-            f << "prescand|" << pc.name << "|" << pc.party_id << "|" << pc.party_name << "|"
+            f << "prescand|" << scrub_pipe(pc.name) << "|" << pc.party_id << "|" << scrub_pipe(pc.party_name) << "|"
               << pc.poll_pct << "|" << pc.campaign_boost << "|" << (pc.is_incumbent ? 1 : 0) << "\n";
         }
         for (const auto& sp : senate_parties) {
-            f << "senate|" << sp.party_id << "|" << sp.party_name << "|" << sp.seats << "|"
+            f << "senate|" << sp.party_id << "|" << scrub_pipe(sp.party_name) << "|" << sp.seats << "|"
               << static_cast<int>(sp.r) << "|" << static_cast<int>(sp.g) << "|" << static_cast<int>(sp.b) << "\n";
         }
         for (const auto& result : presidential_election_history) {
@@ -929,23 +1393,46 @@ public:
         f << "tstats|" << current_term_stats.term_number << "|" << current_term_stats.bills_passed << "|"
           << current_term_stats.bills_rejected << "|" << current_term_stats.rebels_total << "|"
           << current_term_stats.decrees_issued << "|" << current_term_stats.minister_resignations << "|"
-          << current_term_stats.regime_name_pl << "\n";
+          << scrub_pipe(current_term_stats.regime_name_pl) << "\n";
         for (const auto& pt : past_terms) {
             f << "pterm|" << pt.term_number << "|" << pt.bills_passed << "|"
               << pt.bills_rejected << "|" << pt.rebels_total << "|"
               << pt.decrees_issued << "|" << pt.minister_resignations << "|"
-              << pt.regime_name_pl << "\n";
+              << scrub_pipe(pt.regime_name_pl) << "\n";
         }
         for (const auto& inq : inquiries) {
-            f << "inq|" << inq.id << "|" << inq.title_pl << "|" << inq.target_portfolio << "|"
+            f << "inq|" << inq.id << "|" << scrub_pipe(inq.title_pl) << "|" << inq.target_portfolio << "|"
               << inq.turns_left << "|" << inq.corruption_evidence << "|"
               << (inq.active ? 1 : 0) << "|" << (inq.concluded ? 1 : 0) << "\n";
         }
         for (const auto& bid : banned_party_ids)
             f << "banned|" << bid << "\n";
+        // PARTIE 4+ (E4): nowe prefiksy mpar| — lista partii dosponowanych przez
+        // DLL (name|color_r|color_g|color_b|type|turn). Istniejace pola nietknie;
+        // stary zapis bez mpar| wczytuje sie bez zmian (loader tolerancyjny).
+        for (const auto& rec : mod_spawned_party_records)
+            f << "mpar|" << rec << "\n";
         for (const auto& sl : cabinet)
-            f << "cab|" << sl.key << "|" << sl.party_id << "|" << sl.party_name << "|" << (sl.scandal_active ? 1 : 0)
-              << "|" << sl.mp_index << "|" << sl.minister_name << "|" << std::clamp(sl.competence, 0, 100) << "\n";
+            f << "cab|" << sl.key << "|" << sl.party_id << "|" << scrub_pipe(sl.party_name) << "|" << (sl.scandal_active ? 1 : 0)
+              << "|" << sl.mp_index << "|" << scrub_pipe(sl.minister_name) << "|" << std::clamp(sl.competence, 0, 100)
+              << "|" << std::clamp(sl.experience, 0, 100) << "|" << std::clamp(sl.administrative_performance, 0, 100)
+              << "|" << std::clamp(sl.relation_with_pm, 0, 100) << "|" << std::clamp(sl.relation_with_coalition, 0, 100)
+              << "\n";
+        for (const auto& m : ministries)
+            f << "ministry|" << m.id << "|" << m.budget_share << "|" << m.capacity << "|" << m.performance
+              << "|" << m.corruption_risk << "|" << m.minister_slot << "|" << m.active_programmes
+              << "|" << scrub_pipe(m.pending_decision_pl) << "\n";
+        for (const auto& t : programme_targets)
+            f << "prog|" << t.id << "|" << t.current_value << "|" << t.progress_pct << "|"
+              << (t.completed ? 1 : 0) << "|" << t.turns_satisfied << "\n";
+        f << "govplan|" << government_plan.horizon_turns << "|" << government_plan.main_goal << "|"
+          << government_plan.funding_pct << "|" << government_plan.milestones_done << "|"
+          << government_plan.turns_elapsed << "|" << government_plan.progress_pct << "|"
+          << (government_plan.active ? 1 : 0) << "\n";
+        f << "presrel|" << president_agenda << "|" << president_influence << "|" << president_agenda_cooldown
+          << "|" << president_informal_cooldown;
+        for (int rel : president_relations) f << "|" << rel;
+        f << "\n";
         for (const auto& el : economy.serialize_lines())
             f << el << "\n";
         for (const auto& p : parties) {
@@ -964,7 +1451,22 @@ public:
               << "|" << (b.filibustered ? 1 : 0)
               << "|" << (b.touches_presidential_office ? 1 : 0)
               << "|" << (b.opp_amendment_bonus ? 1 : 0)
-              << "|" << b.gov_pressure_on_pres << "\n";
+              << "|" << b.gov_pressure_on_pres
+              << "|" << (b.is_veto_override ? 1 : 0)
+              << "|" << b.target_minister_slot
+              << "|" << (b.fast_track ? 1 : 0)
+              << "|" << (b.secret_ballot ? 1 : 0)
+              << "|" << (b.free_vote ? 1 : 0)
+              << "|" << b.constructive_party_id
+              << "|" << b.bill_id
+              << "|" << b.floor_rounds_used
+              << "|" << b.opp_floor_amend_used << "\n";
+        }
+        for (const auto& kv : per_bill_lobbying) {
+            const auto& d = kv.second;
+            if (d.applied_for_pct || d.applied_against_soft || d.counter_used || d.offer_declined)
+                f << "blb|" << kv.first << "|" << d.applied_for_pct << "|" << d.applied_against_soft
+                  << "|" << d.counter_used << "|" << (d.offer_declined ? 1 : 0) << "\n";
         }
         for (const auto& rl : regime.serialize_lines()) {
             f << rl << "\n";
@@ -994,11 +1496,23 @@ public:
         for (const auto& off : rescue_offers) {
             f << "resoffer|" << off.pc_cost << "|" << off.success_pct << "|" << off.start_stability_penalty
               << "|" << (off.attempted ? 1 : 0) << "|" << (off.failed ? 1 : 0) << "|" << off.ideology_dist
-              << "|" << off.label << "\n";
+              << "|" << scrub_pipe(off.label) << "\n";
         }
         f << "forming|" << (forming_has_majority ? 1 : 0) << "\n";
         f << "eflow|" << static_cast<int>(election_flow) << "|" << election_flow_entered_turn << "\n";
-        f << "veto|" << (pending_exec_veto.active ? 1 : 0) << "|" << pending_exec_veto.bill.policy_id << "\n";
+        f << "veto|" << (pending_exec_veto.active ? 1 : 0) << "|" << pending_exec_veto.bill.policy_id
+          << "|" << static_cast<int>(pending_exec_veto.bill.type)
+          << "|" << pending_exec_veto.bill.current_slider
+          << "|" << pending_exec_veto.bill.target_slider
+          << "|" << pending_exec_veto.bill.original_impl_turns
+          << "|" << pending_exec_veto.bill.pc_spent
+          << "|" << (pending_exec_veto.bill.is_opposition_bill ? 1 : 0)
+          << "|" << scrub_pipe(pending_exec_veto.bill.title)
+          << "|" << scrub_pipe(pending_exec_veto.summary) << "\n";
+        f << "vetoovr|" << veto_override_attempts << "|" << veto_overrides_passed << "\n";
+        for (const auto& cvr : confidence_history)
+            f << "confhist|" << cvr.turn << "|" << cvr.bill_type << "|" << (cvr.passed ? 1 : 0) << "|"
+              << cvr.for_votes << "|" << cvr.against_votes << "\n";
         f << "quorum|" << quorum_pct << "\n";
         f << "boycott|" << opposition_boycott_turns_left << "|" << opposition_boycott_cooldown << "\n";
         f << "v8ext|" << budget_shutdown_turns << "|" << (presidential_runoff_pending ? 1 : 0) << "|"
@@ -1008,11 +1522,22 @@ public:
         f << "v9ext|" << (president_immunity_lifted ? 1 : 0) << "|" << (protest_active ? 1 : 0) << "|"
           << protest_turns << "|" << protest_intensity << "|" << safe_pr << "|" << stabilization_pact_turns << "\n";
         f << "v10ext|" << static_cast<int>(const_ratification_stage) << "|"
-          << (const_ratification_touches_pres ? 1 : 0) << "|" << last_custom_event_turn << "\n";
+          << (const_ratification_touches_pres ? 1 : 0) << "|" << last_custom_event_turn << "|"
+          << (const_opp_pact_bonus ? 1 : 0) << "|" << (const_pres_compromise ? 1 : 0) << "|"
+          << (const_pres_vetoed ? 1 : 0) << "\n";
+        f << "decision_chain|" << pending_decision_chain_id << "|" << pending_decision_chain_turn << "\n";
+        if (pending_event_modal.active)
+            f << "event_modal|" << pending_event_modal.id << "|" << pending_event_modal.turn << "\n";
         for (const auto& cl : constitution.serialize_lines())
             f << cl << "\n";
+        for (const auto& al : serialize_amendment_lines())
+            f << al << "\n";
         for (const auto& cl : courts.serialize_lines())
             f << cl << "\n";
+        for (const auto& wl : world.serialize_lines())
+            f << wl << "\n";
+        for (const auto& ol : orgs.serialize_lines())
+            f << ol << "\n";
         f.flush();
         if (!f) {
             f.close();
@@ -1082,17 +1607,31 @@ public:
         if (path.empty()) return false;
         std::ifstream f(path);
         if (!f) return false;
+        pending_regime_action_id.clear();
+        pending_regime_change_by_decree = false;
+        coalition_activity_log.clear();
+        mod_spawned_party_records.clear(); // PARTIE 4+ (E4): lista z nowego pliku, bez dubli
         int saved_schema = 2;
         std::string saved_campaign_key;
         uint64_t saved_vote_sig = 0;
         int saved_turn = -1;
         uint32_t saved_seed = 0;
         std::vector<PresidentialElectionRecord> saved_presidential_history;
+        std::vector<CampaignPollSnapshot> saved_campaign_poll_history;
+        std::vector<CampaignPollSnapshot> saved_poll_history_all;   // WYB-1
+        std::vector<ElectionResultRecord> saved_election_results;   // WYB-2
+        int saved_formation_phase = 0;                              // KOA-1
+        int saved_formation_round = 0;
+        int saved_formation_offer_idx = -1;
+        int saved_formation_sat = 50;
+        int saved_formation_reply_kind = 0;
+        CoalitionDemand saved_demand;
         std::string saved_president_line;
         bool saved_collapsed = false;
         int saved_rule = 0;
         int saved_failed_gov = 0;
         int saved_terms = 0;
+        bool saved_snap_used = false;
         int saved_pm_cooldown = 0;
         int saved_cfric = 0;
         std::vector<MP> saved_mps;
@@ -1104,6 +1643,11 @@ public:
         int saved_eflow_turn = -1;
         bool saved_veto_active = false;
         std::string saved_veto_policy;
+        int saved_veto_type = 0;
+        float saved_veto_cur = 0.0f, saved_veto_targ = 0.0f;
+        int saved_veto_impl = 1, saved_veto_pc = 0;
+        bool saved_veto_opp = false, saved_veto_full = false;
+        std::string saved_veto_title, saved_veto_summary;
         int saved_quorum = 50;
         int saved_vacant = 0;
         int saved_gov_status = -1;
@@ -1111,6 +1655,7 @@ public:
         int saved_opp_turns = 0;
         struct PInfo { int seats; int status; int whip; int rel; float whip_auth; bool is_satellite; };
         std::map<std::string, PInfo> saved_p;
+        std::vector<std::string> saved_mod_spawned_party_records; // PARTIE 4+ (E4)
         bool saved_pres_imm_lifted = false;
         bool saved_protest_act = false;
         int saved_protest_turns = 0;
@@ -1126,12 +1671,57 @@ public:
         int saved_const_rat_stage = 0;
         bool saved_const_rat_pres = false;
         int saved_last_ev_turn = -10;
+        std::string saved_decision_chain_id;
+        int saved_decision_chain_turn = 0;
+        std::string saved_event_modal_id;
+        int saved_event_modal_turn = 0;
         std::vector<Bill> saved_bills;
         std::vector<PolicyTrack> saved_tracks;
         std::vector<DivisionResult> saved_hist;
         std::vector<SenateSeatShare> saved_senate;
+        std::vector<std::string> saved_world_lines;
         std::string ln;
         courts.clear();
+        coalition_activity_log.clear();
+        presidential_decision_log.clear();
+        // Validate the save header BEFORE deserializing anything into live members:
+        // a mismatched or stale file must not leave old-campaign state (economy,
+        // regime, pacts, courts, ...) applied to the current session.
+        {
+            int pre_schema = 2;
+            std::string pre_campaign_key;
+            uint64_t pre_vote_sig = 0;
+            int pre_turn = -1;
+            int pre_party_lines = 0;
+            std::ifstream pf(path);
+            std::string pln;
+            while (std::getline(pf, pln)) {
+                if (!pln.empty() && pln.back() == '\r') pln.pop_back();
+                if (pln.rfind("schema=", 0) == 0) pre_schema = std::atoi(pln.c_str() + 7);
+                else if (pln.rfind("campaign_key=", 0) == 0) pre_campaign_key = pln.substr(13);
+                else if (pln.rfind("vote_sig=", 0) == 0) pre_vote_sig = std::strtoull(pln.c_str() + 9, nullptr, 10);
+                else if (pln.rfind("turn=", 0) == 0) pre_turn = std::atoi(pln.c_str() + 5);
+                else if (pln.rfind("party|", 0) == 0) ++pre_party_lines;
+            }
+            const std::string pre_expected_prefix = normalize_id(country) + "_";
+            if (pre_schema != 7 || pre_vote_sig == 0 || pre_vote_sig != party_vote_signature() ||
+                pre_campaign_key.rfind(pre_expected_prefix, 0) != 0)
+                return false;
+            if (pre_turn < 0 || cur_turn <= 0 || pre_turn > cur_turn ||
+                (cur_turn - pre_turn) > 4)
+                return false;
+            // Zapis bez linii party| to uciety plik - bez tego druga bramka
+            // (saved_p.empty()) wykrywa to dopiero PO czesciowym zastosowaniu stanu.
+            if (pre_party_lines == 0)
+                return false;
+        }
+        // Wektory dopisywane przy parsowaniu (zamiast nadpisywania) trzeba wyczyscic,
+        // inaczej drugi restore w tej samej sesji duplikuje pakty/kandydatow/kadencje.
+        partner_pacts.clear();
+        presidential_candidates.clear();
+        past_terms.clear();
+        inquiries.clear();
+        confidence_history.clear();
         while (std::getline(f, ln)) {
             if (!ln.empty() && ln.back() == '\r') ln.pop_back();
             if (ln.rfind("schema=", 0) == 0) saved_schema = std::atoi(ln.c_str() + 7);
@@ -1147,6 +1737,7 @@ public:
             else if (ln.rfind("rule=", 0) == 0) saved_rule = std::atoi(ln.c_str() + 5);
             else if (ln.rfind("failed_gov=", 0) == 0) saved_failed_gov = std::atoi(ln.c_str() + 11);
             else if (ln.rfind("terms=", 0) == 0) saved_terms = std::atoi(ln.c_str() + 6);
+            else if (ln.rfind("snap_used=", 0) == 0) saved_snap_used = (std::atoi(ln.c_str() + 10) != 0);
             else if (ln.rfind("pm_cooldown=", 0) == 0) saved_pm_cooldown = std::clamp(std::atoi(ln.c_str() + 12), 0, 1000);
             else if (ln.rfind("cfric=", 0) == 0) saved_cfric = std::atoi(ln.c_str() + 6);
             else if (ln.rfind("party|", 0) == 0) {
@@ -1176,6 +1767,8 @@ public:
                 std::getline(ss, jvtot, '|'); std::getline(ss, sv0, '|'); std::getline(ss, sv1, '|');
                 std::getline(ss, hd, '|'); std::getline(ss, sd0, '|'); std::getline(ss, sd1, '|');
                 std::getline(ss, kpin, '|');
+                std::string cpid_s;
+                std::getline(ss, cpid_s, '|'); // pole opcjonalne: starsze zapisy koncza sie wczesniej
                 coalition_pact.active = (std::atoi(act.c_str()) != 0);
                 coalition_pact.partner_party_id = pid;
                 coalition_pact.partner_name = pname;
@@ -1193,18 +1786,145 @@ public:
                 if (!sd0.empty()) coalition_pact.swappable_demands[0] = sd0;
                 if (!sd1.empty()) coalition_pact.swappable_demands[1] = sd1;
                 if (!kpin.empty()) coalition_pact.last_kpi_note = kpin;
+                if (!cpid_s.empty()) coalition_pact.policy_commitment_id = cpid_s;
+            } else if (ln.rfind("pactx|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, act, pid, pname, tr, bl, br, rc, psat, fprom, jvok, jvtot, sv0, sv1, hd, sd0, sd1, kpin;
+                std::getline(ss, tag, '|'); std::getline(ss, act, '|'); std::getline(ss, pid, '|');
+                std::getline(ss, pname, '|'); std::getline(ss, tr, '|'); std::getline(ss, bl, '|');
+                std::getline(ss, br, '|'); std::getline(ss, rc, '|');
+                std::getline(ss, psat, '|'); std::getline(ss, fprom, '|'); std::getline(ss, jvok, '|');
+                std::getline(ss, jvtot, '|'); std::getline(ss, sv0, '|'); std::getline(ss, sv1, '|');
+                std::getline(ss, hd, '|'); std::getline(ss, sd0, '|'); std::getline(ss, sd1, '|');
+                std::getline(ss, kpin, '|');
+                std::string xcpid_s;
+                std::getline(ss, xcpid_s, '|'); // pole opcjonalne: starsze zapisy koncza sie wczesniej
+                if (pid.empty()) continue;
+                CoalitionPact xp;
+                xp.active = (std::atoi(act.c_str()) != 0);
+                xp.partner_party_id = pid;
+                xp.partner_name = pname;
+                xp.turns_remaining = std::max(0, std::atoi(tr.c_str()));
+                xp.bonus_loyalty = std::atoi(bl.c_str());
+                xp.block_resignations = (std::atoi(br.c_str()) != 0);
+                xp.review_countdown = rc.empty() ? 4 : std::clamp(std::atoi(rc.c_str()), 1, 4);
+                if (!psat.empty()) xp.partner_satisfaction = std::clamp(std::atoi(psat.c_str()), 0, 100);
+                if (!fprom.empty()) xp.fulfilled_promises = std::max(0, std::atoi(fprom.c_str()));
+                if (!jvok.empty()) xp.joint_votes_ok = std::max(0, std::atoi(jvok.c_str()));
+                if (!jvtot.empty()) xp.joint_votes_total = std::max(0, std::atoi(jvtot.c_str()));
+                if (!sv0.empty()) xp.swap_variants[0] = std::clamp(std::atoi(sv0.c_str()), 0, 2);
+                if (!sv1.empty()) xp.swap_variants[1] = std::clamp(std::atoi(sv1.c_str()), 0, 2);
+                if (!hd.empty()) xp.hard_demand = hd;
+                if (!sd0.empty()) xp.swappable_demands[0] = sd0;
+                if (!sd1.empty()) xp.swappable_demands[1] = sd1;
+                if (!kpin.empty()) xp.last_kpi_note = kpin;
+                if (!xcpid_s.empty()) xp.policy_commitment_id = xcpid_s;
+                partner_pacts.push_back(std::move(xp));
+            } else if (ln.rfind("coal_log|", 0) == 0) {
+                if (coalition_activity_log.size() < 8)
+                    coalition_activity_log.push_back(ln.substr(9));
             } else if (ln.rfind("crat|", 0) == 0) {
                 std::stringstream ss(ln);
                 std::string tag, st, tp;
                 std::getline(ss, tag, '|'); std::getline(ss, st, '|'); std::getline(ss, tp, '|');
                 const_ratification_stage = static_cast<ConstRatificationStage>(std::clamp(std::atoi(st.c_str()), 0, 5));
                 const_ratification_touches_pres = (std::atoi(tp.c_str()) != 0);
+            } else if (ln.rfind("rtrans|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, action_id, by_decree;
+                std::getline(ss, tag, '|'); std::getline(ss, action_id, '|'); std::getline(ss, by_decree, '|');
+                pending_regime_action_id = action_id;
+                pending_regime_change_by_decree = (std::atoi(by_decree.c_str()) != 0);
             } else if (ln.rfind("camp|", 0) == 0) {
                 std::stringstream ss(ln);
-                std::string tag, cs, cm;
+                std::string tag, cs, cm, tm, du;
                 std::getline(ss, tag, '|'); std::getline(ss, cs, '|'); std::getline(ss, cm, '|');
+                std::getline(ss, tm, '|'); std::getline(ss, du, '|'); // opcjonalne: starsze zapisy
                 election_campaign_stage = std::clamp(std::atoi(cs.c_str()), 0, 2);
                 election_campaign_momentum = std::clamp(std::strtof(cm.c_str(), nullptr), -0.15f, 0.20f);
+                turnout_multiplier = tm.empty() ? 1.0f : std::clamp(std::strtof(tm.c_str(), nullptr), 0.9f, 1.25f);
+                debate_used = (!du.empty() && std::atoi(du.c_str()) != 0);
+            } else if (ln.rfind("sess|", 0) == 0) {
+                // GLOS-4: stan sesji sejmu.
+                std::stringstream ss(ln);
+                std::string tag, nt, ci, fl, qp, id;
+                std::getline(ss, tag, '|'); std::getline(ss, nt, '|'); std::getline(ss, ci, '|');
+                std::getline(ss, fl, '|'); std::getline(ss, qp, '|');
+                session_next_turn = nt.empty() ? 0 : std::max(0, std::atoi(nt.c_str()));
+                session_current_idx = ci.empty() ? -1 : std::atoi(ci.c_str());
+                session_filibuster = (!fl.empty() && std::atoi(fl.c_str()) != 0);
+                session_quorum_present = qp.empty() ? 0 : std::clamp(std::atoi(qp.c_str()), 0, 800);
+                while (std::getline(ss, id, '|')) if (!id.empty()) session_bill_ids.push_back(id);
+            } else if (ln.rfind("focus|", 0) == 0) {
+                // FOCUS-KON: stan programow strategicznych (pola opcjonalne —
+                // stare zapisy czytaja sie bez zmian).
+                ensure_focus_loaded();
+                focus.load_line(ln.substr(6));
+            } else if (ln.rfind("nprog|", 0) == 0) {
+                // PROG (fala B2): programy narodowe (pola opcjonalne — stare
+                // zapisy czytaja sie bez zmian; "prog|" zostalo dla programme_targets).
+                ensure_programs_loaded();
+                programs.load_line(ln.substr(6));
+            } else if (ln.rfind("warsup|", 0) == 0) {
+                // WOJ-1 KON: war_support gracza.
+                ensure_war_rules_loaded();
+                wars.load_line(ln.substr(7));
+            } else if (ln.rfind("warcool|", 0) == 0) {
+                // WOJ-1 KON: cooldown wojen AI.
+                ensure_war_rules_loaded();
+                wars.load_line(ln.substr(8));
+            } else if (ln.rfind("war|", 0) == 0) {
+                // WOJ-1 KON: aktywne wojny ("warsup|"/"warcool|" musza byc sprawdzone
+                // wczesniej — wspolny prefiks "war").
+                ensure_war_rules_loaded();
+                wars.load_line(ln.substr(4));
+            } else if (ln.rfind("wai|", 0) == 0) {
+                // WAI-KON: metryki krajow pelnych (pola opcjonalne).
+                ensure_wai_loaded();
+                wai.load_line(ln.substr(4));
+            } else if (ln.rfind("ibrg|", 0) == 0) {
+                // MIN: mosty integracyjne (akumulatory per most; loader tolerancyjny).
+                ensure_bridges_loaded();
+                bridges.load_line(ln.substr(5));
+            } else if (ln.rfind("kag|", 0) == 0) {
+                // KOA-3: punkt umowy koalicyjnej.
+                std::stringstream ss(ln);
+                std::string tag, st, ct, rt, ds;
+                std::getline(ss, tag, '|'); std::getline(ss, st, '|'); std::getline(ss, ct, '|');
+                std::getline(ss, rt, '|'); std::getline(ss, ds, '|');
+                if (!ds.empty() && coalition_agreement_points.size() < 6) {
+                    CoalitionAgreementPoint ap;
+                    ap.status = std::clamp(std::atoi(st.c_str()), 0, 2);
+                    ap.created_turn = ct.empty() ? 0 : std::max(0, std::atoi(ct.c_str()));
+                    ap.resolved_turn = rt.empty() ? 0 : std::max(0, std::atoi(rt.c_str()));
+                    ap.description = ds;
+                    coalition_agreement_points.push_back(std::move(ap));
+                }
+            } else if (ln.rfind("pledge|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, id, title, policy, fulfilled, tc, tf, vi, gname, gf;
+                std::getline(ss, tag, '|'); std::getline(ss, id, '|'); std::getline(ss, title, '|');
+                std::getline(ss, policy, '|'); std::getline(ss, fulfilled, '|');
+                // Nowe pola (tura zloczenia/spelnienia, wplyw, sync z gra) sa opcjonalne,
+                // stare zapisy wczytuja sie z wartosciami domyslnymi.
+                const bool has_ext = static_cast<bool>(std::getline(ss, tc, '|'));
+                std::getline(ss, tf, '|'); std::getline(ss, vi, '|');
+                std::getline(ss, gname, '|'); std::getline(ss, gf, '|');
+                if (!id.empty() && !policy.empty()) {
+                    auto existing = std::find_if(pledges.begin(), pledges.end(), [&](const ElectionPledge& item) {
+                        return item.id == id;
+                    });
+                    ElectionPledge restored{id, title, policy, std::atoi(fulfilled.c_str()) != 0};
+                    if (has_ext) {
+                        restored.turn_created = std::atoi(tc.c_str());
+                        restored.turn_fulfilled = std::atoi(tf.c_str());
+                        restored.voter_impact = std::clamp(std::strtof(vi.c_str(), nullptr), -0.15f, 0.12f);
+                        restored.game_pledge_name = gname;
+                        restored.game_fulfilled = gname.empty() ? -1 : std::atoi(gf.c_str());
+                    }
+                    if (existing != pledges.end()) *existing = std::move(restored);
+                    else if (pledges.size() < 8) pledges.push_back(std::move(restored));
+                }
             } else if (ln.rfind("headmeta|", 0) == 0) {
                 std::stringstream ss(ln);
                 std::string tag, pcc, hic, pc, rsn;
@@ -1214,6 +1934,20 @@ public:
                 head_initiative_cooldown = std::clamp(std::atoi(hic.c_str()), 0, 24);
                 pardon_cooldown = std::clamp(std::atoi(pc.c_str()), 0, 24);
                 last_head_request_reason = rsn;
+            } else if (ln.rfind("prescyc|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, hsel, ph, mc, na, ro, wn, wp, tno;
+                std::getline(ss, tag, '|'); std::getline(ss, hsel, '|'); std::getline(ss, ph, '|');
+                std::getline(ss, mc, '|'); std::getline(ss, na, '|'); std::getline(ss, ro, '|');
+                std::getline(ss, wn, '|'); std::getline(ss, wp, '|'); std::getline(ss, tno, '|');
+                presidential_head_selection = std::clamp(std::atoi(hsel.c_str()), 0, 2);
+                presidential_campaign_phase = std::clamp(std::atoi(ph.c_str()), 0, 3);
+                player_candidate_mp_index = std::clamp(std::atoi(mc.c_str()), -1, 512);
+                presidential_night_active = std::atoi(na.c_str()) != 0;
+                presidential_night_runoff = std::atoi(ro.c_str()) != 0;
+                presidential_night_winner_name = wn;
+                presidential_night_winner_party = wp;
+                presidential_night_turnout = static_cast<float>(std::clamp(std::atoi(tno.c_str()), 0, 100));
             } else if (ln.rfind("prescand|", 0) == 0) {
                 std::stringstream ss(ln);
                 std::string tag, nm, pid, pnm, pl, cb, inc;
@@ -1237,7 +1971,7 @@ public:
                 if (!pid.empty() && saved_senate.size() < 16) {
                     SenateSeatShare sp;
                     sp.party_id = pid; sp.party_name = pnm;
-                    sp.seats = std::clamp(std::atoi(st_s.c_str()), 0, 100);
+                    sp.seats = std::clamp(std::atoi(st_s.c_str()), 0, 1000);
                     sp.r = static_cast<uint8_t>(std::clamp(std::atoi(rs.c_str()), 0, 255));
                     sp.g = static_cast<uint8_t>(std::clamp(std::atoi(gs.c_str()), 0, 255));
                     sp.b = static_cast<uint8_t>(std::clamp(std::atoi(bs.c_str()), 0, 255));
@@ -1255,6 +1989,127 @@ public:
                     if (saved_presidential_history.size() > 10)
                         saved_presidential_history.erase(saved_presidential_history.begin());
                 }
+            } else if (ln.rfind("poll|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, ts, ns, value;
+                std::getline(ss, tag, '|'); std::getline(ss, ts, '|'); std::getline(ss, ns, '|');
+                CampaignPollSnapshot poll;
+                poll.turn = std::atoi(ts.c_str());
+                poll.national_support = std::clamp(std::atoi(ns.c_str()), 0, 100);
+                for (int& regional : poll.regional_support) {
+                    if (!std::getline(ss, value, '|')) break;
+                    regional = std::clamp(std::atoi(value.c_str()), 0, 100);
+                }
+                for (int& demographic : poll.demographic_support) {
+                    if (!std::getline(ss, value, '|')) break;
+                    demographic = std::clamp(std::atoi(value.c_str()), 0, 100);
+                }
+                saved_campaign_poll_history.push_back(poll);
+                if (saved_campaign_poll_history.size() > 10)
+                    saved_campaign_poll_history.erase(saved_campaign_poll_history.begin());
+            } else if (ln.rfind("blb|", 0) == 0) {
+                // GLOS-2: lobbing per-ustawa.
+                std::stringstream ss(ln);
+                std::string tag, key, fp, sp, cu, dec;
+                std::getline(ss, tag, '|'); std::getline(ss, key, '|'); std::getline(ss, fp, '|');
+                std::getline(ss, sp, '|'); std::getline(ss, cu, '|'); std::getline(ss, dec, '|');
+                if (!key.empty()) {
+                    BillLobbyingData d;
+                    d.applied_for_pct = fp.empty() ? 0 : std::clamp(std::atoi(fp.c_str()), 0, 100);
+                    d.applied_against_soft = sp.empty() ? 0 : std::clamp(std::atoi(sp.c_str()), 0, 100);
+                    d.counter_used = cu.empty() ? 0 : std::clamp(std::atoi(cu.c_str()), 0, 1);
+                    d.offer_declined = (!dec.empty() && std::atoi(dec.c_str()) != 0);
+                    per_bill_lobbying[key] = d;
+                }
+            } else if (ln.rfind("polla|", 0) == 0) {
+                // WYB-1: sondaz wszystkich partii.
+                std::stringstream ss(ln);
+                std::string tag, ts, ns, pair;
+                std::getline(ss, tag, '|'); std::getline(ss, ts, '|'); std::getline(ss, ns, '|');
+                CampaignPollSnapshot poll;
+                poll.turn = std::atoi(ts.c_str());
+                poll.national_support = std::clamp(std::atoi(ns.c_str()), 0, 100);
+                while (std::getline(ss, pair, '|')) {
+                    const size_t sep = pair.find(':');
+                    if (sep == std::string::npos) continue;
+                    poll.party_support.emplace_back(pair.substr(0, sep),
+                        std::clamp(std::atoi(pair.c_str() + sep + 1), 0, 100));
+                }
+                saved_poll_history_all.push_back(std::move(poll));
+            } else if (ln.rfind("elres|", 0) == 0) {
+                // WYB-2: zapis nocy wyborczej.
+                std::stringstream ss(ln);
+                std::string tag, ts, sys, ov, to, pair;
+                std::getline(ss, tag, '|'); std::getline(ss, ts, '|'); std::getline(ss, sys, '|');
+                std::getline(ss, ov, '|'); std::getline(ss, to, '|');
+                ElectionResultRecord er;
+                er.turn = std::atoi(ts.c_str());
+                er.system_used = std::clamp(std::atoi(sys.c_str()), 0, 2);
+                er.was_override = (std::atoi(ov.c_str()) != 0);
+                er.turnout_pct = std::clamp(std::strtof(to.c_str(), nullptr), 0.0f, 100.0f);
+                while (std::getline(ss, pair, '|')) {
+                    const size_t hash = pair.find('#');
+                    if (hash != std::string::npos) {
+                        const size_t sep = pair.find(':');
+                        if (sep != std::string::npos && sep < hash)
+                            er.votes.emplace_back(pair.substr(0, sep),
+                                std::clamp(std::atoi(pair.c_str() + sep + 1), 0, 100));
+                        continue;
+                    }
+                    const size_t sep = pair.find(':');
+                    if (sep != std::string::npos)
+                        er.seats.emplace_back(pair.substr(0, sep), std::max(0, std::atoi(pair.c_str() + sep + 1)));
+                }
+                saved_election_results.push_back(std::move(er));
+            } else if (ln.rfind("elrred|", 0) == 0) {
+                // T7: redystrybucja glosow; pary do konca linii, dopisywane do
+                // ostatniego rekordu elres o tej samej turze (compat wstecz:
+                // brak linii = brak redystrybucji).
+                std::stringstream ss(ln);
+                std::string tag, ts, pair;
+                std::getline(ss, tag, '|');
+                std::getline(ss, ts, '|');
+                const int rturn = std::atoi(ts.c_str());
+                for (auto it = saved_election_results.rbegin();
+                     it != saved_election_results.rend(); ++it) {
+                    if (it->turn == rturn) {
+                        while (std::getline(ss, pair, '|')) {
+                            const size_t sep = pair.find(':');
+                            if (sep != std::string::npos)
+                                it->votes_redistributed.emplace_back(pair.substr(0, sep),
+                                    std::clamp(std::atoi(pair.c_str() + sep + 1), 0, 100));
+                        }
+                        break;
+                    }
+                }
+            } else if (ln.rfind("form|", 0) == 0) {
+                // KOA-1: stan negocjacji formacyjnych.
+                std::stringstream ss(ln);
+                std::string tag, ph, rd, oi, sat, rk;
+                std::getline(ss, tag, '|'); std::getline(ss, ph, '|'); std::getline(ss, rd, '|');
+                std::getline(ss, oi, '|'); std::getline(ss, sat, '|'); std::getline(ss, rk, '|');
+                saved_formation_phase = std::clamp(std::atoi(ph.c_str()), 0, 3);
+                saved_formation_round = std::clamp(std::atoi(rd.c_str()), 0, 4);
+                saved_formation_offer_idx = std::atoi(oi.c_str());
+                saved_formation_sat = std::clamp(std::atoi(sat.c_str()), 0, 100);
+                saved_formation_reply_kind = std::clamp(std::atoi(rk.c_str()), 0, 3);
+            } else if (ln.rfind("pres_log|", 0) == 0) {
+                if (presidential_decision_log.size() < 8)
+                    presidential_decision_log.push_back(ln.substr(9));
+            } else if (ln.rfind("demand|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, active, party_id, policy_id, current, target, repeal, remaining, countered;
+                std::getline(ss, tag, '|'); std::getline(ss, active, '|'); std::getline(ss, party_id, '|');
+                std::getline(ss, policy_id, '|'); std::getline(ss, current, '|'); std::getline(ss, target, '|');
+                std::getline(ss, repeal, '|'); std::getline(ss, remaining, '|'); std::getline(ss, countered, '|');
+                saved_demand.active = (std::atoi(active.c_str()) != 0);
+                saved_demand.party_id = party_id;
+                saved_demand.policy_id = policy_id;
+                saved_demand.current_slider = std::clamp(std::strtof(current.c_str(), nullptr), 0.0f, 1.0f);
+                saved_demand.target_slider = std::clamp(std::strtof(target.c_str(), nullptr), 0.0f, 1.0f);
+                saved_demand.is_repeal = (std::atoi(repeal.c_str()) != 0);
+                saved_demand.turns_remaining = std::clamp(std::atoi(remaining.c_str()), 1, 3);
+                saved_demand.countered = (std::atoi(countered.c_str()) != 0);
             } else if (ln.rfind("tstats|", 0) == 0) {
                 std::stringstream ss(ln);
                 std::string tag, tn, bp, br, rt, di, mr, rn;
@@ -1283,6 +2138,9 @@ public:
                 std::stringstream ss(ln);
                 std::string tag, pid, btype, cur_s, targ_s, orig_i, pc_s, staged_s, prop_t, amend_s, opp_s, stance_s, prop_id, reg_id;
                 std::string stg_s, urg_s, com_s, fil_s, tpo_s, oab_s, gpp_s;
+                std::string vov_s, tms_s, ftk_s, sb_s, fv_s, cpid_s;
+                std::string bid_s;
+                std::string fru_s, ofa_s;
                 std::getline(ss, tag, '|');
                 std::getline(ss, pid, '|');
                 std::getline(ss, btype, '|');
@@ -1304,11 +2162,26 @@ public:
                 std::getline(ss, tpo_s, '|');
                 std::getline(ss, oab_s, '|');
                 std::getline(ss, gpp_s, '|');
+                std::getline(ss, vov_s, '|'); // pole opcjonalne: starsze zapisy koncza sie wczesniej
+                std::getline(ss, tms_s, '|');
+                std::getline(ss, ftk_s, '|');
+                std::getline(ss, sb_s, '|');
+                std::getline(ss, fv_s, '|');
+                std::getline(ss, cpid_s, '|');
+                std::getline(ss, bid_s, '|'); // pole opcjonalne: starsze zapisy koncza sie wczesniej
+                std::getline(ss, fru_s, '|'); // GLOS-1: rundy poprawek poselskich (opcjonalne)
+                std::getline(ss, ofa_s, '|'); // GLOS-1: poprawka poselska opozycji (opcjonalne)
                 if (!pid.empty()) {
                     Bill b;
                     b.touches_presidential_office = (!tpo_s.empty() && std::atoi(tpo_s.c_str()) != 0);
                     b.opp_amendment_bonus = (!oab_s.empty() && std::atoi(oab_s.c_str()) != 0);
                     b.gov_pressure_on_pres = gpp_s.empty() ? 0 : std::clamp(std::atoi(gpp_s.c_str()), -1, 1);
+                    b.is_veto_override = (!vov_s.empty() && std::atoi(vov_s.c_str()) != 0);
+                    b.target_minister_slot = tms_s.empty() ? -1 : std::max(-1, std::atoi(tms_s.c_str()));
+                    b.fast_track = (!ftk_s.empty() && std::atoi(ftk_s.c_str()) != 0);
+                    b.secret_ballot = (!sb_s.empty() && std::atoi(sb_s.c_str()) != 0);
+                    b.free_vote = (!fv_s.empty() && std::atoi(fv_s.c_str()) != 0);
+                    b.constructive_party_id = cpid_s;
                     b.policy_id = pid;
                     b.type = static_cast<BillType>(std::clamp(std::atoi(btype.c_str()), 0, 13));
                     b.current_slider = std::strtof(cur_s.c_str(), nullptr);
@@ -1329,7 +2202,12 @@ public:
                     b.urgent_mode = (!urg_s.empty() && std::atoi(urg_s.c_str()) != 0);
                     b.committee_id = com_s.empty() ? 0 : std::clamp(std::atoi(com_s.c_str()), 0, 4);
                     b.filibustered = (!fil_s.empty() && std::atoi(fil_s.c_str()) != 0);
-                    b.bill_id = pid + "-" + std::to_string(b.proposed_turn + 1);
+                    // Zachowaj oryginalny bill_id (AIGOV-/PRES-INIT-/... ) - logika
+                    // rozpoznaje typy ustaw po prefiksie; regeneracja psula licznik
+                    // AI i zniesienie weta dla inicjatyw glowy panstwa.
+                    b.bill_id = bid_s.empty() ? (pid + "-" + std::to_string(b.proposed_turn + 1)) : bid_s;
+                    b.floor_rounds_used = fru_s.empty() ? 0 : std::clamp(std::atoi(fru_s.c_str()), 0, 2);
+                    b.opp_floor_amend_used = ofa_s.empty() ? 0 : std::clamp(std::atoi(ofa_s.c_str()), 0, 1);
                     auto it_m = meta_db.find(pid);
                     if (it_m != meta_db.end()) {
                         b.department = it_m->second.department;
@@ -1353,6 +2231,18 @@ public:
                 }
             } else if (ln.rfind("president|", 0) == 0) {
                 saved_president_line = ln;
+            } else if (ln.rfind("decision_chain|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, event_id, due_turn;
+                std::getline(ss, tag, '|'); std::getline(ss, event_id, '|'); std::getline(ss, due_turn, '|');
+                saved_decision_chain_id = event_id;
+                saved_decision_chain_turn = due_turn.empty() ? 0 : std::max(0, std::atoi(due_turn.c_str()));
+            } else if (ln.rfind("event_modal|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, event_id, event_turn;
+                std::getline(ss, tag, '|'); std::getline(ss, event_id, '|'); std::getline(ss, event_turn, '|');
+                saved_event_modal_id = event_id;
+                saved_event_modal_turn = event_turn.empty() ? 0 : std::max(0, std::atoi(event_turn.c_str()));
             } else if (regime.deserialize_line(ln) || economy.deserialize_line(ln)) {
                 continue;
             } else if (ln.rfind("player_pid=", 0) == 0) {
@@ -1363,20 +2253,110 @@ public:
                 std::string bid = ln.substr(7);
                 if (!bid.empty() && std::find(banned_party_ids.begin(), banned_party_ids.end(), bid) == banned_party_ids.end())
                     banned_party_ids.push_back(bid);
+            } else if (ln.rfind("mpar|", 0) == 0) {
+                // PARTIE 4+ (E4): rekord partii dosponowanej przez DLL; brak
+                // prefiksu w starym zapisie = pusta lista, nic nie zmienia.
+                std::string rec = ln.substr(5);
+                if (!rec.empty())
+                    saved_mod_spawned_party_records.push_back(rec);
             } else if (ln.rfind("cab|", 0) == 0) {
                 std::stringstream ss(ln);
                 std::string tag, k, pid, pname, sc, mpidx, mname, competence;
                 std::getline(ss, tag, '|'); std::getline(ss, k, '|'); std::getline(ss, pid, '|');
                 std::getline(ss, pname, '|'); std::getline(ss, sc, '|'); std::getline(ss, mpidx, '|');
                 std::getline(ss, mname, '|'); std::getline(ss, competence, '|');
+                std::string exp_s, admin_s, relpm_s, relco_s;
+                std::getline(ss, exp_s, '|'); std::getline(ss, admin_s, '|');
+                std::getline(ss, relpm_s, '|'); std::getline(ss, relco_s, '|');
                 for (auto& sl : cabinet) {
                     if (sl.key == k && !pid.empty()) {
                         sl.party_id = pid; sl.party_name = pname; sl.scandal_active = (std::atoi(sc.c_str()) != 0);
                         if (!mpidx.empty()) sl.mp_index = std::atoi(mpidx.c_str());
                         if (!mname.empty()) sl.minister_name = mname;
                         if (!competence.empty()) sl.competence = std::clamp(std::atoi(competence.c_str()), 0, 100);
+                        if (!exp_s.empty()) sl.experience = std::clamp(std::atoi(exp_s.c_str()), 0, 100);
+                        if (!admin_s.empty()) sl.administrative_performance = std::clamp(std::atoi(admin_s.c_str()), 0, 100);
+                        if (!relpm_s.empty()) sl.relation_with_pm = std::clamp(std::atoi(relpm_s.c_str()), 0, 100);
+                        if (!relco_s.empty()) sl.relation_with_coalition = std::clamp(std::atoi(relco_s.c_str()), 0, 100);
                     }
                 }
+            } else if (ln.rfind("ministry|", 0) == 0) {
+                init_government_management();
+                std::stringstream ss(ln);
+                std::string tag, id, budget, cap, perf, corr, mslot, progs, pending;
+                std::getline(ss, tag, '|'); std::getline(ss, id, '|'); std::getline(ss, budget, '|');
+                std::getline(ss, cap, '|'); std::getline(ss, perf, '|'); std::getline(ss, corr, '|');
+                std::getline(ss, mslot, '|'); std::getline(ss, progs, '|'); std::getline(ss, pending, '|');
+                for (auto& m : ministries) {
+                    if (m.id == id) {
+                        if (!budget.empty()) m.budget_share = std::clamp(std::atoi(budget.c_str()), 1, 30);
+                        if (!cap.empty()) m.capacity = std::clamp(std::atoi(cap.c_str()), 0, 100);
+                        if (!perf.empty()) m.performance = std::clamp(std::atoi(perf.c_str()), 0, 100);
+                        if (!corr.empty()) m.corruption_risk = std::clamp(std::atoi(corr.c_str()), 0, 100);
+                        if (!mslot.empty()) m.minister_slot = std::atoi(mslot.c_str());
+                        if (!progs.empty()) m.active_programmes = std::max(0, std::atoi(progs.c_str()));
+                        if (!pending.empty()) m.pending_decision_pl = pending;
+                        break;
+                    }
+                }
+            } else if (ln.rfind("prog|", 0) == 0) {
+                init_government_management();
+                std::stringstream ss(ln);
+                std::string tag, id, cur, prog, comp, turns;
+                std::getline(ss, tag, '|'); std::getline(ss, id, '|'); std::getline(ss, cur, '|');
+                std::getline(ss, prog, '|'); std::getline(ss, comp, '|'); std::getline(ss, turns, '|');
+                for (auto& t : programme_targets) {
+                    if (t.id == id) {
+                        if (!cur.empty()) t.current_value = static_cast<float>(std::atof(cur.c_str()));
+                        if (!prog.empty()) t.progress_pct = std::clamp(static_cast<float>(std::atof(prog.c_str())), 0.0f, 100.0f);
+                        if (!comp.empty()) t.completed = (std::atoi(comp.c_str()) != 0);
+                        if (!turns.empty()) t.turns_satisfied = std::max(0, std::atoi(turns.c_str()));
+                        break;
+                    }
+                }
+            } else if (ln.rfind("nprog|", 0) == 0) {
+                // PROG (fala B2): programy narodowe ("prog|" zostalo dla programme_targets).
+                ensure_programs_loaded();
+                programs.load_line(ln.substr(6));
+            } else if (ln.rfind("warsup|", 0) == 0) {
+                // WOJ-1 KON: war_support gracza.
+                ensure_war_rules_loaded();
+                wars.load_line(ln.substr(7));
+            } else if (ln.rfind("warcool|", 0) == 0) {
+                // WOJ-1 KON: cooldown wojen AI.
+                ensure_war_rules_loaded();
+                wars.load_line(ln.substr(8));
+            } else if (ln.rfind("war|", 0) == 0) {
+                // WOJ-1 KON: aktywne wojny.
+                ensure_war_rules_loaded();
+                wars.load_line(ln.substr(4));
+            } else if (ln.rfind("ibrg|", 0) == 0) {
+                // MIN: mosty integracyjne (akumulatory per most; loader tolerancyjny).
+                ensure_bridges_loaded();
+                bridges.load_line(ln.substr(5));
+            } else if (ln.rfind("govplan|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, h, goal, fund, ms, el, prog, act;
+                std::getline(ss, tag, '|'); std::getline(ss, h, '|'); std::getline(ss, goal, '|');
+                std::getline(ss, fund, '|'); std::getline(ss, ms, '|'); std::getline(ss, el, '|');
+                std::getline(ss, prog, '|'); std::getline(ss, act, '|');
+                if (!h.empty()) government_plan.horizon_turns = std::clamp(std::atoi(h.c_str()), 8, 16);
+                if (!goal.empty()) government_plan.main_goal = std::clamp(std::atoi(goal.c_str()), 0, 7);
+                if (!fund.empty()) government_plan.funding_pct = std::clamp(std::atoi(fund.c_str()), 5, 50);
+                if (!ms.empty()) government_plan.milestones_done = std::clamp(std::atoi(ms.c_str()), 0, 3);
+                if (!el.empty()) government_plan.turns_elapsed = std::max(0, std::atoi(el.c_str()));
+                if (!prog.empty()) government_plan.progress_pct = std::clamp(static_cast<float>(std::atof(prog.c_str())), 0.0f, 100.0f);
+                if (!act.empty()) government_plan.active = (std::atoi(act.c_str()) != 0);
+            } else if (ln.rfind("presrel|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, tok;
+                std::getline(ss, tag, '|');
+                if (std::getline(ss, tok, '|') && !tok.empty()) president_agenda = std::clamp(std::atoi(tok.c_str()), 0, 6);
+                if (std::getline(ss, tok, '|') && !tok.empty()) president_influence = std::clamp(std::atoi(tok.c_str()), 0, 100);
+                if (std::getline(ss, tok, '|') && !tok.empty()) president_agenda_cooldown = std::clamp(std::atoi(tok.c_str()), 0, 8);
+                if (std::getline(ss, tok, '|') && !tok.empty()) president_informal_cooldown = std::clamp(std::atoi(tok.c_str()), 0, 8);
+                for (int i = 0; i < 7 && std::getline(ss, tok, '|'); ++i)
+                    if (!tok.empty()) president_relations[static_cast<size_t>(i)] = std::clamp(std::atoi(tok.c_str()), 0, 100);
             } else if (ln.rfind("hist|", 0) == 0) {
                 std::stringstream ss(ln);
                 std::string tag, ht, htype, hrule, hpass, hf, ha, hab, hreb, htitle, hsum, hpid, hprev, htarg;
@@ -1389,7 +2369,7 @@ public:
                     DivisionResult dr;
                     dr.valid = true;
                     dr.turn = std::atoi(ht.c_str());
-                    dr.type = static_cast<BillType>(std::clamp(std::atoi(htype.c_str()), 0, 4));
+                    dr.type = static_cast<BillType>(std::clamp(std::atoi(htype.c_str()), 0, 13));
                     dr.rule = static_cast<MajorityRule>(std::clamp(std::atoi(hrule.c_str()), 0, 3));
                     dr.passed = (std::atoi(hpass.c_str()) != 0);
                     dr.for_votes = std::atoi(hf.c_str());
@@ -1443,7 +2423,7 @@ public:
                 std::stringstream ss(ln);
                 std::string tag, st, att;
                 std::getline(ss, tag, '|'); std::getline(ss, st, '|'); std::getline(ss, att, '|');
-                saved_rescue_state = static_cast<RescueState>(std::clamp(std::atoi(st.c_str()), 0, 2));
+                saved_rescue_state = static_cast<RescueState>(std::clamp(std::atoi(st.c_str()), 0, 3));
                 saved_rescue_attempts = std::max(0, std::atoi(att.c_str()));
             } else if (ln.rfind("resoffer|", 0) == 0) {
                 std::stringstream ss(ln);
@@ -1468,12 +2448,44 @@ public:
                 std::getline(ss, tag, '|'); std::getline(ss, st, '|'); std::getline(ss, ent, '|');
                 saved_eflow = static_cast<ElectionFlowState>(std::clamp(std::atoi(st.c_str()), 0, 4));
                 saved_eflow_turn = std::atoi(ent.c_str());
+            } else if (ln.rfind("confhist|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, tr, bt, ps, fv, av;
+                std::getline(ss, tag, '|'); std::getline(ss, tr, '|'); std::getline(ss, bt, '|');
+                std::getline(ss, ps, '|'); std::getline(ss, fv, '|'); std::getline(ss, av, '|');
+                ConfidenceVoteRecord cvr;
+                cvr.turn = std::atoi(tr.c_str());
+                cvr.bill_type = std::clamp(std::atoi(bt.c_str()), 0, 15);
+                cvr.passed = (std::atoi(ps.c_str()) != 0);
+                cvr.for_votes = std::clamp(std::atoi(fv.c_str()), 0, 10000);
+                cvr.against_votes = std::clamp(std::atoi(av.c_str()), 0, 10000);
+                confidence_history.push_back(std::move(cvr));
+                if (confidence_history.size() > 12) confidence_history.resize(12);
+            } else if (ln.rfind("vetoovr|", 0) == 0) {
+                std::stringstream ss(ln);
+                std::string tag, att, pas;
+                std::getline(ss, tag, '|'); std::getline(ss, att, '|'); std::getline(ss, pas, '|');
+                if (!att.empty()) veto_override_attempts = std::clamp(std::atoi(att.c_str()), 0, 9999);
+                if (!pas.empty()) veto_overrides_passed = std::clamp(std::atoi(pas.c_str()), 0, 9999);
             } else if (ln.rfind("veto|", 0) == 0) {
                 std::stringstream ss(ln);
-                std::string tag, act, pid;
+                std::string tag, act, pid, vtype, vcur, vtarg, vimpl, vpc, vopp, vtitle, vsum;
                 std::getline(ss, tag, '|'); std::getline(ss, act, '|'); std::getline(ss, pid, '|');
+                // Pola opcjonalne: starsze zapisy koncza sie na policy_id.
+                std::getline(ss, vtype, '|'); std::getline(ss, vcur, '|'); std::getline(ss, vtarg, '|');
+                std::getline(ss, vimpl, '|'); std::getline(ss, vpc, '|'); std::getline(ss, vopp, '|');
+                std::getline(ss, vtitle, '|'); std::getline(ss, vsum, '|');
                 saved_veto_active = (std::atoi(act.c_str()) != 0);
                 saved_veto_policy = pid;
+                if (!vtype.empty()) saved_veto_type = std::clamp(std::atoi(vtype.c_str()), 0, 13);
+                if (!vcur.empty()) saved_veto_cur = std::strtof(vcur.c_str(), nullptr);
+                if (!vtarg.empty()) saved_veto_targ = std::strtof(vtarg.c_str(), nullptr);
+                if (!vimpl.empty()) saved_veto_impl = std::max(1, std::atoi(vimpl.c_str()));
+                if (!vpc.empty()) saved_veto_pc = std::max(0, std::atoi(vpc.c_str()));
+                if (!vopp.empty()) saved_veto_opp = (std::atoi(vopp.c_str()) != 0);
+                if (!vtitle.empty()) saved_veto_title = vtitle;
+                if (!vsum.empty()) saved_veto_summary = vsum;
+                saved_veto_full = !vtype.empty();
             } else if (ln.rfind("quorum|", 0) == 0) {
                 saved_quorum = std::clamp(std::atoi(ln.substr(7).c_str()), 33, 100);
             } else if (ln.rfind("boycott|", 0) == 0) {
@@ -1505,17 +2517,28 @@ public:
                 if (!spact.empty()) saved_stab_pact = std::max(0, std::atoi(spact.c_str()));
             } else if (ln.rfind("v10ext|", 0) == 0) {
                 std::stringstream ss(ln);
-                std::string tag, rstage, rpres, lev;
+                std::string tag, rstage, rpres, lev, opb, pcomp, pveto;
                 std::getline(ss, tag, '|'); std::getline(ss, rstage, '|');
                 std::getline(ss, rpres, '|'); std::getline(ss, lev, '|');
+                std::getline(ss, opb, '|'); std::getline(ss, pcomp, '|'); std::getline(ss, pveto, '|');
                 if (!rstage.empty()) saved_const_rat_stage = std::clamp(std::atoi(rstage.c_str()), 0, 5);
                 if (!rpres.empty()) saved_const_rat_pres = (std::atoi(rpres.c_str()) != 0);
                 if (!lev.empty()) saved_last_ev_turn = std::atoi(lev.c_str());
+                const_opp_pact_bonus = (!opb.empty() && std::atoi(opb.c_str()) != 0);
+                const_pres_compromise = (!pcomp.empty() && std::atoi(pcomp.c_str()) != 0);
+                const_pres_vetoed = (!pveto.empty() && std::atoi(pveto.c_str()) != 0);
             } else if (ln.rfind("ca|", 0) == 0 || ln.rfind("rat|", 0) == 0 || ln.rfind("cv|", 0) == 0) {
                 constitution.deserialize_line(ln);
+            } else if (ln.rfind("amend|", 0) == 0) {
+                deserialize_amendment_line(ln);
             } else if (ln.rfind("judge|", 0) == 0 || ln.rfind("case|", 0) == 0 ||
-                       ln.rfind("vhist|", 0) == 0 || ln.rfind("courtseeded|", 0) == 0) {
+                       ln.rfind("vhist|", 0) == 0 || ln.rfind("courtseeded|", 0) == 0 ||
+                       ln.rfind("prec|", 0) == 0 || ln.rfind("cmetric|", 0) == 0) {
                 courts.deserialize_line(ln);
+            } else if (ln.rfind("reg|", 0) == 0 || ln.rfind("wcountry|", 0) == 0) {
+                saved_world_lines.push_back(ln);
+            } else if (orgs.deserialize_line(ln)) {
+                continue;
             }
         }
         // Only restore if continuing a matching save (avoid restoring late-game state onto a fresh turn-0 campaign)
@@ -1527,11 +2550,27 @@ public:
             (cur_turn - saved_turn) > 4 || saved_p.empty())
             return false;
         campaign_seed = saved_seed;
+        mod_spawned_party_records = std::move(saved_mod_spawned_party_records); // PARTIE 4+ (E4)
         if (!saved_president_line.empty()) regime.deserialize_line(saved_president_line);
         presidential_election_history = std::move(saved_presidential_history);
+        campaign_poll_history = std::move(saved_campaign_poll_history);
+        campaign_poll_history_all = std::move(saved_poll_history_all);   // WYB-1
+        election_results_history = std::move(saved_election_results);    // WYB-2
+        formation_phase = static_cast<FormationPhase>(saved_formation_phase); // KOA-1
+        formation_round = saved_formation_round;
+        formation_offer_idx = saved_formation_offer_idx;
+        formation_sat = saved_formation_sat;
+        formation_reply_kind = saved_formation_reply_kind;
+        if (formation_phase != FormationPhase::NONE && formation_points.empty()) {
+            const int p0 = (formation_offer_idx >= 0 && formation_offer_idx < static_cast<int>(rescue_offers.size()) &&
+                            !rescue_offers[static_cast<size_t>(formation_offer_idx)].partner_indices.empty())
+                               ? rescue_offers[static_cast<size_t>(formation_offer_idx)].partner_indices[0] : -1;
+            generate_formation_points(p0);
+        }
         gov_collapsed = saved_collapsed;
         failed_gov_bills = saved_failed_gov;
         terms_served = saved_terms;
+        snap_election_used_this_term = saved_snap_used;
         pm_appointment_cooldown_turns_left = saved_pm_cooldown;
         coalition_friction = saved_cfric;
         selected_rule = static_cast<MajorityRule>(std::clamp(saved_rule, 0, 3));
@@ -1571,6 +2610,28 @@ public:
         const_ratification_stage = static_cast<ConstRatificationStage>(saved_const_rat_stage);
         const_ratification_touches_pres = saved_const_rat_pres;
         last_custom_event_turn = saved_last_ev_turn;
+        pending_decision_chain_id = saved_decision_chain_id;
+        pending_decision_chain_turn = saved_decision_chain_turn;
+        if (!saved_event_modal_id.empty()) {
+            auto saved_event = std::find_if(custom_events.begin(), custom_events.end(),
+                [&](const CustomEventDef& item) { return item.id == saved_event_modal_id; });
+            if (saved_event != custom_events.end()) {
+                pending_event_modal.active = true;
+                pending_event_modal.id = saved_event->id;
+                pending_event_modal.title_pl = saved_event->title_pl;
+                pending_event_modal.trigger_expr = saved_event->trigger_expr == "chain_only"
+                    ? "kontynuacja decyzji" : saved_event->trigger_expr;
+                pending_event_modal.effects_summary = summarize_event_effects(*saved_event);
+                pending_event_modal.turn = saved_event_modal_turn;
+                pending_event_modal.choice_a_label = saved_event->choice_a.label;
+                pending_event_modal.choice_a_summary = saved_event->choice_a.summary;
+                pending_event_modal.choice_b_label = saved_event->choice_b.label;
+                pending_event_modal.choice_b_summary = saved_event->choice_b.summary;
+            }
+        }
+        for (const auto& wl : saved_world_lines)
+            world.deserialize_line(wl);
+        world.recompute_national_aggregates(country);
         if (any_applied) {
             vacant_seats = saved_vacant;
             int sum = 0;
@@ -1608,6 +2669,25 @@ public:
             election_flow_entered_turn = saved_eflow_turn;
             pending_exec_veto.active = saved_veto_active;
             pending_exec_veto.bill.policy_id = saved_veto_policy;
+            if (saved_veto_active && saved_veto_full) {
+                // Pelny zapis weta: bez tego podpis/override po reloadcie dziala na
+                // pustej ustawie (typ NEW_POLICY, suwaki 0, brak tytulu/podsumowania).
+                auto& vb = pending_exec_veto.bill;
+                vb.type = static_cast<BillType>(saved_veto_type);
+                vb.current_slider = saved_veto_cur;
+                vb.target_slider = saved_veto_targ;
+                vb.original_impl_turns = saved_veto_impl;
+                vb.pc_spent = saved_veto_pc;
+                vb.is_opposition_bill = saved_veto_opp;
+                vb.title = saved_veto_title;
+                vb.proposed_turn = saved_turn;
+                auto it_v = meta_db.find(saved_veto_policy);
+                if (it_v != meta_db.end()) {
+                    vb.department = it_v->second.department;
+                    vb.ideology = it_v->second.ideology;
+                }
+            }
+            pending_exec_veto.summary = saved_veto_summary;
             quorum_pct = saved_quorum;
             if (regime.upper_chamber_mode == 0) regime.upper_chamber_mode = 1;
             if (regime.senate_veto_mode == 0) regime.senate_veto_mode = 1;
@@ -1615,11 +2695,17 @@ public:
             if (!saved_senate.empty()) {
                 int s_sum = 0;
                 for (const auto& s : saved_senate) s_sum += s.seats;
-                if (s_sum >= 90 && s_sum <= 105) {
+                // Senat jest zależny od kraju (presety 20-1000): twardy widelek 90-105
+                // odrzucal poprawne zapisy dla kazdego innego niz ~100-miejscowego.
+                const int expected_senate = senate_size_for_country(country);
+                if (s_sum == expected_senate) {
                     senate_parties = std::move(saved_senate);
+                    senate_total_seats = expected_senate;
+                } else {
+                    rebuild_senate_from_parties();
                 }
             }
-            if (courts.judges.empty()) courts.seed(saved_turn, saved_seed || campaign_seed);
+            if (courts.judges.empty()) courts.seed(saved_turn, saved_seed != 0u ? saved_seed : campaign_seed, regime.term_length_turns, regime.tribunal_term_years);
 
             std::map<std::string, uintptr_t> live_ptrs;
             if (live_policies) {
@@ -1644,6 +2730,16 @@ public:
                 if (it != live_ptrs.end()) tr.ptr = it->second;
                 tracked[tr.name] = tr;
             }
+            if (saved_demand.active) {
+                active_demand = saved_demand;
+                for (const auto& p : parties)
+                    if (p.id == active_demand.party_id) { active_demand.party_name = p.name; break; }
+                active_demand.policy_title_pl = policy_title(active_demand.policy_id);
+                auto it = live_ptrs.find(active_demand.policy_id);
+                if (it != live_ptrs.end()) active_demand.policy_ptr = it->second;
+            } else {
+                active_demand = CoalitionDemand{};
+            }
             if (!saved_hist.empty()) {
                 history = std::move(saved_hist);
                 last_result = history.front();
@@ -1662,8 +2758,11 @@ public:
         if (!mname.empty())
             country = mname;
 
-        bool new_campaign = (!initialized) || (cur_turn == 0 && turn > 1);
-        bool election_happened = (last_turns_since_election > 1 && cur_election_turns == 0 && initialized);
+        const bool country_changed = (!last_initialized_country.empty() &&
+                                      normalize_id(country) != last_initialized_country);
+        bool new_campaign = (!initialized) || country_changed || (cur_turn == 0 && turn > 1);
+        bool election_happened = (last_turns_since_election > 1 && cur_election_turns == 0 &&
+                                  initialized && !country_changed);
         turn = cur_turn;
         last_turns_since_election = cur_election_turns;
         if (turn != last_pc_tick_turn) {
@@ -1688,6 +2787,7 @@ public:
                     recent_rebels = 0;
                     failed_gov_bills = 0;
                     terms_served = 0;
+                    snap_election_used_this_term = false;
                     coalition_friction = 0;
                     last_election_outcome = 0;
                     last_player_vote_pct = 0.0f;
@@ -1718,6 +2818,9 @@ public:
                     banned_party_ptrs.clear();
                     vacant_seats = 0;
                     coalition_pact = CoalitionPact{};
+                    partner_pacts.clear();
+                    coalition_activity_log.clear();
+                    presidential_decision_log.clear();
                     inquiries.clear();
                     past_terms.clear();
                     current_term_stats = TermStats{};
@@ -1746,12 +2849,28 @@ public:
                     pm_appointment_cooldown_turns_left = 0;
                     election_campaign_stage = 0;
                     election_campaign_momentum = 0.0f;
+                    turnout_multiplier = 1.0f;
+                    debate_strategy = -1;
+                    debate_used = false;
+                    session_current_idx = -1;
+                    session_next_turn = 0;
+                    session_bill_ids.clear();
+                    session_filibuster = false;
+                    coalition_agreement_points.clear();
+                    campaign_poll_history.clear();
                     const_ratification_stage = ConstRatificationStage::NONE;
                     const_ratification_touches_pres = false;
+                    pending_regime_action_id.clear();
+                    pending_regime_change_by_decree = false;
+                    const_opp_pact_bonus = false;
+                    const_pres_compromise = false;
+                    const_pres_vetoed = false;
                     last_custom_event_turn = -10;
                     event_history.clear();
                     pledges.clear();
                     pending_event_modal = ActiveEventModal{};
+                    pending_decision_chain_id.clear();
+                    pending_decision_chain_turn = 0;
                     active_demand = CoalitionDemand{};
                     last_head_request_reason.clear();
                     status_banner.clear();
@@ -1759,11 +2878,18 @@ public:
                     senate_marshal_confidence = 72;
                     active_senate_committee = 0;
                     courts.clear();
-                    courts.seed(cur_turn, campaign_seed);
+                    courts.seed(cur_turn, campaign_seed, regime.term_length_turns, regime.tribunal_term_years);
+                    world.init_for_country(country, resolve_world_json_path());
+                    ensure_focus_loaded();
+                    ensure_programs_loaded(); // PROG (fala B2): definicje przy init kampanii
+                    ensure_war_rules_loaded(); // WOJ-1 KON: progi wojny przy init kampanii
+                    ensure_bridges_loaded(); // MIN: integration.ini RAZ przy init
+                    last_initialized_country = normalize_id(country);
                 }
                 bool will_try_restore = (new_campaign && !force_reroll_seats && cur_turn > 0);
                 d4gse::engine::ElectionOutcomeInfo e_info;
                 if (election_happened) {
+                    snap_election_used_this_term = false;
                     current_term_stats.regime_name_pl = regime.current_def().name_pl;
                     past_terms.push_back(current_term_stats);
                     terms_served++;
@@ -1810,6 +2936,14 @@ public:
                     init_cabinet_and_pledges();
                     pm_appointment_cooldown_turns_left = 0;
                 }
+                if (election_happened) {
+                    // Po wyborach partnerzy paktow, ktorzy nie weszli do nowego rzadu,
+                    // nie moga dalej tikac jako aktywne pakty (duchy po democji).
+                    for (const auto& p : parties) {
+                        if (p.status != PartyStatus::COALITION && p.status != PartyStatus::GOV_LEAD)
+                            deactivate_pact_for(p.id);
+                    }
+                }
                 if (will_try_restore) {
                     auto live_pols = bridge.read_all_policies();
                     try_restore_saved_state(cur_turn, &live_pols);
@@ -1818,7 +2952,9 @@ public:
                 initialized = true;
             }
         }
-        if (courts.judges.empty()) courts.seed(cur_turn, campaign_seed);
+        if (last_initialized_country.empty() && initialized)
+            last_initialized_country = normalize_id(country);
+        if (courts.judges.empty()) courts.seed(cur_turn, campaign_seed, regime.term_length_turns, regime.tribunal_term_years);
     }
 
     void build_chamber_from_parties(const std::vector<d4gse::engine::LiveParty>& raw_live_parties,
@@ -1864,8 +3000,19 @@ public:
             }
             const int32_t base_members = std::max(100, sum_members);
             const int32_t base_votes = std::max(0, sum_votes);
+            // Non-voters from SIM_Voter (party_ptr < 0x10000): raw_live_parties[0].non_voter_share is total ratio,
+            // raw_live_parties[1..4].non_voter_share are the 4 ideological bucket shares matching extra_defs[0..3].
+            const float nv_ratio = std::clamp(live_parties[0].non_voter_share, 0.0f, 0.65f);
+            const int32_t nv_member_pool = (nv_ratio > 0.02f)
+                ? static_cast<int32_t>(std::lround(static_cast<float>(base_members) * nv_ratio))
+                : 0;
+            const int32_t nv_vote_pool = (base_votes > 0 && nv_ratio > 0.02f)
+                ? static_cast<int32_t>(std::lround(static_cast<float>(base_votes) * nv_ratio))
+                : 0;
+            size_t ed_idx = 0;
+            const size_t max_total_parties = (nv_member_pool > 0) ? 6 : 5;
             for (const auto& ed : extra_defs) {
-                if (live_parties.size() >= 5) break;
+                if (live_parties.size() >= max_total_parties) break;
                 bool clash = false;
                 for (const auto& existing : live_parties) {
                     std::string eid = normalize_id(existing.guiname);
@@ -1877,16 +3024,24 @@ public:
                         if (d < 0.45f) { clash = true; break; }
                     }
                 }
-                if (clash) continue;
-                int32_t add_m = std::max(10, static_cast<int32_t>(std::lround(base_members * ed.share_of_total)));
-                int32_t add_v = (base_votes > 0)
-                    ? std::max(5, static_cast<int32_t>(std::lround(base_votes * ed.share_of_total)))
-                    : add_m;
-                if (largest_opp_idx >= 0) {
+                if (clash) { ++ed_idx; continue; }
+                float bucket_share = ed.share_of_total;
+                if (ed_idx + 1 < raw_live_parties.size() && raw_live_parties[ed_idx + 1].non_voter_share > 0.0f) {
+                    bucket_share = raw_live_parties[ed_idx + 1].non_voter_share;
+                }
+                int32_t add_m = (nv_member_pool > 0)
+                    ? std::max(12, static_cast<int32_t>(std::lround(nv_member_pool * bucket_share)))
+                    : std::max(10, static_cast<int32_t>(std::lround(base_members * ed.share_of_total)));
+                int32_t add_v = (nv_vote_pool > 0)
+                    ? std::max(8, static_cast<int32_t>(std::lround(nv_vote_pool * bucket_share)))
+                    : ((base_votes > 0) ? std::max(5, static_cast<int32_t>(std::lround(base_votes * ed.share_of_total))) : add_m);
+                // Only trim donor if we had no non-voter pool at all
+                if (nv_member_pool == 0 && largest_opp_idx >= 0) {
                     auto& donor = live_parties[static_cast<size_t>(largest_opp_idx)];
                     if (donor.members > add_m + 10) donor.members -= add_m;
                     if (donor.election_votes > add_v + 10) donor.election_votes -= add_v;
                 }
+                ++ed_idx;
                 d4gse::engine::LiveParty ep;
                 ep.ptr = 0;
                 ep.guiname = ed.name;
@@ -1924,9 +3079,13 @@ public:
             return static_cast<float>(campaign_seed & 0xFFFF) / 65535.0f;
         };
 
+        // Po wyborach stara koalicja nie moze automatycznie zachowac statusu
+        // COALITION: nowy sklad izby wynika wylacznie z wyniku wyborow.
         std::vector<std::string> prev_coal_ids;
-        for (const auto& op : parties) {
-            if (op.status == PartyStatus::COALITION) prev_coal_ids.push_back(op.id);
+        if (!from_election) {
+            for (const auto& op : parties) {
+                if (op.status == PartyStatus::COALITION) prev_coal_ids.push_back(op.id);
+            }
         }
 
         std::vector<double> raw_weights(live_parties.size(), 1.0);
@@ -2156,6 +3315,15 @@ public:
                 parties[i].status = PartyStatus::COALITION;
                 parties[i].relationship = 65;
                 governing_seats += parties[i].seats;
+                // BUG-3 (2026-12-06): startowa koalicja bez paktu = stol negocjacji
+                // z oboma trybami disabled (RENEGOCJACJE wymagaja aktywnego paktu).
+                if (!coalition_pact.active) {
+                    init_pact_for(coalition_pact, parties[i]);
+                } else {
+                    CoalitionPact np;
+                    init_pact_for(np, parties[i]);
+                    partner_pacts.push_back(std::move(np));
+                }
             }
         }
         for (size_t i = 0; i < parties.size(); ++i) {
@@ -2507,6 +3675,11 @@ public:
             out_msg = "Poprawka Senatu dotyczy tylko ustaw czekajacych w Senacie.";
             return false;
         }
+        if (b.type == BillType::SNAP_ELECTION) {
+            out_msg = "Wniosku o przedterminowe wybory nie mozna zmieniac poprawka.";
+            status_banner = out_msg;
+            return false;
+        }
         if (bridge.get_pc() < 1.0f) {
             out_msg = "Poprawka w Senacie wymaga 1 PC.";
             status_banner = out_msg;
@@ -2535,14 +3708,27 @@ public:
             return false;
         }
         auto [sfor, sagainst] = senate_for_bill(b);
-        if (b.amendments_applied > 0) {
-            sfor = std::min(senate_total_seats, sfor + 10);
-            sagainst = std::max(0, senate_total_seats - sfor);
+        const bool snap_election = b.type == BillType::SNAP_ELECTION;
+        if (b.amendments_applied > 0 && !snap_election) {
+            sfor = std::min(senate_total_seats - sagainst, sfor + 10);
         }
-        out_passed_senate = !force_reject && (sfor > sagainst);
+        const int votes_cast = sfor + sagainst;
+        out_passed_senate = !force_reject && (snap_election
+            ? (votes_cast > 0 && sfor * 3 >= votes_cast * 2)
+            : (sfor > sagainst));
         if (out_passed_senate) {
-            out_msg = "SENAT PRZYJAL USTAWE (" + std::to_string(sfor) + " ZA / " + std::to_string(sagainst) + " PRZECIW)!";
+            out_msg = snap_election
+                ? "SENAT ZATWIERDZIL PRZEDTERMINOWE WYBORY 2/3 (" + std::to_string(sfor) + " ZA / " + std::to_string(sagainst) + " PRZECIW)!"
+                : "SENAT PRZYJAL USTAWE (" + std::to_string(sfor) + " ZA / " + std::to_string(sagainst) + " PRZECIW)!";
             status_banner = out_msg;
+            return true;
+        }
+        if (snap_election) {
+            out_msg = "SENAT ODRZUCIL PRZEDTERMINOWE WYBORY: wymagane 2/3 glosow (" +
+                      std::to_string(sfor) + " ZA / " + std::to_string(sagainst) + " PRZECIW).";
+            status_banner = out_msg;
+            bills.erase(bills.begin() + bill_idx);
+            save_state();
             return true;
         }
         b.stage = BillStage::VOTING;
@@ -2601,6 +3787,7 @@ public:
             for (const auto& lp : live_policies) {
                 if (lp.active != 0 || lp.ptr == 0) continue;
                 if (is_cheat_policy(lp.name)) continue;
+                if (!policy_allowed(lp.name)) continue;
                 bool dup = false;
                 for (const auto& b : bills) if (b.policy_id == lp.name) { dup = true; break; }
                 if (dup) continue;
@@ -2837,18 +4024,27 @@ public:
         return ok;
     }
 
-    bool stage_coalition_commitment_bill() {
-        if (!coalition_pact.active) return false;
-        if (coalition_pact.policy_commitment_id == "__CABINET_MINISTER__") {
+    bool stage_coalition_commitment_bill(int party_idx = -1) {
+        CoalitionPact* pact = nullptr;
+        if (party_idx >= 0 && party_idx < static_cast<int>(parties.size()))
+            pact = pact_for_party(parties[static_cast<size_t>(party_idx)].id);
+        if (!pact) {
+            for (auto& xp : partner_pacts)
+                if (xp.active) { pact = &xp; break; }
+        }
+        if (!pact) pact = coalition_pact.active ? &coalition_pact : nullptr;
+        if (!pact) return false;
+        if (pact->policy_commitment_id == "__CABINET_MINISTER__") {
             for (auto& sl : cabinet) {
                 if (sl.party_id == "WAKAT" || sl.party_id.empty()) {
-                    sl.party_id = coalition_pact.partner_party_id;
-                    sl.party_name = coalition_pact.partner_name;
-                    sl.minister_name = "Minister " + coalition_pact.partner_name.substr(0, 12);
+                    sl.party_id = pact->partner_party_id;
+                    sl.party_name = pact->partner_name;
+                    sl.minister_name = "Minister " + pact->partner_name.substr(0, 12);
                     sl.competence = 70;
-                    coalition_pact.partner_satisfaction = std::min(100, coalition_pact.partner_satisfaction + 10);
-                    coalition_pact.fulfilled_promises++;
-                    status_banner = "Spelniono warunek koalicji: przyznano teke partii " + coalition_pact.partner_name + " (+10 satysfakcji)!";
+                    pact->partner_satisfaction = std::min(100, pact->partner_satisfaction + 10);
+                    pact->fulfilled_promises++;
+                    status_banner = "Spelniono warunek koalicji: przyznano teke partii " + pact->partner_name + " (+10 satysfakcji)!";
+                    record_coalition_activity(status_banner);
                     save_state();
                     return true;
                 }
@@ -2857,16 +4053,17 @@ public:
         }
         Bill b;
         b.bill_id = "COAL-PROM-" + std::to_string(turn);
-        b.policy_id = coalition_pact.policy_commitment_id.empty() ? "PublicServices" : coalition_pact.policy_commitment_id;
+        b.policy_id = pact->policy_commitment_id.empty() ? "PublicServices" : pact->policy_commitment_id;
         b.title = "[Warunek Koalicji] " + policy_title(b.policy_id);
         b.department = "ECONOMY";
         b.type = BillType::AMEND_POLICY;
         b.proposed_turn = turn;
         b.stage = BillStage::VOTING;
-        b.proposer_party_id = coalition_pact.partner_party_id;
+        b.proposer_party_id = pact->partner_party_id;
         bills.push_back(std::move(b));
-        coalition_pact.partner_satisfaction = std::min(100, coalition_pact.partner_satisfaction + 6);
+        pact->partner_satisfaction = std::min(100, pact->partner_satisfaction + 6);
         status_banner = "Zgloszono ustawe z warunku koalicyjnego do Sejmu (+6 satysfakcji)!";
+        record_coalition_activity(status_banner);
         save_state();
         return true;
     }
@@ -2894,6 +4091,568 @@ public:
         courts.pending_neuron_effects.push_back({"InternationalTrade", +0.02f});
         out_msg = "Misja dyplomatyczna (-4 PC): sankcje -12% (obecnie " + std::to_string(regime.international_sanctions) +
                   "%), +ForeignRelations i +Handel w D4!";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // Wave 6.1: jawna propozycja traktatu (komenda diplo_propose_treaty).
+    // W1 (G2): start justyfikacji celu wojny. Koszt/timer z war_rules.json
+    // x pasmo M-IN1 (Democracy, odczyt punktowy z integration.ini). PC spend po
+    // stronie UI (out_pc); start epizodu M8 = most czeka na UKONCZONA justyfikacje.
+    bool start_justify_action(const std::string& country_id, d4gse::engine::GameBridge* bridge,
+                              int readiness, int turn, int& out_pc, std::string& out_msg) {
+        ensure_war_rules_loaded();
+        const float democracy = bridge ? bridge->read_neuron_value("Democracy", 0.5f) : 0.5f;
+        wars.last_democracy = democracy;  // W1 kappi: UI (pasmo M-IN1) czyta z silnika
+        const float mult = bridges.in1_mult(democracy);
+        if (!wars.start_justify(country_id, turn, mult, readiness, out_msg)) {
+            status_banner = out_msg;
+            return false;
+        }
+        out_pc = std::max(1, static_cast<int>(std::lround(
+            static_cast<float>(wars.justify_pc_cost) * mult)));
+        bridges.m8_episode_start();
+        world.record_diplo_action(turn, "justify war goal", country_id, 0);
+        out_msg = "Justyfikacja w toku (koszt " + std::to_string(out_pc) + " PC, timer x" +
+                  (mult > 1.05f ? "1,5 DEMOKRACJA" : mult < 0.95f ? "0,75 AUTOKRACJA" : "1,0 MIESZANE") + ").";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // W1: anulowanie justyfikacji — konczy epizod M8 bez delty; cooldown
+    // dalej biegnie (sensi H1 war. 1).
+    bool cancel_justify_action(std::string& out_msg) {
+        if (!wars.cancel_justify(out_msg)) {
+            status_banner = out_msg;
+            return false;
+        }
+        bridges.m8_episode_cancel();
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // W1 kappi: gwarancja niepodleglosci (M9: ForeignRelations +0,03 raz na cel,
+    // delta w wars.pending_neuron_deltas — drain w overlayu). Koszt z war_rules.json.
+    bool guarantee_action(const std::string& country_id, d4gse::engine::GameBridge* bridge,
+                          int turn, std::string& out_msg) {
+        ensure_war_rules_loaded();
+        if (bridge && bridge->get_pc() < static_cast<float>(wars.guarantee_pc_cost)) {
+            out_msg = "Za malo PC na gwarancje niepodleglosci (" +
+                      std::to_string(wars.guarantee_pc_cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (!wars.guarantee_country(country_id, turn, world, out_msg)) {
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(wars.guarantee_pc_cost));
+        world.record_diplo_action(turn, "guarantee independence", country_id, 0);
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // Wave 6.4: sklada oferte do kolejki AI (odpowiedz w nastepnej turze).
+    bool propose_treaty(const std::string& country_id, int treaty_type,                        d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        using WE = d4gse::world::WorldEngine;
+        if (treaty_type < 1 || treaty_type > 4) {
+            out_msg = "Nieznany typ traktatu.";
+            status_banner = out_msg;
+            return false;
+        }
+        const auto* country = world.find_country_state(country_id);
+        if (!country || WE::canonical_country_id(country_id) == WE::canonical_country_id(world.active_country_id)) {
+            out_msg = "Wybierz inne, rozpoznane panstwo.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (country->negotiation_stage != 0) {
+            out_msg = "Najpierw rozpatrz aktywna oferte lub kontrofere z " + country->name_pl + ".";
+            status_banner = out_msg;
+            return false;
+        }
+        const char* treaty_name = WE::treaty_name_pl(treaty_type);
+        if (WE::treaty_active(*country, treaty_type)) {
+            out_msg = std::string("Traktat juz obowiazuje: ") + treaty_name + ".";
+            status_banner = out_msg;
+            return false;
+        }
+        // Warunki strukturalne (progi relacji ocenia AI nizej: blisko progu = kontroferta).
+        if (country->sanctioned_by_player) {
+            out_msg = std::string("Nie mozna negocjowac z krajem objetym sankcjami: ") + treaty_name + ".";
+            status_banner = out_msg;
+            return false;
+        }
+        if (treaty_type == 2 && !country->trade_agreement) {
+            out_msg = "Pakt o nieagresji wymaga najpierw umowy handlowej.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (treaty_type == 3 && (!country->trade_agreement || !country->non_aggression_pact ||
+                                 country->influence_with_player < 40)) {
+            out_msg = "Sojusz wymaga handlu, paktu o nieagresji i wplywow 40.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (treaty_type == 4 && !country->non_aggression_pact) {
+            out_msg = "Pakt obronny wymaga najpierw paktu o nieagresji.";
+            status_banner = out_msg;
+            return false;
+        }
+        // S10 (SREDNI): postawa zagraniczna modyfikuje koszt traktatu x0,8-1,25.
+        const int cost = std::max(1, static_cast<int>(std::lround(
+            static_cast<float>(WE::treaty_pc_cost(treaty_type)) * bridges.s10_cost_mult())));
+        if (bridge && bridge->get_pc() < static_cast<float>(cost)) {
+            out_msg = std::string("Negocjacje ") + treaty_name + " wymagaja " +
+                      std::to_string(cost) + " PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(cost));
+        // Wave 6.4: oferta trafia do kolejki AI - odpowiedz w nastepnej turze.
+        world.set_diplomatic_negotiation(country_id, 2, treaty_type,
+                                         WE::treaty_base_duration(treaty_type), 0);
+        world.record_diplo_action(turn, std::string("oferta: ") + treaty_name,
+                                  country->name_pl, 0);
+        out_msg = "Zlozono oferte (" + std::string(treaty_name) + ") " + country->name_pl +
+                  " (-" + std::to_string(cost) + " PC). AI odpowie w nastepnej turze.";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // Wave 6.4: podpisanie traktatu (wspolne dla akceptacji AI i sciezki rokowań).
+    bool apply_signed_treaty(const std::string& country_id, int treaty_type,
+                             int relation_bonus, int influence_bonus, std::string& out_msg) {
+        using WE = d4gse::world::WorldEngine;
+        const auto* state = world.find_country_state(country_id);
+        if (!state) return false;
+        const int duration = WE::treaty_base_duration(treaty_type);
+        const int req = WE::treaty_relation_requirement(treaty_type);
+        bool trade = state->trade_agreement;
+        bool non_aggression = state->non_aggression_pact;
+        bool allied = state->alliance;
+        bool defensive = state->defensive_pact;
+        int trade_turns = state->trade_turns_remaining;
+        int non_aggression_turns = state->non_aggression_turns_remaining;
+        int alliance_turns = state->alliance_turns_remaining;
+        int defensive_turns = state->defensive_pact_turns_remaining;
+        float foreign_effect = 0.0f;
+        float trade_effect = 0.0f;
+        if (treaty_type == 1) { trade = true; trade_turns = duration; foreign_effect = 0.015f; trade_effect = 0.03f; }
+        else if (treaty_type == 2) { non_aggression = true; non_aggression_turns = duration; foreign_effect = 0.02f; }
+        else if (treaty_type == 3) { allied = true; alliance_turns = duration; foreign_effect = 0.03f; trade_effect = 0.02f; }
+        else if (treaty_type == 4) { defensive = true; defensive_turns = duration; foreign_effect = 0.025f; }
+        else return false;
+        world.set_diplomacy_state(country_id, state->relations_with_player + relation_bonus,
+                                  state->influence_with_player + influence_bonus,
+                                  trade, non_aggression, allied, trade_turns, non_aggression_turns,
+                                  alliance_turns, state->sanctioned_by_player,
+                                  state->sanctions_turns_remaining, defensive, defensive_turns);
+        const uint8_t renew_mode = (treaty_type == 3 || treaty_type == 4) ? 2 :
+            (state->relations_with_player >= req + 15 ? 1 : 2);
+        world.set_treaty_auto_renew(country_id, treaty_type, renew_mode);
+        if (foreign_effect != 0.0f) world.pending_diplomacy_neuron_effects.push_back({"ForeignRelations", foreign_effect});
+        if (trade_effect != 0.0f) world.pending_diplomacy_neuron_effects.push_back({"InternationalTrade", trade_effect});
+        regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 1);
+        world.record_diplo_action(turn, WE::treaty_name_pl(treaty_type), state->name_pl, relation_bonus);
+        out_msg = "Zawarto " + std::string(WE::treaty_name_pl(treaty_type)) + " z " +
+                  state->name_pl + " na " + std::to_string(duration) + " tur.";
+        save_state();
+        return true;
+    }
+
+    // Wave 6.4: rozstrzygniecie ofert z poprzedniej tury (macierz decyzyjna AI).
+    bool resolve_pending_diplomacy_offers(std::string& out_last_message) {
+        using WE = d4gse::world::WorldEngine;
+        const auto* own = world.find_country_state(world.active_country_id);
+        const float player_gdp_b = own ? own->base_gdp_b : 500.0f;
+        bool resolved = false;
+        auto& states = world.active_country_list_mutable();
+        for (auto& country : states) {
+            if (country.negotiation_stage != 2) continue;
+            const int type = country.negotiation_treaty;
+            int aid_pc = 0, score = 0;
+            const auto response = world.evaluate_treaty_offer(country, type, player_gdp_b,
+                                                              &aid_pc, &score);
+            if (response == d4gse::world::AIResponse::ACCEPT) {
+                country.negotiation_stage = 0;
+                std::string signed_msg;
+                const int rel_bonus = 4;
+                const int inf_bonus = type == 3 ? 6 : 3;
+                if (apply_signed_treaty(country.id, type, rel_bonus, inf_bonus, signed_msg)) {
+                    world.record_ai_decision(country, turn, world.active_country_id,
+                                             "akceptacja oferty", score);
+                    out_last_message = country.name_pl + " przyjmuje oferte: " + signed_msg;
+                }
+            } else if (response == d4gse::world::AIResponse::COUNTER) {
+                country.negotiation_stage = 1;
+                country.negotiation_aid_cost = aid_pc;
+                world.record_ai_decision(country, turn, world.active_country_id,
+                                         "kontroferta", score);
+                out_last_message = country.name_pl + " sklada kontroferte (" +
+                    WE::treaty_name_pl(type) + "): pakiet pomocy " +
+                    std::to_string(aid_pc) + " PC.";
+            } else {
+                country.negotiation_stage = 0;
+                world.record_ai_decision(country, turn, world.active_country_id,
+                                         "odrzucenie oferty", score);
+                out_last_message = country.name_pl + " odrzuca oferte (" +
+                    WE::treaty_name_pl(type) + "), ocena " + std::to_string(score) + "/100.";
+            }
+            resolved = true;
+        }
+        if (resolved) save_state();
+        return resolved;
+    }
+
+    // Wave 6.1: odpowiedz na kontroferte AI (komenda diplo_counter_reply).
+    bool counter_reply(const std::string& country_id, bool accept,
+                       d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        return conduct_diplomacy(country_id, accept ? 6 : 7, bridge, out_msg);
+    }
+
+    bool conduct_diplomacy(const std::string& country_id, int action,
+                           d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        const auto* country = world.find_country_state(country_id);
+        if (!country || d4gse::world::WorldEngine::canonical_country_id(country_id) ==
+                        d4gse::world::WorldEngine::canonical_country_id(world.active_country_id)) {
+            out_msg = "Wybierz inne, rozpoznane panstwo.";
+            status_banner = out_msg;
+            return false;
+        }
+
+        auto complete_negotiated_treaty = [&](int tier, int duration, int relation_bonus, int influence_bonus) {
+            const auto* state = world.find_country_state(country_id);
+            if (!state) return false;
+            int relations = state->relations_with_player + relation_bonus;
+            int influence = state->influence_with_player + influence_bonus;
+            bool trade = state->trade_agreement;
+            bool non_aggression = state->non_aggression_pact;
+            bool allied = state->alliance;
+            bool defensive = state->defensive_pact;
+            int trade_turns = state->trade_turns_remaining;
+            int non_aggression_turns = state->non_aggression_turns_remaining;
+            int alliance_turns = state->alliance_turns_remaining;
+            int defensive_turns = state->defensive_pact_turns_remaining;
+            float foreign_effect = 0.0f;
+            float trade_effect = 0.0f;
+            if (tier == 1) {
+                trade = true;
+                trade_turns = duration;
+                foreign_effect = 0.015f;
+                trade_effect = 0.03f;
+            } else if (tier == 2) {
+                non_aggression = true;
+                non_aggression_turns = duration;
+                foreign_effect = 0.02f;
+            } else if (tier == 3) {
+                allied = true;
+                alliance_turns = duration;
+                foreign_effect = 0.03f;
+                trade_effect = 0.02f;
+            } else {
+                return false;
+            }
+            world.set_diplomacy_state(country_id, relations, influence, trade, non_aggression, allied,
+                                      trade_turns, non_aggression_turns, alliance_turns,
+                                      state->sanctioned_by_player, state->sanctions_turns_remaining,
+                                      defensive, defensive_turns);
+            world.set_diplomatic_negotiation(country_id, 0, 0, 0, 0);
+            world.set_treaty_auto_renew(country_id, tier, tier == 3 ? 2 : 1);
+            world.record_diplo_action(turn, std::string(tier == 1 ? "umowa handlowa" :
+                (tier == 2 ? "pakt o nieagresji" : "sojusz")), country->name_pl, relation_bonus);
+            if (foreign_effect != 0.0f) world.pending_diplomacy_neuron_effects.push_back({"ForeignRelations", foreign_effect});
+            if (trade_effect != 0.0f) world.pending_diplomacy_neuron_effects.push_back({"InternationalTrade", trade_effect});
+            regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 1);
+            out_msg = "Rokowania zakonczone: " + std::string(tier == 1 ? "umowa handlowa" :
+                (tier == 2 ? "pakt o nieagresji" : "sojusz")) + " z " + country->name_pl +
+                " na " + std::to_string(duration) + " tur.";
+            status_banner = out_msg;
+            save_state();
+            return true;
+        };
+
+        if (action == 5) {
+            if (country->negotiation_stage != 0) {
+                out_msg = "Najpierw rozpatrz aktywna kontrofere.";
+                status_banner = out_msg;
+                return false;
+            }
+            const int tier = !country->trade_agreement ? 1 :
+                (!country->non_aggression_pact ? 2 : (!country->alliance ? 3 : 0));
+            if (tier == 0) {
+                out_msg = "Wszystkie poziomy wspolpracy sa juz zawarte.";
+                status_banner = out_msg;
+                return false;
+            }
+            const int target_relations = tier == 1 ? 25 : (tier == 2 ? 45 : 70);
+            const int target_influence = tier == 3 ? 40 : 0;
+            const int duration = tier == 2 ? 6 : 8;
+            if (bridge && bridge->get_pc() < 2.0f) {
+                out_msg = "Rozpoczecie rokowan wymaga 2 PC.";
+                status_banner = out_msg;
+                return false;
+            }
+            if (bridge) bridge->spend_pc(2.0f);
+            if (country->relations_with_player >= target_relations + 10 &&
+                country->influence_with_player >= target_influence + 10) {
+                return complete_negotiated_treaty(tier, duration, 5, 8);
+            }
+            const int relation_gap = std::max(0, target_relations - country->relations_with_player);
+            const int influence_gap = std::max(0, target_influence - country->influence_with_player);
+            const int aid_cost = std::clamp(2 + (relation_gap + 9) / 10 + (influence_gap + 19) / 20, 2, 8);
+            world.set_diplomatic_negotiation(country_id, 1, tier, duration, aid_cost);
+            out_msg = country->name_pl + " przedstawia kontrofere: pakiet pomocy i wspolpracy za " +
+                std::to_string(aid_cost) + " PC. Zaakceptuj albo odrzuc.";
+            status_banner = out_msg;
+            save_state();
+            return true;
+        }
+        if (action == 6) {
+            if (country->negotiation_stage != 1) {
+                out_msg = "Brak aktywnej kontroferty do przyjecia.";
+                status_banner = out_msg;
+                return false;
+            }
+            const int aid_cost = std::clamp(country->negotiation_aid_cost, 2, 8);
+            if (bridge && bridge->get_pc() < static_cast<float>(aid_cost)) {
+                out_msg = "Kontroferta wymaga " + std::to_string(aid_cost) + " PC.";
+                status_banner = out_msg;
+                return false;
+            }
+            if (bridge) bridge->spend_pc(static_cast<float>(aid_cost));
+            const int tier = country->negotiation_treaty;
+            const int target_relations = tier == 1 ? 25 : (tier == 2 ? 45 : 70);
+            const int target_influence = tier == 3 ? 40 : 0;
+            const int relation_bonus = std::max(0, target_relations - country->relations_with_player) + 5;
+            const int influence_bonus = std::max(0, target_influence - country->influence_with_player) + 8;
+            return complete_negotiated_treaty(tier, country->negotiation_duration,
+                                              relation_bonus, influence_bonus);
+        }
+        if (action == 7) {
+            if (country->negotiation_stage != 1) {
+                out_msg = "Brak aktywnej kontroferty do odrzucenia.";
+                status_banner = out_msg;
+                return false;
+            }
+            world.set_diplomatic_negotiation(country_id, 0, 0, 0, 0);
+            out_msg = "Odrzucono kontrofere " + country->name_pl + "; relacje pozostaja bez zmian.";
+            status_banner = out_msg;
+            save_state();
+            return true;
+        }
+
+        int cost = 0;
+        std::string action_name;
+        switch (action) {
+            case 0:
+                cost = 2;
+                action_name = "misja poprawy relacji";
+                if (country->relations_with_player >= 100 && country->influence_with_player >= 100) {
+                    out_msg = "Relacje i wplywy sa juz maksymalne.";
+                    status_banner = out_msg;
+                    return false;
+                }
+                break;
+            case 1:
+                cost = 4;
+                action_name = "umowa handlowa";
+                if (country->relations_with_player < 25 || country->trade_agreement) {
+                    out_msg = country->trade_agreement ? "Umowa handlowa juz obowiazuje." :
+                        "Umowa handlowa wymaga relacji co najmniej +25.";
+                    status_banner = out_msg;
+                    return false;
+                }
+                break;
+            case 2:
+                cost = 5;
+                action_name = "pakt o nieagresji";
+                if (!country->trade_agreement || country->relations_with_player < 45 || country->non_aggression_pact) {
+                    out_msg = country->non_aggression_pact ? "Pakt o nieagresji juz obowiazuje." :
+                        "Pakt wymaga umowy handlowej i relacji co najmniej +45.";
+                    status_banner = out_msg;
+                    return false;
+                }
+                break;
+            case 3:
+                cost = 8;
+                action_name = "sojusz";
+                if (!country->trade_agreement || !country->non_aggression_pact ||
+                    country->relations_with_player < 70 || country->influence_with_player < 40 || country->alliance) {
+                    out_msg = country->alliance ? "Sojusz juz obowiazuje." :
+                        "Sojusz wymaga handlu, paktu o nieagresji, relacji +70 i wplywow 40.";
+                    status_banner = out_msg;
+                    return false;
+                }
+                break;
+            case 4:
+                // S10 (SREDNI): postawa zagraniczna modyfikuje tez koszt sankcji.
+                cost = std::max(1, static_cast<int>(std::lround(35.0f * bridges.s10_cost_mult())));
+                action_name = "sankcje handlowe";
+                if (country->alliance || country->sanctioned_by_player || country->influence_with_player < 35) {
+                    out_msg = country->alliance ? "Nie mozna nalozyc sankcji na sojusznika." :
+                        (country->sanctioned_by_player ? "Sankcje juz obowiazuja." :
+                         "Sankcje wymagaja co najmniej 35 punktow wplywu.");
+                    status_banner = out_msg;
+                    return false;
+                }
+                break;
+            case 8:
+                cost = 2;
+                action_name = "pakiet pomocy";
+                if (country->sanctioned_by_player) {
+                    out_msg = "Nie mozna wyslac pomocy do kraju objetego sankcjami.";
+                    status_banner = out_msg;
+                    return false;
+                }
+                if (world.has_active_aid(country_id)) {
+                    out_msg = "Pakiet pomocy dla tego kraju juz jest w drodze.";
+                    status_banner = out_msg;
+                    return false;
+                }
+                break;
+            case 9:
+                cost = 1;
+                action_name = "potepienie";
+                break;
+            case 10:
+                cost = 1;
+                action_name = "pochwala";
+                break;
+            case 11:
+                cost = 4;
+                action_name = "pakt obronny";
+                if (country->sanctioned_by_player || country->defensive_pact ||
+                    !country->non_aggression_pact || country->relations_with_player < 55) {
+                    out_msg = country->defensive_pact ? "Pakt obronny juz obowiazuje." :
+                        "Pakt obronny wymaga paktu o nieagresji i relacji co najmniej +55.";
+                    status_banner = out_msg;
+                    return false;
+                }
+                break;
+            default:
+                out_msg = "Nieznane dzialanie dyplomatyczne.";
+                status_banner = out_msg;
+                return false;
+        }
+        if (bridge && bridge->get_pc() < static_cast<float>(cost)) {
+            out_msg = action_name + " wymaga " + std::to_string(cost) + " PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(cost));
+
+        int relations = country->relations_with_player;
+        int influence = country->influence_with_player;
+        bool trade = country->trade_agreement;
+        bool non_aggression = country->non_aggression_pact;
+        bool allied = country->alliance;
+        bool defensive = country->defensive_pact;
+        bool sanctioned = country->sanctioned_by_player;
+        int trade_turns = country->trade_turns_remaining;
+        int non_aggression_turns = country->non_aggression_turns_remaining;
+        int alliance_turns = country->alliance_turns_remaining;
+        int defensive_turns = country->defensive_pact_turns_remaining;
+        int sanctions_turns = country->sanctions_turns_remaining;
+        float foreign_effect = 0.0f;
+        float trade_effect = 0.0f;
+        int legitimacy = 0;
+        if (action == 0) {
+            relations += 12;
+            influence += 10;
+            foreign_effect = 0.01f;
+        } else if (action == 1) {
+            trade = true;
+            relations += 5;
+            influence += 8;
+            foreign_effect = 0.015f;
+            trade_effect = 0.03f;
+            legitimacy = 1;
+        } else if (action == 2) {
+            non_aggression = true;
+            non_aggression_turns = 6;
+            relations += 7;
+            influence += 5;
+            foreign_effect = 0.02f;
+            legitimacy = 1;
+        } else if (action == 3) {
+            allied = true;
+            alliance_turns = 8;
+            relations += 5;
+            influence += 5;
+            foreign_effect = 0.03f;
+            trade_effect = 0.02f;
+            legitimacy = 2;
+        } else if (action == 11) {
+            defensive = true;
+            defensive_turns = 6;
+            relations += 4;
+            influence += 3;
+            foreign_effect = 0.025f;
+            legitimacy = 1;
+        } else {
+            sanctioned = true;
+            sanctions_turns = 5;
+            trade = false;
+            trade_turns = 0;
+            relations -= 15;
+            influence -= 5;
+            foreign_effect = -0.02f;
+            trade_effect = -0.04f;
+        }
+        // Wave 6.2 / plan 6.4.3: pomoc = realny pakiet z budzetu (relacje rosną
+        // co ture w advance_aid_packages), potepienie / pochwala - lekkie ruchy relacji.
+        if (action == 8) {
+            influence += 5;
+            foreign_effect = 0.01f;
+        } else if (action == 9) {
+            relations -= 8;
+            foreign_effect = -0.005f;
+        } else if (action == 10) {
+            relations += 5;
+            foreign_effect = 0.005f;
+        }
+        if (action == 1) trade_turns = 8;
+        world.set_diplomacy_state(country_id, relations, influence, trade, non_aggression, allied,
+                                  trade_turns, non_aggression_turns, alliance_turns, sanctioned,
+                                  sanctions_turns, defensive, defensive_turns);
+        // Auto-odnawianie dla kazdej sciezki podpisania traktatu.
+        if (action == 1 || action == 2 || action == 11)
+            world.set_treaty_auto_renew(country_id, action == 11 ? 4 : action, 1);
+        else if (action == 3)
+            world.set_treaty_auto_renew(country_id, 3, 2);
+        if (foreign_effect != 0.0f) world.pending_diplomacy_neuron_effects.push_back({"ForeignRelations", foreign_effect});
+        if (trade_effect != 0.0f) world.pending_diplomacy_neuron_effects.push_back({"InternationalTrade", trade_effect});
+        regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + legitimacy);
+        const int duration = action == 1 ? 8 : (action == 2 ? 6 :
+                             (action == 3 ? 8 : (action == 11 ? 6 : 0)));
+        out_msg = action == 4
+            ? "Nalozono sankcje handlowe na " + country->name_pl + " na 5 tur (-35 PC); zerwano umowe handlowa."
+            : (action == 0
+                ? "Misja dyplomatyczna z " + country->name_pl + " (-2 PC): relacje +12, wplywy +10."
+                : (action == 9
+                    ? "Oficjalnie potepiono " + country->name_pl + " (-1 PC): relacje -8."
+                    : (action == 10
+                        ? "Pochwalono " + country->name_pl + " (-1 PC): relacje +5."
+                        : "Zawarto " + action_name + " z " + country->name_pl + " na " +
+                          std::to_string(duration) + " tur (-" + std::to_string(cost) + " PC).")));
+        // Plan 6.4.3: pakiet pomocy idzie z budzetu, relacje rozladowuja sie co ture.
+        if (action == 8) {
+            d4gse::world::AidType aid_type = d4gse::world::AidType::HUMANITARIAN;
+            std::string aid_msg;
+            if (world.launch_aid_package(country_id, aid_msg, &aid_type)) {
+                economy.apply_one_off_spend_pct(
+                    d4gse::world::WorldEngine::aid_budget_cost_pct(aid_type));
+                out_msg = aid_msg;
+            }
+        }
+        world.record_diplo_action(turn, action_name, country->name_pl,
+                                  relations - country->relations_with_player);
         status_banner = out_msg;
         save_state();
         return true;
@@ -3064,6 +4823,10 @@ public:
     bool concede_to_faction(size_t party_idx, size_t faction_idx) {
         if (party_idx >= parties.size()) return false;
         auto& p = parties[party_idx];
+        if (p.status != PartyStatus::GOV_LEAD && p.status != PartyStatus::COALITION) {
+            status_banner = "Ustepstwa dla frakcji dotycza tylko partii rzadzacych.";
+            return false;
+        }
         if (faction_idx >= p.factions.size()) return false;
         p.factions[faction_idx].rebellion_propensity = std::max(0.02f, p.factions[faction_idx].rebellion_propensity - 0.10f);
         p.relationship = std::min(100, p.relationship + 5);
@@ -3072,19 +4835,49 @@ public:
     }
 
     bool discipline_party_mps(size_t party_idx, int op) {
-        if (party_idx >= parties.size()) return false;
+        if (party_idx >= parties.size() || (op != 0 && op != 1)) return false;
         auto& p = parties[party_idx];
+        if (p.status != PartyStatus::GOV_LEAD && p.status != PartyStatus::COALITION) {
+            status_banner = "Dyscyplina dotyczy tylko partii rzadzacych.";
+            return false;
+        }
         if (op == 0) {
-            for (auto& f : p.factions) f.rebellion_propensity = std::max(0.02f, f.rebellion_propensity - 0.08f);
+            int affected = 0;
+            for (auto& m : mps) {
+                if (m.party_id != p.id || !m.last_rebel) continue;
+                m.loyalty = std::min(0.95f, m.loyalty + 0.08f);
+                m.last_rebel = false;
+                ++affected;
+            }
+            if (affected == 0) {
+                status_banner = "Brak buntownikow do zawieszenia w partii " + p.name + ".";
+                return false;
+            }
             p.whip_authority = std::min(1.0f, p.whip_authority + 0.05f);
             p.relationship = std::max(0, p.relationship - 4);
-            status_banner = "KARA DYSCYPLINARNA (" + p.name + "): zawieszono buntownikow (+5% bata).";
+            recent_rebels = std::max(0, recent_rebels - affected);
+            status_banner = "Zawieszono " + std::to_string(affected) + " buntownikow z partii " +
+                            p.name + " (+5% bata, -4 relacji).";
         } else {
-            for (auto& f : p.factions) f.rebellion_propensity = std::max(0.02f, f.rebellion_propensity - 0.06f);
-            p.whip_authority = std::min(1.0f, p.whip_authority + 0.04f);
+            MP* candidate = nullptr;
+            for (auto& m : mps) {
+                if (m.party_id != p.id || m.last_rebel || m.is_minister || m.loyalty >= 0.95f) continue;
+                if (!candidate || m.loyalty < candidate->loyalty) candidate = &m;
+            }
+            if (!candidate) {
+                status_banner = "Brak posla do nagrodzenia w partii " + p.name + ".";
+                return false;
+            }
+            candidate->loyalty = std::min(0.95f, candidate->loyalty + 0.10f);
+            for (auto& f : p.factions) {
+                if (f.faction_id == candidate->faction_id)
+                    f.rebellion_propensity = std::max(0.02f, f.rebellion_propensity - 0.06f);
+            }
             p.relationship = std::min(100, p.relationship + 6);
-            status_banner = "PREMIA LOJALNOSCIOWA (" + p.name + "): awanse do komisji (+6 relacji).";
+            status_banner = "Nagrodzono posla " + candidate->name + " z partii " + p.name +
+                            " (+10% lojalnosci, +6 relacji).";
         }
+        save_state();
         return true;
     }
 
@@ -3125,6 +4918,17 @@ public:
         auto it = meta_db.find(pid);
         if (it != meta_db.end()) return it->second.cancel_pc;
         return 8;
+    }
+
+    bool estimate_policy_finances(const std::string& pid, float from_slider, float to_slider,
+                                  float& cost_delta, float& income_delta) const {
+        const auto it = meta_db.find(pid);
+        if (it == meta_db.end()) return false;
+        const float delta = std::clamp(to_slider, 0.0f, 1.0f) -
+                            std::clamp(from_slider, 0.0f, 1.0f);
+        cost_delta = (it->second.max_cost - it->second.min_cost) * delta;
+        income_delta = (it->second.max_income - it->second.min_income) * delta;
+        return true;
     }
 
     StabilityReport evaluate_stability() const {
@@ -3548,9 +5352,9 @@ public:
             float loyal_damp = (mp_loyal - 0.5f) * 0.22f * pdir;
             float ft_bonus = (bill.fast_track && (party.status == PartyStatus::GOV_LEAD || party.status == PartyStatus::COALITION)) ? (0.35f * pdir) : 0.0f;
             float pact_bonus = 0.0f;
-            if (coalition_pact.active && party.id == coalition_pact.partner_party_id && !is_confidence_vote) {
-                if (coalition_pact.partner_satisfaction >= 65) pact_bonus = 0.18f * pdir;
-                else if (coalition_pact.partner_satisfaction < 40) pact_bonus = -0.25f * pdir;
+            if (const CoalitionPact* pp = pact_for_party(party.id); pp && !is_confidence_vote) {
+                if (pp->partner_satisfaction >= 65) pact_bonus = 0.18f * pdir;
+                else if (pp->partner_satisfaction < 40) pact_bonus = -0.25f * pdir;
             }
             float reg_loy_pen = 0.0f;
             if (!mp.constituency.empty() && (bill.department == "TAX" || bill.type == BillType::BUDGET_BILL)) {
@@ -3560,12 +5364,12 @@ public:
             float min_comp_mod = 0.0f;
             if ((party.status == PartyStatus::GOV_LEAD || party.status == PartyStatus::COALITION) && !cabinet.empty()) {
                 for (const auto& sl : cabinet) {
-                    bool dept_hit = (bill.department == "ECONOMY" && sl.key == "economy") ||
-                                    (bill.department == "TAX" && sl.key == "economy") ||
-                                    (bill.department == "WELFARE" && (sl.key == "welfare" || sl.key == "health")) ||
-                                    (bill.department == "PUBLICSERVICES" && (sl.key == "health" || sl.key == "education")) ||
-                                    (bill.department == "LAWANDORDER" && sl.key == "law") ||
-                                    (bill.department == "FOREIGNPOLICY" && sl.key == "foreign");
+                    bool dept_hit = (bill.department == "ECONOMY" && sl.key == "ECONOMY") ||
+                                    (bill.department == "TAX" && sl.key == "ECONOMY") ||
+                                    (bill.department == "WELFARE" && sl.key == "WELFARE") ||
+                                    (bill.department == "PUBLICSERVICES" && sl.key == "PUBLICSERVICES") ||
+                                    (bill.department == "LAWANDORDER" && sl.key == "LAWANDORDER") ||
+                                    (bill.department == "FOREIGNPOLICY" && sl.key == "FOREIGNPOLICY");
                     if (!dept_hit) continue;
                     if (sl.scandal_active || sl.party_id == "WAKAT" || sl.party_id.empty()) min_comp_mod = -0.14f * pdir;
                     else if (sl.competence >= 70) min_comp_mod = +0.10f * pdir;
@@ -3614,6 +5418,7 @@ public:
 
             // Rzadki bunt sumienia mimo dyscypliny partyjnej (~4% poslow w silnym konflikcie ideologicznym)
             if (!party.is_satellite && !is_confidence_vote && !relieved && !abs_attendance && choice == pline &&
+                pline != VoteChoice::ABSTAIN &&
                 (f_conflict > 0.30f || mp_loyal < 0.58f)) {
                 uint32_t h = static_cast<uint32_t>(mp.index * 2654435761u ^ (turn * 2246822519u));
                 for (unsigned char ch : bill.policy_id) { h ^= ch; h *= 16777619u; }
@@ -3626,6 +5431,9 @@ public:
             float divergence = std::max(0.0f, -(align * pdir));
             float res_loy = 0.5f * mp_loyal + 0.5f * eff_whip + (is_confidence_vote ? 0.30f : 0.0f);
             float s_rebel = 0.60f * divergence + 0.40f * f_conflict - res_loy;
+            // S11 (SREDNI): EMA _winning_ -> modyfikator S_rebel sali +/-5 p.p.
+            // (wysokie poparcie = dyscyplina, mniej buntow; GLOS bez zmian zapisu).
+            s_rebel -= bridges.s11_rebel_mod_pp() * 0.01f;
             bool rebel = !relieved && (choice != pline) && (choice != VoteChoice::ABSTAIN) && (s_rebel > 0.05f);
 
             if (abs_attendance) {
@@ -3668,12 +5476,46 @@ public:
                     (party.status == PartyStatus::GOV_LEAD || party.status == PartyStatus::COALITION) &&
                     choice == VoteChoice::AGAINST) {
                     std::string old_p = mp.portfolio;
+                    for (auto& csl : cabinet) {
+                        if (csl.mp_index == mp.index && csl.party_id != "WAKAT") {
+                            vacate_cabinet_slot(csl);
+                            break;
+                        }
+                    }
                     mp.is_minister = false;
                     mp.portfolio.clear();
                     mp.last_resigned = true;
                     mp.last_reason = "DYMISJA MINISTRA (" + old_p + ") za glos PRZECIW!";
                     res.resigned_ministers.push_back(mp.name + " (" + old_p + ")");
                 }
+            }
+        }
+
+        // GLOS-2: lobbing per-ustawa - przesuwa glosy ZA/PRZECIW przed liczba progu.
+        // GLOS-4: debata plenarna dodaje -2% PRZECIW dla projekt w kolejce sesji.
+        {
+            const std::string& lb_key = !bill.bill_id.empty() ? bill.bill_id : bill.policy_id;
+            int lob_for = 0, lob_soft = 0;
+            auto lit = per_bill_lobbying.find(lb_key);
+            if (lit != per_bill_lobbying.end()) {
+                lob_for = lit->second.applied_for_pct;
+                lob_soft = lit->second.applied_against_soft;
+            }
+            if (!session_current_bill_key().empty() && session_current_bill_key() == lb_key)
+                lob_soft = std::min(10, lob_soft + 2);
+            if (lob_for > 0 || lob_soft > 0) {
+                int add_for = (res.against_votes + res.abstain_votes) * lob_for / 100;
+                int from_agn = std::min(res.against_votes, add_for);
+                res.against_votes -= from_agn;
+                res.for_votes += from_agn;
+                int rem = add_for - from_agn;
+                int from_abs = std::min(res.abstain_votes, rem);
+                res.abstain_votes -= from_abs;
+                res.for_votes += from_abs;
+                int soft = (res.against_votes + res.abstain_votes) * lob_soft / 100;
+                int soft_from_agn = std::min(res.against_votes, soft);
+                res.against_votes -= soft_from_agn;
+                res.abstain_votes += soft_from_agn;
             }
         }
 
@@ -3742,9 +5584,12 @@ public:
                 const_block_reason = "BLOKADA KONSTYTUCYJNA: Konstytucja chroni wielopartyjnosc przed banem opozycji!";
             }
         }
-        if (bill.type == BillType::NO_CONFIDENCE && regime.coalition_stability_clause) {
-            res.blocked_by_constitution = true;
-            const_block_reason = "BLOKADA KONSTYTUCYJNA (Art. 49): Wymagane Konstruktywne Wotum Nieufnosci!";
+        // Klauzula Stabilnosci (Art. 39 konstytucji) nie blokuje wotum nieufnosci —
+        // podnosi tylko próg do 3/5 glosow. Wotum jest zawsze dostepne.
+        if ((bill.type == BillType::NO_CONFIDENCE || bill.type == BillType::CONSTRUCTIVE_NO_CONFIDENCE) &&
+            regime.coalition_stability_clause) {
+            majority_passed = (res.for_votes * 5) >= ((res.for_votes + res.against_votes + res.abstain_votes) * 3) && res.for_votes > 0;
+            res.passed = res.quorum_met && majority_passed;
         }
         if (!res.blocked_by_constitution && res.passed && regime.senate_veto_mode == 2 &&
             !is_confidence_vote && bill.type != BillType::NEW_CONSTITUTION &&
@@ -3842,8 +5687,10 @@ public:
             }
         }
 
-        if (bill.type == BillType::NO_CONFIDENCE || bill.type == BillType::SNAP_ELECTION)
+        if (bill.type == BillType::NO_CONFIDENCE)
             res.gov_collapsed = res.passed;
+        else if (bill.type == BillType::SNAP_ELECTION)
+            res.gov_collapsed = false;
         else if (bill.type == BillType::CONFIDENCE)
             res.gov_collapsed = !res.passed;
         if (!dry_run && bill.type == BillType::NO_CONFIDENCE && res.passed &&
@@ -3855,6 +5702,8 @@ public:
                 regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 4);
                 regime.pm_approval = std::min(100, regime.pm_approval + 5);
                 courts.pending_neuron_effects.push_back({"Democracy", +0.02f});
+                if (bill.title.find("Senatu") == std::string::npos)
+                    ++veto_overrides_passed; // P2H.2: skuteczne odrzucenie weta Prezydenta
             } else {
                 regime.pm_approval = std::max(5, regime.pm_approval - 4);
                 regime.exec_conflict.head_vs_sejm = std::min(100, regime.exec_conflict.head_vs_sejm + 5);
@@ -3865,7 +5714,6 @@ public:
                 auto& sl = cabinet[bill.target_minister_slot];
                 res.resigned_ministers.push_back(sl.title_pl + " (" + sl.party_name + ")");
                 vacate_cabinet_slot(sl);
-                current_term_stats.minister_resignations++;
             }
         } else if (!dry_run && bill.type == BillType::CONSTRUCTIVE_NO_CONFIDENCE && res.passed) {
             if (!bill.constructive_party_id.empty()) {
@@ -3892,7 +5740,18 @@ public:
         } else if (!dry_run && bill.type == BillType::NEW_CONSTITUTION) {
             if (res.passed) {
                 const bool has_senate = (regime.upper_chamber_mode > 0);
-                if (!has_senate || const_ratification_stage == ConstRatificationStage::SEJM_SECOND) {
+                const bool fast_ratification = regime.const_draft.constitutional_ratification_mode == 0;
+                const bool referendum_required =
+                    regime.const_draft.target_regime_id != regime.current_regime_id ||
+                    regime.const_draft.referendum_required != 0;
+                if (fast_ratification) {
+                    const_ratification_stage = referendum_required
+                        ? ConstRatificationStage::REFERENDUM
+                        : ConstRatificationStage::HEAD_SIGNATURE;
+                    status_banner = referendum_required
+                        ? "KONSTYTUCJA (szybka ratyfikacja): wymagane REFERENDUM przed podpisem."
+                        : "KONSTYTUCJA (szybka ratyfikacja): Sejm przyjal projekt -> czeka na podpis Glowy Panstwa.";
+                } else if (!has_senate || const_ratification_stage == ConstRatificationStage::SEJM_SECOND) {
                     const_ratification_stage = ConstRatificationStage::REFERENDUM;
                     status_banner = has_senate
                         ? "KONSTYTUCJA (Etap 3/5): Sejm przyjal poprawki Senatu -> wymagane REFERENDUM!"
@@ -3933,6 +5792,38 @@ public:
                     pr.phase = 2; // Faza budowy (time-out)
                     break;
                 }
+            }
+        } else if (!dry_run && bill.type == BillType::NATIONAL_PROGRAM && res.passed) {
+            // PROG (fala B2): ustawa tworzy program; PROGFUND- przywraca finansowanie po wotum.
+            ensure_programs_loaded();
+            if (bill.regime_action_id.rfind("PROGFUND-", 0) == 0) {
+                std::string fund_id = bill.regime_action_id.substr(9);
+                std::string fund_msg;
+                programs.restore_funding(fund_id, fund_msg);
+                status_banner = fund_msg;
+            } else {
+                std::string start_reason;
+                if (programs.start(bill.regime_action_id, start_reason)) {
+                    const auto* def = programs.find_def(bill.regime_action_id);
+                    status_banner = "PROGRAM NARODOWY URUCHOMIONY: " +
+                                    (def ? def->name_pl : bill.regime_action_id) +
+                                    " (3 fazy, budzet co ture).";
+                } else {
+                    status_banner = start_reason; // np. limit 3 aktywnych
+                }
+            }
+            save_state(); // PROG: stan programow zapisany po wotum/starcie
+        } else if (!dry_run && bill.type == BillType::WAR_DECLARATION && res.passed) {
+            // WOJ-1 KON: przeglosowana ustawa wypowiada wojne (casus sprawdzany ponownie).
+            ensure_war_rules_loaded();
+            std::string war_msg;
+            std::string war_region;
+            std::string war_casus = wars.casus_belli_check(bill.regime_action_id, world, war_region);
+            if (war_casus.empty()) war_casus = "parliament_vote";
+            if (wars.declare_war(country, bill.regime_action_id, turn, war_casus, war_region, world, war_msg)) {
+                status_banner = war_msg;
+            } else {
+                status_banner = war_msg; // np. juz w stanie wojny
             }
         } else if (!dry_run && bill.type == BillType::IMPEACH_PRESIDENT && res.passed) {
             president_immunity_lifted = true;
@@ -4031,10 +5922,13 @@ public:
                                             current_term_stats.minister_resignations++;
                                         }
                                     }
-                                    if (coalition_pact.active && coalition_pact.partner_party_id == p.id)
-                                        coalition_pact.active = false;
+                                    deactivate_pact_for(p.id);
                                     gov_collapsed = true;
+                                    // M2b (MIN): ruptura paktu koalicyjnego -> Democracy/_winning_.
+                                    ensure_bridges_loaded();
+                                    bridges.queue_m2b_rupture();
                                     status_banner = "KRYZYS KOALICYJNY! Partner " + p.name + " zerwal koalicje!";
+                                    record_coalition_activity(status_banner);
                                 }
                             }
                         }
@@ -4069,6 +5963,23 @@ public:
             last_result = res;
             history.insert(history.begin(), res);
             if (history.size() > 30) history.resize(30);
+            if (bill.is_veto_override) {
+                record_presidential_decision(std::string(res.passed ? "Sejm odrzucil weto: " : "Sejm podtrzymal weto: ") +
+                    bill.title + " (" + std::to_string(res.for_votes) + " ZA / " +
+                    std::to_string(res.against_votes) + " PRZECIW).");
+            }
+            // P2H.3: historia glosow zaufania (wotum zaufania / nieufnosci / konstruktywne).
+            if (bill.type == BillType::CONFIDENCE || bill.type == BillType::NO_CONFIDENCE ||
+                bill.type == BillType::CONSTRUCTIVE_NO_CONFIDENCE) {
+                ConfidenceVoteRecord cvr;
+                cvr.turn = turn;
+                cvr.bill_type = static_cast<int>(bill.type);
+                cvr.passed = res.passed;
+                cvr.for_votes = res.for_votes;
+                cvr.against_votes = res.against_votes;
+                confidence_history.insert(confidence_history.begin(), std::move(cvr));
+                if (confidence_history.size() > 12) confidence_history.resize(12);
+            }
             active_concessions.clear();
             for (auto& m : mps) m.whip_relieved = false;
             save_state();
@@ -4081,9 +5992,9 @@ public:
         auto rule = required_rule_for_bill(bill);
         auto base = execute_vote(bill, rule, true);
         const std::array<std::pair<ConcessionType, int>, 3> types = {{
-            {ConcessionType::POLICY, 4},
-            {ConcessionType::SPENDING, 6},
-            {ConcessionType::MINISTER, 8},
+            {ConcessionType::POLICY, 12},
+            {ConcessionType::SPENDING, 15},
+            {ConcessionType::MINISTER, 18},
         }};
         for (size_t i = 0; i < parties.size(); ++i) {
             const auto& p = parties[i];
@@ -4115,23 +6026,8 @@ public:
         return out;
     }
 
-    bool apply_bill_amendment(int ready_idx, int kind, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
-        if (ready_idx < 0 || ready_idx >= static_cast<int>(bills.size())) return false;
-        Bill& b = bills[ready_idx];
-        if (b.amendments_applied >= 3) {
-            out_msg = "Projekt osiagnal juz limit poprawek (maks. 3).";
-            status_banner = out_msg;
-            return false;
-        }
-        constexpr float AMEND_COST = 2.0f;
-        if (bridge.get_pc() < AMEND_COST) {
-            out_msg = "Za malo Kapitalu Politycznego na poprawke (potrzeba 2 PC).";
-            status_banner = out_msg;
-            return false;
-        }
-        bridge.spend_pc(AMEND_COST);
-        b.pc_spent += 2;
-        b.amendments_applied++;
+    // Wspolne przesuniecia ideologiczne poprawek (uzywane przez POPRAWKI i GLOS-1).
+    void apply_amendment_kind(Bill& b, int kind) {
         if (kind == 0) {
             // Obnizenie -10%: mniejsza skala, -1 tura wdrozenia, wsparcie fiskalne/rynkowe
             b.ideology[0] = std::clamp(b.ideology[0] - 0.25f, -1.0f, 1.0f);
@@ -4172,6 +6068,27 @@ public:
             b.original_impl_turns = std::min(8, b.original_impl_turns + 1);
             b.amendment_note = "Podwyzszenie +10% (+1t)";
         }
+    }
+
+    bool apply_bill_amendment(int ready_idx, int kind, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (ready_idx < 0 || ready_idx >= static_cast<int>(bills.size())) return false;
+        Bill& b = bills[ready_idx];
+        if (b.amendments_applied >= 3) {
+            out_msg = "Projekt osiagnal juz limit poprawek (maks. 3).";
+            status_banner = out_msg;
+            return false;
+        }
+        constexpr float AMEND_COST = 2.0f;
+        if (bridge.get_pc() < AMEND_COST) {
+            out_msg = "Za malo Kapitalu Politycznego na poprawke (potrzeba 2 PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        bridge.spend_pc(AMEND_COST);
+        b.pc_spent += 2;
+        b.amendments_applied++;
+        apply_amendment_kind(b, kind);
+
         if (b.type == BillType::AMEND_POLICY && !b.policy_id.empty()) {
             b.title = "Zmiana: " + policy_title(b.policy_id) + " (" +
                       std::to_string(static_cast<int>(std::lround(b.current_slider * 100.0f))) + "% -> " +
@@ -4181,6 +6098,258 @@ public:
         out_msg = "Przyjeto poprawke (" + b.amendment_note + ") do ustawy: " + policy_title(b.policy_id) + " (-5 PC).";
         status_banner = out_msg;
         return true;
+    }
+
+    // GLOS-1: poprawka poselska na sali (1 PC, limit 2 rund; projekt opozycji: 1 runda).
+    bool stage_floor_amendment(int ready_idx, int kind, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (ready_idx < 0 || ready_idx >= static_cast<int>(bills.size())) return false;
+        Bill& b = bills[ready_idx];
+        if (b.is_opposition_bill) {
+            if (b.opp_floor_amend_used >= 1) {
+                out_msg = "Projekt opozycji: maks. 1 runda poprawek poselskich.";
+                status_banner = out_msg;
+                return false;
+            }
+        } else if (b.floor_rounds_used >= 2) {
+            out_msg = "Limit rund poprawek poselskich osiagniety (maks. 2).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge.get_pc() < 1.0f) {
+            out_msg = "Za malo Kapitalu Politycznego (poprawka poselska: 1 PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        bridge.spend_pc(1.0f);
+        b.pc_spent += 1;
+        apply_amendment_kind(b, kind);
+        b.floor_rounds_used++;
+        if (b.is_opposition_bill) b.opp_floor_amend_used++;
+        if (b.type == BillType::AMEND_POLICY && !b.policy_id.empty()) {
+            b.title = "Zmiana: " + policy_title(b.policy_id) + " (" +
+                      std::to_string(static_cast<int>(std::lround(b.current_slider * 100.0f))) + "% -> " +
+                      std::to_string(static_cast<int>(std::lround(b.target_slider * 100.0f))) + "%)";
+        }
+        save_state();
+        out_msg = "Poprawka poselska wprowadzona (" + b.amendment_note + ") - 1 PC.";
+        status_banner = out_msg;
+        return true;
+    }
+
+    // GLOS-2: deterministyczna oferta lobbingu dla ustawy (seed + id ustawy + tura).
+    BillLobbyingData& get_bill_lobbying(const Bill& b) {
+        std::string key = !b.bill_id.empty() ? b.bill_id : b.policy_id;
+        auto it = per_bill_lobbying.find(key);
+        if (it == per_bill_lobbying.end()) {
+            BillLobbyingData d;
+            uint32_t h = campaign_seed;
+            for (char c : key) h = (h ^ static_cast<uint32_t>(static_cast<unsigned char>(c))) * 16777619u;
+            h ^= static_cast<uint32_t>(turn) * 2654435761u;
+            auto pgs = compute_pressure_groups(b);
+            std::vector<int> cand;
+            for (int i = 0; i < static_cast<int>(pgs.size()); ++i)
+                if (pgs[i].stance != 0) cand.push_back(i);
+            if (!cand.empty()) {
+                d.offer_group_idx = cand[static_cast<size_t>(h) % cand.size()];
+                d.offer_pct = 3 + static_cast<int>((h >> 8) % 6u);       // 3..8
+                d.offer_cost_pc = 2 + static_cast<int>((h >> 14) % 4u);  // 2..5
+                d.scandal_risk = std::min(70, 10 + static_cast<int>((h >> 20) % 51u) + d.offer_pct);
+            }
+            it = per_bill_lobbying.emplace(key, d).first;
+        }
+        return it->second;
+    }
+
+    // GLOS-2: przyjecie lobbingu - koszt PC, dodatkowe % ZA, ryzyko skandalu.
+    bool accept_bill_lobby(int ready_idx, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (ready_idx < 0 || ready_idx >= static_cast<int>(bills.size())) return false;
+        Bill& b = bills[ready_idx];
+        auto& d = get_bill_lobbying(b);
+        if (d.offer_group_idx < 0) { out_msg = "Brak ofert lobbingowych dla tej ustawy."; return false; }
+        if (d.offer_declined) { out_msg = "Oferta lobbingu zostala odrzucona."; return false; }
+        if (d.applied_for_pct > 0) { out_msg = "Lobbing juz przyjety dla tej ustawy."; return false; }
+        if (bridge.get_pc() < static_cast<float>(d.offer_cost_pc)) {
+            out_msg = "Za malo PC na lobbing (potrzeba " + std::to_string(d.offer_cost_pc) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        bridge.spend_pc(static_cast<float>(d.offer_cost_pc));
+        b.pc_spent += d.offer_cost_pc;
+        d.applied_for_pct = d.offer_pct;
+        lobby_pressure = std::clamp(lobby_pressure + 10, 0, 100);
+        uint32_t h = campaign_seed ^ static_cast<uint32_t>(turn * 40503) ^
+                     static_cast<uint32_t>(d.offer_pct * 2246822519u);
+        if ((h % 100u) < static_cast<uint32_t>(d.scandal_risk)) {
+            courts.pending_neuron_effects.push_back({"Corruption", +0.01f});
+            lobby_pressure = std::clamp(lobby_pressure + 15, 0, 100);
+            coalition_friction = std::min(100, coalition_friction + 2);
+            out_msg = "LOBBING PRZYJETY (+" + std::to_string(d.offer_pct) + "% ZA), ale wybuchl SKANDAL lobbingowy!";
+        } else {
+            out_msg = "Lobbing przyjety: +" + std::to_string(d.offer_pct) + "% glosow ZA w tej ustawie.";
+        }
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // GLOS-2: odrzucenie oferty lobbingu (bez efektow).
+    bool decline_bill_lobby(int ready_idx, std::string& out_msg) {
+        if (ready_idx < 0 || ready_idx >= static_cast<int>(bills.size())) return false;
+        auto& d = get_bill_lobbying(bills[ready_idx]);
+        if (d.offer_group_idx < 0) { out_msg = "Brak ofert lobbingowych dla tej ustawy."; return false; }
+        d.offer_declined = true;
+        out_msg = "Oferta lobbingu odrzucona.";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // GLOS-2: kontrlobbing - wygaszenie grupy PRZECIW (2..5% PRZECIW -> WSTRZ.).
+    bool counter_bill_lobby(int ready_idx, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (ready_idx < 0 || ready_idx >= static_cast<int>(bills.size())) return false;
+        Bill& b = bills[ready_idx];
+        auto& d = get_bill_lobbying(b);
+        if (d.counter_used) { out_msg = "Kontrlobbing juz uzyty dla tej ustawy."; return false; }
+        constexpr float COUNTER_COST = 3.0f;
+        if (bridge.get_pc() < COUNTER_COST) {
+            out_msg = "Za malo PC na kontrlobbing (potrzeba 3 PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        bridge.spend_pc(COUNTER_COST);
+        b.pc_spent += 3;
+        d.counter_used = 1;
+        uint32_t h = campaign_seed ^ static_cast<uint32_t>(turn * 9176) ^ static_cast<uint32_t>(b.pc_spent * 2654435761u);
+        d.applied_against_soft = 2 + static_cast<int>(h % 4u); // 2..5
+        out_msg = "Kontrlobbing prowadzony: -" + std::to_string(d.applied_against_soft) +
+                  "% glosow PRZECIW przechodzi na wstrzymanie.";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // WYB-4: wielka debata wyborcza - strategia wybierana najpozniej 3 tury
+    // przed wyborami, efekt rozstrzygany dopiero w nocy wyborczej (anty save-scum).
+    bool run_debate(int strategy, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (debate_used) { out_msg = "Debata wyborcza juz uzyta w tym cyklu."; return false; }
+        if (debate_worthy_turns_left() > 3) {
+            out_msg = "Debata mozliwa najpozniej 3 tury przed wyborami (zostaje " +
+                      std::to_string(debate_worthy_turns_left()) + ").";
+            return false;
+        }
+        if (bridge.get_pc() < 2.0f) { out_msg = "Wielka debata wymaga 2 PC."; return false; }
+        if (strategy < 0 || strategy > 2) return false;
+        bridge.spend_pc(2.0f);
+        debate_strategy = strategy;
+        debate_used = true;
+        out_msg = "Debata zaplanowana — wynik w momencie wyborow.";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    int debate_worthy_turns_left() const {
+        const int term = regime.term_length_turns > 0 ? regime.term_length_turns : 16;
+        const int since = last_turns_since_election >= 0 ? last_turns_since_election : 0;
+        return std::max(0, term - since);
+    }
+
+    void resolve_debate() {
+        if (!debate_used || debate_strategy < 0) return;
+        uint32_t h = campaign_seed ^ static_cast<uint32_t>(turn * 7919) ^
+                     static_cast<uint32_t>(debate_strategy * 40503u);
+        h ^= h << 13; h ^= h >> 17; h ^= h << 5;
+        float gain = 0.0f;
+        std::string note;
+        if (debate_strategy == 0) {          // AGRESYWNA
+            gain = 0.05f + static_cast<float>(h % 2u) * 0.01f; // +5..6%
+            if ((h % 100u) < 25u) {          // 25% ryzyko wpadki
+                if (!cabinet.empty())
+                    cabinet[static_cast<size_t>(h / 7u) % cabinet.size()].scandal_active = true;
+                note = " Wpadka w debacie — SKANDAL!";
+            }
+        } else if (debate_strategy == 1) {   // PROGRAMOWA
+            const bool has_program = (election_campaign_stage >= 1);
+            gain = has_program ? 0.04f : 0.02f;
+            if (!has_program) note = " (brak programu kampanii: slabszy efekt)";
+        } else {                             // SPOKOJNA
+            gain = 0.02f + static_cast<float>(h % 2u) * 0.01f; // +2..3%
+        }
+        election_campaign_momentum = std::clamp(election_campaign_momentum + gain, -0.15f, 0.28f);
+        status_banner = "WIELKA DEBATA: impet kampanii +" +
+                        std::to_string(static_cast<int>(gain * 100.0f)) + "%" + note;
+        debate_strategy = -1;
+    }
+
+    // GLOS-4: sesja sejmu z porzadkiem dziennym (2-4 projekty, 1 tura debaty
+    // na ustawe, filibuster opozycji przesuwa o ture, kworum bezwzgledne).
+    void step_session() {
+        if (session_current_idx < 0) {
+            if (turn < session_next_turn || bills.size() < 2) return;
+            session_bill_ids.clear();
+            uint32_t h = campaign_seed ^ static_cast<uint32_t>(turn * 6151);
+            h ^= h << 13; h ^= h >> 17; h ^= h << 5;
+            const int quota = 2 + static_cast<int>(h % 3u); // 2..4
+            for (const auto& b : bills) {
+                if (session_bill_ids.size() >= static_cast<size_t>(quota)) break;
+                if (b.is_opposition_bill) continue;
+                if (!b.bill_id.empty()) session_bill_ids.push_back(b.bill_id);
+            }
+            if (session_bill_ids.size() < 2) return;
+            session_quorum_present = 230 + static_cast<int>(h % 231u); // 230..460
+            session_filibuster = false;
+            session_current_idx = (session_quorum_present * 2 >= total_seats) ? 0 : -1;
+            if (session_current_idx < 0) session_next_turn = turn + 2;
+            return;
+        }
+        const int opp_seats = std::max(0, total_seats - government_seats());
+        uint32_t h = campaign_seed ^ static_cast<uint32_t>(turn * 1291);
+        if (opp_seats * 5 >= total_seats * 2 && (h % 100u) < 35u) {
+            // Filibuster: debata trwa o ture dluzej.
+            session_filibuster = true;
+            return;
+        }
+        session_filibuster = false;
+        session_current_idx++;
+        if (session_current_idx >= static_cast<int>(session_bill_ids.size())) {
+            session_current_idx = -1;
+            session_bill_ids.clear();
+            session_next_turn = turn + 3;
+        }
+    }
+
+    std::string session_current_bill_key() const {
+        if (session_current_idx < 0 || session_current_idx >= static_cast<int>(session_bill_ids.size()))
+            return std::string();
+        return session_bill_ids[static_cast<size_t>(session_current_idx)];
+    }
+
+    // KOA-3: punkty umowy koalicyjnej - tworzone z paktu, statusy z realnych danych.
+    void refresh_agreement_points() {
+        if (!coalition_pact.active) return;
+        if (coalition_agreement_points.empty()) {
+            std::string c1 = coalition_pact.policy_commitment_id == "__CABINET_MINISTER__"
+                ? ("Realizacja: " + coalition_pact.hard_demand)
+                : ("Realizacja: " + policy_title(coalition_pact.policy_commitment_id));
+            coalition_agreement_points.push_back({c1, 0, turn, 0});
+            coalition_agreement_points.push_back({coalition_pact.hard_demand, 0, turn, 0});
+            coalition_agreement_points.push_back({coalition_pact.swappable_demands[0], 0, turn, 0});
+        }
+        bool partner_has_slot = false;
+        for (const auto& sl2 : cabinet)
+            if (sl2.party_id == coalition_pact.partner_party_id) { partner_has_slot = true; break; }
+        auto set_status = [&](size_t i, int s) {
+            if (i >= coalition_agreement_points.size()) return;
+            auto& pt = coalition_agreement_points[i];
+            if (pt.status != s) { pt.status = s; pt.resolved_turn = s == 0 ? 0 : turn; }
+        };
+        // P1: zobowiazanie polityczne/teka - spelnione gdy partner ma swoje ministerstwo
+        // albo przeglad KPI notuje spelniona obietnice.
+        set_status(0, coalition_pact.fulfilled_promises > 0 ? 1 : 0);
+        // P2: twardy punkt - partner trzyma przynajmniej jedna teke.
+        set_status(1, partner_has_slot ? 1 : 0);
+        // P3: punkt wymienny - spelniony przy stabilnym pakcie, zlamany przy wysokich tarciach.
+        set_status(2, coalition_friction > 70 ? 2 : (coalition_pact.partner_satisfaction >= 60 ? 1 : 0));
     }
 
     bool sanction_rebels(int party_idx, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
@@ -4273,11 +6442,18 @@ public:
             }
             if (coalition_pact.active && coalition_pact.partner_party_id == p.id) {
                 coalition_pact.active = false;
+                promote_first_extra_pact();
+            } else {
+                deactivate_pact_for(p.id);
             }
             bridge.refresh_top_strip();
-            save_state();
+            // M2b (MIN): ruptura paktu koalicyjnego (gracz) -> Democracy/_winning_.
+            ensure_bridges_loaded();
+            bridges.queue_m2b_rupture();
             out_msg = "Zerwano koalicje z partia " + p.name + " (dymisje blokowe ministrow: " + std::to_string(block_res) + ").";
             status_banner = out_msg;
+            record_coalition_activity(out_msg);
+            save_state();
             return true;
         }
         int cost = std::clamp(8 + p.seats / 12, 10, 22);
@@ -4287,41 +6463,73 @@ public:
             status_banner = out_msg;
             return false;
         }
+        // Realne warunki zawiazania koalicji: dystans ideologiczny + relacje
+        float align = 0.2f;
+        for (const auto& gp : parties) {
+            if (gp.status == PartyStatus::GOV_LEAD) {
+                align = dot_align(gp.ideology, p.ideology);
+                break;
+            }
+        }
+        if (align < -0.35f && p.relationship < 55) {
+            bridge.spend_pc(2.0f);
+            coalition_friction = std::min(100, coalition_friction + 5);
+            out_msg = p.name + " odrzucila koalicje (zbyt duza roznica programowa i relacje " +
+                      std::to_string(p.relationship) + "% < 55%, -2 PC rozmow).";
+            status_banner = out_msg;
+            save_state();
+            return false;
+        }
         bridge.spend_pc(static_cast<float>(cost));
         p.status = PartyStatus::COALITION;
-        p.whip = WhipLevel::TWO_LINE;
-        init_coalition_pact_for_partner(p);
+        p.whip = (align >= 0.15f) ? WhipLevel::TWO_LINE : WhipLevel::ONE_LINE;
+        bool primary_free = !coalition_pact.active;
+        if (primary_free) {
+            init_pact_for(coalition_pact, p);
+        } else if (coalition_pact.partner_party_id == p.id) {
+            init_pact_for(coalition_pact, p);
+        } else {
+            // Kolejny partner koalicji dostaje wlasny pakt
+            partner_pacts.erase(
+                std::remove_if(partner_pacts.begin(), partner_pacts.end(),
+                    [&](const CoalitionPact& pc) { return pc.partner_party_id == p.id; }),
+                partner_pacts.end());
+            CoalitionPact np;
+            init_pact_for(np, p);
+            partner_pacts.push_back(std::move(np));
+        }
         save_state();
-        out_msg = "Zawarto koalicje z " + p.name + " (-" + std::to_string(cost) + " PC w grze) i otwarto Stol Koalicyjny!";
+        out_msg = "Zawarto Pakt Koalicyjny z " + p.name + " (-" + std::to_string(cost) + " PC) — spelnij warunki umowy w ciagu 4 tur!";
         status_banner = out_msg;
         return true;
     }
 
-    void init_coalition_pact_for_partner(const Party& p) {
-        coalition_pact.active = true;
-        coalition_pact.partner_party_id = p.id;
-        coalition_pact.partner_name = p.name;
-        coalition_pact.turns_remaining = 12;
-        coalition_pact.review_countdown = 4;
-        coalition_pact.partner_satisfaction = std::clamp(58 + p.relationship / 4, 45, 85);
-        coalition_pact.joint_votes_ok = 0;
-        coalition_pact.joint_votes_total = 0;
+    void init_pact_for(CoalitionPact& pact, const Party& p) {
+        pact.active = true;
+        pact.partner_party_id = p.id;
+        pact.partner_name = p.name;
+        pact.turns_remaining = 12;
+        pact.review_countdown = 4;
+        pact.partner_satisfaction = std::clamp(58 + p.relationship / 4, 45, 85);
+        pact.joint_votes_ok = 0;
+        pact.joint_votes_total = 0;
         bool has_min = false;
         for (const auto& sl : cabinet) {
             if (sl.party_id == p.id) { has_min = true; break; }
         }
         if (!has_min) {
-            coalition_pact.policy_commitment_id = "__CABINET_MINISTER__";
-            coalition_pact.hard_demand = "Teka w Rzadzie dla " + p.name;
+            pact.policy_commitment_id = "__CABINET_MINISTER__";
+            pact.hard_demand = "Teka w Rzadzie dla " + p.name;
         } else {
-            coalition_pact.policy_commitment_id = "PublicServices";
-            coalition_pact.hard_demand = "Wspolny priorytet programowy (" + p.name + ")";
+            pact.policy_commitment_id = "PublicServices";
+            pact.hard_demand = "Wspolny priorytet programowy (" + p.name + ")";
         }
-        coalition_pact.swappable_demands[0] = "Pakiet socjalno-budzetowy (+Edukacja/Zdrowie)";
-        coalition_pact.swappable_demands[1] = "Umiarkowana dyscyplina klubowa (2-line)";
-        coalition_pact.swap_variants[0] = 0;
-        coalition_pact.swap_variants[1] = 0;
-        coalition_pact.last_kpi_note = "Pakt aktywny: masz 4 tury na spelnienie twardego warunku.";
+        pact.swappable_demands[0] = "Pakiet socjalno-budzetowy (+Edukacja/Zdrowie)";
+        pact.swappable_demands[1] = "Umiarkowana dyscyplina klubowa (2-line)";
+        pact.swap_variants[0] = 0;
+        pact.swap_variants[1] = 0;
+        pact.last_kpi_note = "Pakt aktywny: masz 4 tury na spelnienie twardego warunku.";
+        record_coalition_activity("Zawarto pakt koalicyjny z " + p.name + ".");
     }
 
     float get_election_happiness_penalty() const {
@@ -4416,6 +6624,12 @@ public:
             return false;
         build_chamber_from_parties(live_parties, cur_turn, false, false, true, &outcome);
         election_was_loss = (outcome.outcome == 3);
+        // P3H.2: explicite czynniki legitymizacji za wynik wyborow.
+        if (outcome.outcome == 1) {
+            regime.apply_legitimacy_delta(20, "WYBORY_WYGRANE", "Wygrane wybory (+20 legitymizacji).");
+        } else if (outcome.outcome == 3) {
+            regime.apply_legitimacy_delta(-15, "WYBORY_PRZEGRANE", "Przegrane wybory (-15 legitymizacji).");
+        }
         const int gov_seats = government_seats();
         const int req = total_seats / 2 + 1;
         forming_has_majority = (gov_seats >= req);
@@ -4483,6 +6697,11 @@ public:
         election_flow_entered_turn = cur_turn;
         rescue_attempts_left = 2;
         rescue_partner_ptr = 0;
+        // WYB-2: frekwencja + oficjalny zapis nocy wyborczej (historia, cap 10).
+        resolve_debate(); // WYB-4: efekt debaty rozstrzyga sie w nocy wyborczej
+        last_turnout_pct = compute_turnout();
+        record_election_night(false);
+        formation_abandon();
         if (forming_has_majority) {
             status_banner = "Wybory zakonczone! Masz wiekszosc — sformuj rzad lub dobierz koalicjanta.";
         } else if (election_was_loss) {
@@ -4493,8 +6712,31 @@ public:
         return true;
     }
 
+    // Formowanie rzadu innego niz koalicyjny musi odebrac status COALITION
+    // partiom starej koalicji. Inaczej government_seats() i progi izby licza
+    // nieistniejaca wiekszosc (np. po kliknieciu "rzad mniejszosciowy").
+    void clear_coalition_statuses() {
+        for (auto& p : parties) {
+            if (p.status == PartyStatus::COALITION) {
+                p.status = PartyStatus::OPPOSITION;
+                p.relationship = std::min(p.relationship, 50);
+            }
+        }
+        for (auto& m : mps) {
+            if (m.is_minister && m.party_id != player_party_id) {
+                m.is_minister = false;
+                m.portfolio.clear();
+            }
+        }
+        coalition_pact = CoalitionPact{};
+        partner_pacts.clear();
+        rescue_partner_ptr = 0;
+        formation_abandon();
+    }
+
     bool form_single_party_majority() {
         if (!forming_has_majority) return false;
+        clear_coalition_statuses();
         gov_status = GovernmentStatus::SINGLE_PARTY_MAJORITY;
         caretaker_turns_left = 0;
         gov_collapsed = false;
@@ -4506,6 +6748,7 @@ public:
     }
 
     bool form_minority_government() {
+        clear_coalition_statuses();
         gov_status = GovernmentStatus::MINORITY_GOV;
         caretaker_turns_left = 0;
         gov_collapsed = false;
@@ -4518,6 +6761,7 @@ public:
     }
 
     bool form_caretaker_government() {
+        clear_coalition_statuses();
         gov_status = GovernmentStatus::CARETAKER;
         caretaker_turns_left = 1;
         gov_collapsed = false;
@@ -4528,12 +6772,39 @@ public:
     }
 
     bool enter_opposition_mode() {
+        clear_coalition_statuses();
+        // Gracz naprawde opuszcza lawy rzadowe: jego partia nie moze dalej byc
+        // GOV_LEAD, bo government_seats() i progi izby liczylyby go jako rzad.
+        std::string player_id = player_party_id;
+        if (player_id.empty()) {
+            for (const auto& p : parties) {
+                if (p.status == PartyStatus::GOV_LEAD) { player_id = p.id; break; }
+            }
+        }
+        Party* ai_pm = nullptr;
+        for (auto& p : parties) {
+            if (p.id == player_id) {
+                if (p.status != PartyStatus::BANNED) p.status = PartyStatus::OPPOSITION;
+                p.relationship = std::min(p.relationship, 55);
+                continue;
+            }
+            if (p.status == PartyStatus::BANNED || p.seats <= 0) continue;
+            if (!ai_pm || p.seats > ai_pm->seats) ai_pm = &p;
+        }
+        if (ai_pm) {
+            ai_pm->status = PartyStatus::GOV_LEAD;
+            ai_pm->whip_authority = 0.80f;
+        }
         gov_status = GovernmentStatus::OPPOSITION_MODE;
         caretaker_turns_left = 0;
         opposition_turns_served = 0;
         gov_collapsed = false;
         rescue_state = RescueState::RESOLVED_WIN;
         election_flow = ElectionFlowState::RESOLVED;
+        // Odbuduj poslow i gabinet, aby teki i glosy nalezaly do rzadu AI,
+        // a nie do partii gracza.
+        rebuild_mps();
+        init_cabinet_and_pledges();
         status_banner = "Przejscie do Trybu Opozycji — gra trwa dalej z law opozycji.";
         return true;
     }
@@ -4542,7 +6813,11 @@ public:
         // Formowanie rzadu jest swiadomym modalem. Nie wolno go ubic, gdy gra
         // chwilowo nie raportuje kampanii (ekran wynikow ma inny tryb GUI).
         if (election_flow == ElectionFlowState::FORMING_GOVERNMENT) {
-            const bool time_expired = (now_ms > election_flow_entered_ms &&
+            // entered_ms is not persisted: after a restore it is 0, so only the
+            // turn check may fire - otherwise loading a save taken while forming
+            // a government instantly discards the coalition offers.
+            const bool time_expired = (election_flow_entered_ms != 0 &&
+                                       now_ms > election_flow_entered_ms &&
                                        (now_ms - election_flow_entered_ms) > 300000ULL);
             const bool turn_expired = (election_flow_entered_turn >= 0 &&
                                        cur_turn > election_flow_entered_turn + 2);
@@ -4702,6 +6977,12 @@ public:
             for (auto& p : parties) {
                 if (p.status == PartyStatus::COALITION) p.status = PartyStatus::OPPOSITION;
             }
+            // Stare pakty z partiami, ktore przestaly byc w rzadzie, musza zniknac -
+            // inaczej "duchy" nadal tikaja, glosuja i mutuja legitimnosc/friction.
+            for (const auto& p : parties) {
+                if (p.status != PartyStatus::COALITION && p.status != PartyStatus::GOV_LEAD)
+                    deactivate_pact_for(p.id);
+            }
             for (int idx : off.partner_indices) {
                 if (idx >= 0 && idx < static_cast<int>(parties.size())) {
                     parties[idx].status = PartyStatus::COALITION;
@@ -4720,13 +7001,24 @@ public:
                 int p0 = off.partner_indices[0];
                 if (p0 >= 0 && p0 < static_cast<int>(parties.size())) {
                     rescue_partner_ptr = parties[p0].sim_ptr;
-                    init_coalition_pact_for_partner(parties[p0]);
+                    if (coalition_pact.active && coalition_pact.partner_party_id != parties[p0].id) {
+                        CoalitionPact np;
+                        init_pact_for(np, parties[p0]);
+                        partner_pacts.push_back(std::move(np));
+                    } else {
+                        init_pact_for(coalition_pact, parties[p0]);
+                    }
                 }
             }
             gov_collapsed = false;
             failed_gov_bills = 0;
             coalition_friction = off.start_stability_penalty;
-            gov_status = GovernmentStatus::MAJORITY_COALITION;
+            // BUG-2 (2026-12-06): status rzadu z faktycznej liczby mandatow —
+            // oferty moga byc starsze niz sklad izby, wiec nie wolno oglaszac
+            // wiekszosci, gdy government_seats() jej nie ma.
+            gov_status = (government_seats() * 2 > total_seats)
+                             ? GovernmentStatus::MAJORITY_COALITION
+                             : GovernmentStatus::MINORITY_GOV;
             caretaker_turns_left = 0;
             rescue_state = RescueState::RESOLVED_WIN;
             election_flow = ElectionFlowState::RESOLVED;
@@ -4759,7 +7051,689 @@ public:
         status_banner = "Poddano negocjacje koalicyjne. Koniec kadencji.";
     }
 
+    // --- WYB-1: sondaz poparcia WSZYSTKICH partii (baza WYB-2) ---
+
+    CampaignPollSnapshot calculate_all_party_poll(const d4gse::engine::GameBridge* bridge) const {
+        CampaignPollSnapshot poll = calculate_campaign_poll();
+        poll.party_support.clear();
+        double total_weight = 0.0;
+        std::vector<std::pair<std::string, double>> weights;
+        for (size_t i = 0; i < parties.size(); ++i) {
+            const Party& p = parties[i];
+            if (p.status == PartyStatus::BANNED) continue;
+            const double base = static_cast<double>(std::max(1, p.last_election_votes > 0 ? p.last_election_votes : p.seats));
+            double w = base;
+            if (p.id == player_party_id) {
+                w *= 1.0 + std::clamp(election_campaign_momentum, -0.15f, 0.28f);
+                w *= turnout_multiplier; // WYB-3: mobilizacja wlasnego elektoratu
+                if (bridge) {
+                    const float winning = bridge->read_neuron_value("_winning_", 0.0f);
+                    if (winning > 0.0f) w *= 1.0 + std::clamp(winning * 0.10f, -0.05f, 0.10f);
+                }
+            }
+            // Deterministyczny szum sondażu z seed (±1.5 pp na wadze).
+            uint32_t h = campaign_seed ^ 0x9E3779B9u ^ (static_cast<uint32_t>(i) * 2654435761u) ^
+                         (static_cast<uint32_t>(poll.turn) * 40503u);
+            h ^= h << 13; h ^= h >> 17; h ^= h << 5;
+            const double noise = (static_cast<double>(h & 0xFF) / 255.0 - 0.5) * 3.0;
+            w = std::max(1.0, w * (1.0 + noise / 100.0));
+            weights.emplace_back(p.id, w);
+            total_weight += w;
+        }
+        if (total_weight > 0.0) {
+            for (const auto& w : weights)
+                poll.party_support.emplace_back(w.first,
+                    std::clamp(static_cast<int>(std::lround(100.0 * w.second / total_weight)), 0, 100));
+        }
+        return poll;
+    }
+
+    // --- WYB-2: frekwencja + oficjalny zapis nocy wyborczej ---
+
+    // Kompromis (c): minimum progu wyborczego narzucone przez ustroj z regimes.ini.
+    int regime_threshold_floor() const {
+        return std::clamp(static_cast<int>(std::lround(regime.current_def().election_threshold_pct)), 0, 10);
+    }
+
+    float compute_turnout() const {
+        // Baza 56% + zacięcie wyścigu (bliskość wyniku) + apatia (wysokie tarcia /
+        // niska legitymizacja obniżają). Wartości planowe, spójne z zakresem 40-80%.
+        double t = 56.0;
+        const int req = total_seats / 2 + 1;
+        const int gov = government_seats();
+        const int closeness = 100 - std::min(100, std::abs(gov - req) * 4);
+        t += (closeness - 50) * 0.10;                       // ±5 pp zacięcia
+        t -= std::min(12.0, coalition_friction * 0.12);     // apatia: tarcia
+        t -= std::min(8.0, std::max(0.0, (60 - regime.regime_legitimacy) * 0.15));
+        t *= turnout_multiplier; // WYB-3: mobilizacja elektoratu
+        return static_cast<float>(std::clamp(t, 32.0, 88.0));
+    }
+
+    // --- T7: redystrybucja glosow nieglosujacych i malych partii ---
+
+    void load_election_rules(const std::string& path) {
+        election_rules = ElectionRedistributionRules{};
+        std::string txt;
+        if (!jsonutil::read_file(path, txt)) return;
+        // election_redistribution jest OBIEKTEM — brak tablic po kluczu w tym
+        // zasiegu, wiec wyciecie zawsze skanem nawiasow klamrowych od klucza.
+        std::string cfg;
+        {
+            const size_t p = txt.find("\"election_redistribution\"");
+            if (p == std::string::npos) return;
+            const size_t b1 = txt.find('{', p);
+            if (b1 == std::string::npos) return;
+            int depth = 0;
+            for (size_t i = b1; i < txt.size(); ++i) {
+                if (txt[i] == '{') ++depth;
+                else if (txt[i] == '}') { --depth; if (depth == 0) { cfg = txt.substr(b1, i - b1 + 1); break; } }
+            }
+        }
+        if (cfg.empty()) return;
+        election_rules.minor_party_max_pct =
+            std::clamp((int)std::lround(jsonutil::extract_num(cfg, "minor_party_max_pct", 4)), 0, 25);
+        election_rules.low_support_threshold =
+            std::clamp(jsonutil::extract_num(cfg, "low_support_threshold", 15), 1.0f, 50.0f);
+        election_rules.low_support_boost =
+            std::clamp(jsonutil::extract_num(cfg, "low_support_boost", 0.35), 0.0f, 1.0f);
+        election_rules.default_spectrum =
+            jsonutil::extract_str(cfg, "default_spectrum", "center");
+        // Wagi pul: obiekt "pools" { "nonvoters": {"left":45,...}, ... }
+        const size_t pools_p = cfg.find("\"pools\"");
+        if (pools_p != std::string::npos) {
+            const size_t b1 = cfg.find('{', pools_p);
+            if (b1 != std::string::npos) {
+                int depth = 0; size_t end = std::string::npos;
+                for (size_t i = b1; i < cfg.size(); ++i) {
+                    if (cfg[i] == '{') ++depth;
+                    else if (cfg[i] == '}') { --depth; if (depth == 0) { end = i; break; } }
+                }
+                if (end != std::string::npos) {
+                    const std::string pools = cfg.substr(b1, end - b1 + 1);
+                    for (const char* pool : {"nonvoters", "minor_parties"}) {
+                        const std::string key = "\"" + std::string(pool) + "\"";
+                        const size_t pp = pools.find(key);
+                        if (pp == std::string::npos) continue;
+                        const size_t pb = pools.find('{', pp);
+                        if (pb == std::string::npos) continue;
+                        int depth2 = 0; size_t pe = std::string::npos;
+                        for (size_t i = pb; i < pools.size(); ++i) {
+                            if (pools[i] == '{') ++depth2;
+                            else if (pools[i] == '}') { --depth2; if (depth2 == 0) { pe = i; break; } }
+                        }
+                        if (pe == std::string::npos) continue;
+                        const std::string body = pools.substr(pb, pe - pb + 1);
+                        size_t pos = 0;
+                        while ((pos = body.find('"', pos)) != std::string::npos) {
+                            const size_t k_end = body.find('"', pos + 1);
+                            if (k_end == std::string::npos) break;
+                            const std::string spec = body.substr(pos + 1, k_end - pos - 1);
+                            const size_t colon = body.find(':', k_end);
+                            if (colon == std::string::npos) break;
+                            const float w = std::strtof(body.c_str() + colon + 1, nullptr);
+                            election_rules.pool_weights[pool][spec] = std::max(0.0f, w);
+                            pos = k_end + 1;
+                        }
+                    }
+                }
+            }
+        }
+        // Spektrum partii: "spectrum_keywords" { "left": ["lab", ...], ... }
+        const size_t spec_p = cfg.find("\"spectrum_keywords\"");
+        if (spec_p != std::string::npos) {
+            const size_t b1 = cfg.find('{', spec_p);
+            if (b1 != std::string::npos) {
+                int depth = 0; size_t end = std::string::npos;
+                for (size_t i = b1; i < cfg.size(); ++i) {
+                    if (cfg[i] == '{') ++depth;
+                    else if (cfg[i] == '}') { --depth; if (depth == 0) { end = i; break; } }
+                }
+                if (end != std::string::npos) {
+                    const std::string body = cfg.substr(b1, end - b1 + 1);
+                    for (const char* spec : {"left", "center", "right"}) {
+                        const std::vector<std::string> keys =
+                            jsonutil::extract_str_arr(body, spec);
+                        if (keys.empty()) continue;
+                        election_rules.spectrum_keywords[spec] = keys;
+                    }
+                }
+            }
+        }
+        election_rules.loaded = !election_rules.pool_weights.empty();
+    }
+
+    // Klasyfikacja partii do spektrum: normalizacja id + slowa kluczowe z danych.
+    std::string party_spectrum(const std::string& party_id) const {
+        std::string id = normalize_id(party_id);
+        for (const auto& [spec, keys] : election_rules.spectrum_keywords) {
+            for (const std::string& k : keys) {
+                if (!k.empty() && id.find(normalize_id(k)) != std::string::npos) return spec;
+            }
+        }
+        return election_rules.default_spectrum;
+    }
+
+    // Redystrybucja: pule nieglosujacych i malych partii ida do partii nie-gracza
+    // (spektrum z danych, korekta niskiego supportu, najwieksza reszta przy zaokragleniu).
+    void apply_vote_redistribution(ElectionResultRecord& rec) const {
+        rec.votes_redistributed.clear();
+        if (!election_rules.loaded || rec.votes.empty()) return;
+        const float turnout = std::clamp(rec.turnout_pct, 1.0f, 100.0f);
+        // Udzialy w elektoracie (% wartosci bezwzgledne, suma = turnout).
+        std::vector<std::pair<std::string, double>> share;
+        for (const auto& v : rec.votes)
+            share.emplace_back(v.first, v.second * turnout / 100.0);
+        const double nonvoter_pool = (100.0 - turnout);
+        double minor_pool = 0.0;
+        std::vector<std::pair<std::string, double>> recipients;
+        for (const auto& s : share) {
+            const bool is_player = (s.first == player_party_id);
+            if (!is_player && s.second < election_rules.minor_party_max_pct * turnout / 100.0) {
+                minor_pool += s.second; // mala partia: oddaje glosy do puli
+                continue;
+            }
+            recipients.emplace_back(s.first, s.second);
+        }
+        if (recipients.empty()) { rec.votes_redistributed = rec.votes; return; }
+        // Wagi odbiorcow wg spektrum + korekta niskiego supportu.
+        std::vector<double> weights;
+        double total_w = 0.0;
+        for (const auto& r : recipients) {
+            if (r.first == player_party_id) { weights.push_back(0.0); continue; }
+            const std::string spec = party_spectrum(r.first);
+            double w = 0.0;
+            auto it = election_rules.pool_weights.find("nonvoters");
+            if (it != election_rules.pool_weights.end()) {
+                auto wit = it->second.find(spec);
+                if (wit != it->second.end()) w += wit->second;
+            }
+            if (minor_pool > 0.0) {
+                auto it2 = election_rules.pool_weights.find("minor_parties");
+                if (it2 != election_rules.pool_weights.end()) {
+                    auto wit2 = it2->second.find(spec);
+                    if (wit2 != it2->second.end()) w += wit2->second * 0.5;
+                }
+            }
+            if (w <= 0.0) w = 1.0; // partia bez wagi nadal bierze udzial (minimalne)
+            if (r.second < election_rules.low_support_threshold * turnout / 100.0)
+                w *= 1.0 + election_rules.low_support_boost;
+            weights.push_back(w);
+            total_w += w;
+        }
+        const double pool_total = nonvoter_pool + minor_pool;
+        // Dystrybucja: baza + udzial puli, najwieksza reszta (deterministycznie).
+        std::vector<double> exact;
+        std::vector<int> rounded;
+        exact.reserve(recipients.size());
+        int assigned = 0;
+        for (size_t i = 0; i < recipients.size(); ++i) {
+            const double e = recipients[i].second +
+                (weights[i] > 0.0 && total_w > 0.0 ? pool_total * weights[i] / total_w : 0.0);
+            exact.push_back(e);
+            const int r = std::clamp((int)std::floor(e), 0, 100);
+            rounded.push_back(r);
+            assigned += r;
+        }
+        int target_total = std::clamp((int)std::lround(turnout + pool_total), 0, 100);
+        while (assigned < target_total) { // najwieksza reszta
+            size_t best = recipients.size();
+            double best_frac = -1.0;
+            for (size_t i = 0; i < exact.size(); ++i) {
+                if (recipients[i].first == player_party_id) continue;
+                const double frac = exact[i] - rounded[i];
+                if (frac > best_frac) { best_frac = frac; best = i; }
+            }
+            if (best == recipients.size() || rounded[best] >= 100) break;
+            ++rounded[best]; ++assigned;
+        }
+        while (assigned > target_total) { // odejmij od najmniejszej reszty != 0
+            size_t best = recipients.size();
+            double best_frac = 2.0;
+            for (size_t i = 0; i < exact.size(); ++i) {
+                if (recipients[i].first == player_party_id && rounded[i] <= 0) continue;
+                const double frac = rounded[i] - exact[i];
+                if (rounded[i] > 0 && frac < best_frac && frac < 1.0) { best_frac = frac; best = i; }
+            }
+            if (best == recipients.size()) break;
+            --rounded[best]; --assigned;
+        }
+        for (size_t i = 0; i < recipients.size(); ++i)
+            rec.votes_redistributed.emplace_back(recipients[i].first, rounded[i]);
+    }
+
+    void record_election_night(bool was_override) {
+        ElectionResultRecord rec;
+        rec.turn = turn;
+        rec.system_used = static_cast<int>(electoral_system);
+        rec.was_override = was_override;
+        rec.turnout_pct = (last_turnout_pct > 0.0f) ? last_turnout_pct : compute_turnout();
+        // WYB-3: bardzo niska frekwencja kosztuje legitymizacje ustroju.
+        if (rec.turnout_pct < 45.0f) {
+            regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 3);
+            status_banner = "NISKA FREKWENCJA (" + std::to_string(static_cast<int>(rec.turnout_pct)) +
+                            "%): legitymizacja ustroju spada o 3.";
+        }
+        long long total_votes = 0;
+        for (const auto& p : parties) {
+            if (p.status == PartyStatus::BANNED) continue;
+            const long long v = std::max<int>(0, p.last_election_votes > 0 ? p.last_election_votes : p.seats);
+            total_votes += v;
+        }
+        for (const auto& p : parties) {
+            if (p.status == PartyStatus::BANNED) continue;
+            const long long v = std::max<int>(0, p.last_election_votes > 0 ? p.last_election_votes : p.seats);
+            rec.seats.emplace_back(p.id, p.seats);
+            rec.votes.emplace_back(p.id, total_votes > 0
+                ? std::clamp(static_cast<int>(std::lround(100.0 * v / total_votes)), 0, 100) : 0);
+        }
+        // T7: pule nieglosujacych i malych partii trafiaja do partii nie-gracza.
+        apply_vote_redistribution(rec);
+        election_results_history.push_back(std::move(rec));
+        if (election_results_history.size() > 10) election_results_history.erase(election_results_history.begin());
+        last_turnout_pct = 0.0f;
+    }
+
+    // --- KOA-1: negocjacje formacyjne (rundy programowa + obsadzen) ---
+
+    void start_formation_negotiations(int offer_idx) {
+        if (rescue_state != RescueState::NEGOTIATING) return;
+        if (offer_idx < 0 || offer_idx >= static_cast<int>(rescue_offers.size())) return;
+        RescueCoalitionOffer& off = rescue_offers[static_cast<size_t>(offer_idx)];
+        if (off.attempted || off.failed) return;
+        off.attempted = true; // rozpoczete negocjacje blokuja bezposredni rzut
+        formation_offer_idx = offer_idx;
+        formation_phase = FormationPhase::PROGRAM;
+        formation_round = 1;
+        formation_reply_kind = 0;
+        formation_reply.clear();
+        formation_slots_partner.clear();
+        formation_sat = std::clamp(off.success_pct - 15, 25, 70);
+        const int p0 = off.partner_indices.empty() ? -1 : off.partner_indices[0];
+        generate_formation_points(p0);
+        status_banner = "Negocjacje formacyjne z " + off.label + " — runda programowa 1/4.";
+        save_state();
+    }
+
+    bool formation_toggle_slot(int slot_idx) {
+        if (formation_phase != FormationPhase::POSITION) return false;
+        if (slot_idx < 0 || slot_idx >= static_cast<int>(cabinet.size())) return false;
+        auto it = std::find(formation_slots_partner.begin(), formation_slots_partner.end(), slot_idx);
+        if (it != formation_slots_partner.end()) {
+            formation_slots_partner.erase(it);
+            return true;
+        }
+        formation_slots_partner.push_back(slot_idx);
+        return true;
+    }
+
+    void generate_formation_points(int partner_idx) {
+        formation_points.clear();
+        formation_selected.clear();
+        if (partner_idx < 0 || partner_idx >= static_cast<int>(parties.size())) return;
+        const Party& partner = parties[static_cast<size_t>(partner_idx)];
+        // 6 punktow: dwa najmocniejsze osie ideologii partnera + twardy punkt
+        // + 2 punkty wymienne + punkt prokoalicyjny. Koszt/satysfakcja z planu.
+        struct AxisInfo { const char* label; int axis; };
+        static const AxisInfo axes[6] = {
+            {"Rozszerzenie programu socjalnego", 0},
+            {"Polityka konserwatywna w moralnosci", 1},
+            {"Nacjonalizm gospodarczy", 4},
+            {"Wzmocnienie sil panstwowych", 5},
+            {"Liberalizacja obywatelska", 2},
+            {"Restrykcje budzetowe", 3},
+        };
+        std::vector<std::pair<int, float>> ranked; // (axis, |ideology|)
+        for (int a = 0; a < 6; ++a) ranked.emplace_back(a, std::fabs(partner.ideology[static_cast<size_t>(a)]));
+        std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+        int added = 0;
+        for (const auto& rk : ranked) {
+            if (added >= 2 || rk.second < 0.15f) break;
+            const AxisInfo& ai = axes[rk.first];
+            FormationPoint pt;
+            pt.description = ai.label;
+            pt.pc_cost = 2 + rk.first % 3;
+            pt.sat_gain = std::clamp(8 + static_cast<int>(rk.second * 10.0f), 8, 16);
+            formation_points.push_back(pt);
+            ++added;
+        }
+        FormationPoint hard; hard.description = "Poszanowanie umowy koalicyjnej (twardy punkt)";
+        hard.pc_cost = 3; hard.sat_gain = 10;
+        formation_points.push_back(hard);
+        const char* generic[3] = {
+            "Pakiet socjalno-budzetowy dla partnera",
+            "Umiarkowana dyscyplina klubowa",
+            "Wspolny komitet programowy",
+        };
+        for (int g = 0; g < 3; ++g) {
+            FormationPoint pt;
+            pt.description = generic[g];
+            pt.pc_cost = 2 + g;
+            pt.sat_gain = 6 + g * 2;
+            formation_points.push_back(pt);
+        }
+    }
+
+    int formation_offer_cost(float mult) const {
+        int sum = 4; // bazowy koszt rundy per plan
+        for (int idx : formation_selected)
+            if (idx >= 0 && idx < static_cast<int>(formation_points.size()))
+                sum += formation_points[static_cast<size_t>(idx)].pc_cost;
+        return std::max(4, static_cast<int>(std::lround(static_cast<float>(sum) * mult)));
+    }
+
+    bool formation_toggle_point(int idx, std::string& out_msg) {
+        if (formation_phase != FormationPhase::PROGRAM || formation_reply_kind != 0) {
+            out_msg = "Oferta juz wyslana — czekaj na odpowiedz partnera.";
+            return false;
+        }
+        auto it = std::find(formation_selected.begin(), formation_selected.end(), idx);
+        if (it != formation_selected.end()) {
+            formation_selected.erase(it);
+            return true;
+        }
+        if (idx < 0 || idx >= static_cast<int>(formation_points.size())) {
+            out_msg = "Nieprawidlowy punkt programowy.";
+            return false;
+        }
+        if (formation_points[static_cast<size_t>(idx)].partner_counter) {
+            out_msg = "Punkt partnera przyjmujesz przyciskiem KONTRAOFERTY.";
+            return false;
+        }
+        if (formation_selected.size() >= 3) {
+            out_msg = "Maks. 3 punkty na runde.";
+            return false;
+        }
+        formation_selected.push_back(idx);
+        return true;
+    }
+
+    void formation_apply_success() {
+        if (formation_offer_idx < 0 || formation_offer_idx >= static_cast<int>(rescue_offers.size())) return;
+        const RescueCoalitionOffer& off = rescue_offers[static_cast<size_t>(formation_offer_idx)];
+        for (auto& p : parties) {
+            if (p.status == PartyStatus::COALITION) p.status = PartyStatus::OPPOSITION;
+        }
+        for (const auto& p : parties) {
+            if (p.status != PartyStatus::COALITION && p.status != PartyStatus::GOV_LEAD)
+                deactivate_pact_for(p.id);
+        }
+        for (int idx : off.partner_indices) {
+            if (idx >= 0 && idx < static_cast<int>(parties.size())) {
+                parties[static_cast<size_t>(idx)].status = PartyStatus::COALITION;
+                parties[static_cast<size_t>(idx)].whip = WhipLevel::TWO_LINE;
+                for (auto& m : mps) {
+                    if (m.party_id == parties[static_cast<size_t>(idx)].id) {
+                        m.is_minister = true;
+                        m.portfolio = "Minister Koalicyjny (" + parties[static_cast<size_t>(idx)].name.substr(0, 12) + ")";
+                        break;
+                    }
+                }
+                active_concessions.push_back({parties[static_cast<size_t>(idx)].id, "", parties[static_cast<size_t>(idx)].name, ConcessionType::MINISTER, off.pc_cost, 0.85f, "Koncesja koalicyjna"});
+            }
+        }
+        if (!off.partner_indices.empty()) {
+            const int p0 = off.partner_indices[0];
+            if (p0 >= 0 && p0 < static_cast<int>(parties.size())) {
+                rescue_partner_ptr = parties[static_cast<size_t>(p0)].sim_ptr;
+                if (coalition_pact.active && coalition_pact.partner_party_id != parties[static_cast<size_t>(p0)].id) {
+                    CoalitionPact np;
+                    init_pact_for(np, parties[static_cast<size_t>(p0)]);
+                    partner_pacts.push_back(std::move(np));
+                } else {
+                    init_pact_for(coalition_pact, parties[static_cast<size_t>(p0)]);
+                }
+                coalition_pact.partner_satisfaction = std::clamp(formation_sat, 0, 100);
+            }
+        }
+        gov_collapsed = false;
+        failed_gov_bills = 0;
+        coalition_friction = std::max(0, off.start_stability_penalty - (formation_sat - 50) / 4);
+        // BUG-2 (2026-12-06): status z faktycznych mandatow, patrz attempt_rescue_coalition.
+        gov_status = (government_seats() * 2 > total_seats)
+                         ? GovernmentStatus::MAJORITY_COALITION
+                         : GovernmentStatus::MINORITY_GOV;
+        caretaker_turns_left = 0;
+        // KOA-1: oddane sloty obsadzone ministrem partnera (runda obsadzen).
+        for (int slot_idx : formation_slots_partner) {
+            if (slot_idx < 0 || slot_idx >= static_cast<int>(cabinet.size())) continue;
+            auto& sl = cabinet[static_cast<size_t>(slot_idx)];
+            const int p0 = off.partner_indices.empty() ? -1 : off.partner_indices[0];
+            if (p0 < 0 || p0 >= static_cast<int>(parties.size())) continue;
+            sl.party_id = parties[static_cast<size_t>(p0)].id;
+            sl.party_name = parties[static_cast<size_t>(p0)].name;
+            for (auto& m : mps) {
+                if (m.party_id == sl.party_id && !m.is_minister) {
+                    m.is_minister = true;
+                    m.portfolio = sl.title_pl;
+                    sl.mp_index = m.index;
+                    sl.minister_name = m.name;
+                    break;
+                }
+            }
+        }
+        rescue_state = RescueState::RESOLVED_WIN;
+        election_flow = ElectionFlowState::RESOLVED;
+        formation_phase = FormationPhase::COMPLETE;
+        // M2b (MIN): udana formacja rzadu -> _winning_ (raz na cykl, min odstep).
+        ensure_bridges_loaded();
+        bridges.queue_m2b_formation(turn);
+        status_banner = "SUKCES! Pakt formacyjny zawarty: " + off.label + " (" +
+                        std::to_string(off.combined_seats) + "/" + std::to_string(total_seats) + " mandatow).";
+        save_state();
+    }
+
+    bool formation_slots_assigned() const { return !formation_slots_partner.empty(); }
+
+    bool formation_send_offer(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (formation_phase != FormationPhase::PROGRAM || formation_reply_kind != 0) return false;
+        if (formation_selected.empty()) {
+            out_msg = "Wybierz przynajmniej jeden punkt programowy.";
+            status_banner = out_msg;
+            return false;
+        }
+        const float mult = regime.effective_coalition_cost_mult();
+        const int cost = formation_offer_cost(mult);
+        if (bridge.get_pc() < static_cast<float>(cost)) {
+            out_msg = "Za malo PC na te runde negocjacji (" + std::to_string(cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        bridge.spend_pc(static_cast<float>(cost));
+        int sel_sat = 0;
+        for (int idx : formation_selected)
+            if (idx >= 0 && idx < static_cast<int>(formation_points.size()))
+                sel_sat += formation_points[static_cast<size_t>(idx)].sat_gain;
+        if (formation_offer_idx < 0 || formation_offer_idx >= static_cast<int>(rescue_offers.size())) {
+            out_msg = "Brak aktywnej oferty formacyjnej.";
+            return false;
+        }
+        const RescueCoalitionOffer& off = rescue_offers[static_cast<size_t>(formation_offer_idx)];
+        int partner_rel = 50;
+        if (!off.partner_indices.empty() && off.partner_indices[0] >= 0 &&
+            off.partner_indices[0] < static_cast<int>(parties.size()))
+            partner_rel = parties[static_cast<size_t>(off.partner_indices[0])].relationship;
+        // Macierz decyzyjna: szczodrosc oferty + relacje - dystans ideologiczny.
+        const int score = std::clamp(28 + sel_sat * 2 + (partner_rel - 50) / 2 -
+                                     static_cast<int>(off.ideology_dist * 18.0f) + (formation_sat - 50) / 3, 10, 95);
+        campaign_seed ^= campaign_seed << 13; campaign_seed ^= campaign_seed >> 17; campaign_seed ^= campaign_seed << 5;
+        const int roll = static_cast<int>(campaign_seed % 100u);
+        if (roll < score) {
+            formation_sat = std::clamp(formation_sat + sel_sat, 0, 100);
+            formation_reply_kind = 1;
+            formation_reply = "Partner przyjmuje oferte programowa (rzut " + std::to_string(roll) + " < " + std::to_string(score) + ").";
+            if (formation_sat >= 45 && formation_round >= 1) {
+                formation_phase = FormationPhase::POSITION;
+            } else {
+                formation_apply_success();
+                out_msg = formation_reply;
+                status_banner = out_msg;
+                return true;
+            }
+        } else if (roll < score + 27) {
+            formation_reply_kind = 2;
+            formation_sat = std::clamp(formation_sat - 3, 0, 100);
+            bool already = false;
+            for (const auto& pt : formation_points)
+                if (pt.partner_counter) already = true;
+            if (!already) {
+                FormationPoint counter;
+                counter.description = "Twarda gwarancja tek dla partnera (kontraoferta)";
+                counter.pc_cost = 4; counter.sat_gain = 12; counter.partner_counter = true;
+                formation_points.push_back(counter);
+            }
+            formation_reply = "KONTRAOFERTA: partner zadowlony czesciowo, dolozyl wlasny twardy punkt (rzut " +
+                              std::to_string(roll) + " < " + std::to_string(score + 27) + ").";
+        } else {
+            formation_reply_kind = 3;
+            formation_sat = std::clamp(formation_sat - 10, 0, 100);
+            formation_reply = "Partner ODRZUCA oferte — zbyt uboga (rzut " + std::to_string(roll) + " >= " + std::to_string(score + 27) + ").";
+            ++formation_round;
+            if (formation_round > 4) {
+                formation_phase = FormationPhase::NONE;
+                formation_reply += " Limit 4 rund wyczerpany — wroc do pozostalych opcji formowania rzadu.";
+            }
+        }
+        out_msg = formation_reply;
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool formation_accept_counter(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (formation_phase != FormationPhase::PROGRAM || formation_reply_kind != 2) return false;
+        const float mult = regime.effective_coalition_cost_mult();
+        const int cost = formation_offer_cost(mult);
+        if (bridge.get_pc() < static_cast<float>(cost)) {
+            out_msg = "Za malo PC na przyjecie kontraoferty (" + std::to_string(cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        bridge.spend_pc(static_cast<float>(cost));
+        formation_reply_kind = 1;
+        formation_reply = "Kontraoferta przyjeta — partner przechodzi do obsadzen.";
+        formation_sat = std::clamp(formation_sat + 12, 0, 100);
+        formation_phase = FormationPhase::POSITION;
+        out_msg = formation_reply;
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool formation_reject_counter(std::string& out_msg) {
+        if (formation_phase != FormationPhase::PROGRAM || formation_reply_kind != 2) return false;
+        formation_reply_kind = 0;
+        formation_selected.clear();
+        ++formation_round;
+        formation_sat = std::clamp(formation_sat - 8, 0, 100);
+        formation_reply = "Kontraoferta odrzucona — nowa runda.";
+        if (formation_round > 4) {
+            formation_phase = FormationPhase::NONE;
+            formation_reply += " Limit 4 rund wyczerpany — wroc do pozostalych opcji formowania rzadu.";
+        }
+        out_msg = formation_reply;
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool formation_confirm_positions(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (formation_phase != FormationPhase::POSITION) return false;
+        const float mult = regime.effective_coalition_cost_mult();
+        const int cost = std::max(6, static_cast<int>(std::lround(6.0f * mult)));
+        if (bridge.get_pc() < static_cast<float>(cost)) {
+            out_msg = "Za malo PC na zatwierdzenie obsadzen (" + std::to_string(cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        bridge.spend_pc(static_cast<float>(cost));
+        // Delty satysfakcji liczone przez silnik: +4 za kazdy oddany slot
+        // (KOA-2/sensi — bez placeholderow w UI).
+        formation_sat = std::clamp(formation_sat + 4 * static_cast<int>(formation_slots_partner.size()), 0, 100);
+        formation_apply_success();
+        out_msg = status_banner;
+        return true;
+    }
+
+    void formation_abandon() {
+        formation_phase = FormationPhase::NONE;
+        formation_round = 0;
+        formation_offer_idx = -1;
+        formation_points.clear();
+        formation_selected.clear();
+        formation_reply.clear();
+        formation_reply_kind = 0;
+        formation_slots_partner.clear();
+    }
+
     // --- Phase 3: Regime Reforms, Decrees, Opposition Bills & Crisis Resolution ---
+
+    bool complete_regime_transition_referendum(bool approved, std::string& out_msg) {
+        if (pending_regime_action_id.empty()) return false;
+        const d4gse::regime::RegimeAction* act = nullptr;
+        for (const auto& candidate : regime.available_actions) {
+            if (candidate.id == pending_regime_action_id) { act = &candidate; break; }
+        }
+        if (!act || act->target_regime_id.empty() || !regime.registry.count(act->target_regime_id)) {
+            out_msg = "Referendum bez zmiany ustroju: nie odnaleziono oczekujacej reformy.";
+            pending_regime_action_id.clear();
+            pending_regime_change_by_decree = false;
+            const_ratification_stage = ConstRatificationStage::NONE;
+            status_banner = out_msg;
+            save_state();
+            return false;
+        }
+        if (!approved) {
+            out_msg = "Referendum odrzucilo zmiane ustroju; obecny ustroj pozostaje bez zmian.";
+            pending_regime_action_id.clear();
+            pending_regime_change_by_decree = false;
+            const_ratification_stage = ConstRatificationStage::NONE;
+            status_banner = out_msg;
+            save_state();
+            return true;
+        }
+
+        std::string prereq_err;
+        if (!regime.check_regime_prerequisites(act->target_regime_id, collect_active_policy_ids(), prereq_err)) {
+            out_msg = "Referendum poparlo zmiane, ale jej warunki juz nie sa spelnione: " + prereq_err;
+            pending_regime_action_id.clear();
+            pending_regime_change_by_decree = false;
+            const_ratification_stage = ConstRatificationStage::NONE;
+            status_banner = out_msg;
+            save_state();
+            return false;
+        }
+
+        auto& inst = regime.institutions[static_cast<size_t>(act->target_inst)];
+        inst.control = std::clamp(inst.control + act->delta_control, 0, 100);
+        inst.loyalty = std::clamp(inst.loyalty + act->delta_loyalty, 0, 100);
+        inst.legitimacy = std::clamp(inst.legitimacy + act->delta_legit, 0, 100);
+        regime.current_regime_id = act->target_regime_id;
+        regime.normalize_regime_derived_fields();
+        regime.sync_executive_roles();
+        if (act->target_regime_id == "PARLIAMENTARY_DEMOCRACY") {
+            regime.emergency_state = d4gse::regime::EmergencyState::NONE;
+            banned_party_ids.clear();
+            banned_party_ptrs.clear();
+            for (auto& party : parties)
+                if (party.status == PartyStatus::BANNED)
+                    party.status = PartyStatus::OPPOSITION;
+            std::string sat_msg; // P3H.3
+            review_satellites_after_regime_change(regime.current_regime_id, sat_msg);
+            if (!sat_msg.empty()) out_msg += " " + sat_msg;
+        }
+        if (pending_regime_change_by_decree) {
+            regime.regime_legitimacy = std::clamp(regime.regime_legitimacy - 16, 0, 100);
+            regime.institutions[1].loyalty = std::clamp(regime.institutions[1].loyalty - 10, 0, 100);
+            current_term_stats.decrees_issued++;
+        }
+        out_msg = "Referendum zatwierdzilo zmiane ustroju na: " + regime.current_def().name_pl + ".";
+        pending_regime_action_id.clear();
+        pending_regime_change_by_decree = false;
+        const_ratification_stage = ConstRatificationStage::NONE;
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
 
     bool apply_regime_action_effects(const std::string& action_id, bool by_decree) {
         const d4gse::regime::RegimeAction* act = nullptr;
@@ -4767,6 +7741,29 @@ public:
             if (a.id == action_id) { act = &a; break; }
         }
         if (!act) return false;
+        if (!act->target_regime_id.empty()) {
+            if (!pending_regime_action_id.empty() || const_ratification_stage != ConstRatificationStage::NONE) {
+                status_banner = "Najpierw zakoncz trwajaca procedure referendalna lub konstytucyjna.";
+                return false;
+            }
+            if (!regime.registry.count(act->target_regime_id)) {
+                status_banner = "Nieznany ustroj docelowy; reforma nie zostala uruchomiona.";
+                return false;
+            }
+            std::string prereq_err;
+            if (!regime.check_regime_prerequisites(act->target_regime_id, collect_active_policy_ids(), prereq_err)) {
+                status_banner = prereq_err;
+                return false;
+            }
+            pending_regime_action_id = act->id;
+            pending_regime_change_by_decree = by_decree;
+            const_ratification_stage = ConstRatificationStage::REFERENDUM;
+            status_banner = by_decree
+                ? "Dekret zaproponowal zmiane ustroju; wymaga ona referendum przed wejsciem w zycie."
+                : "Sejm przyjal zmiane ustroju; referendum zdecyduje o jej wejsciu w zycie.";
+            save_state();
+            return true;
+        }
         auto snap = regime.capture_snapshot();
         size_t idx = static_cast<size_t>(act->target_inst);
         if (idx >= 7) {
@@ -4791,12 +7788,20 @@ public:
                 if (ci >= 0 && !constitution.is_enacted_index(ci)) { target = cand; break; }
             }
             if (!target.empty()) {
+                int sejm_pct = constitution.sejm_threshold_pct(target);
+                if (sejm_pct < 0) {
+                    status_banner = "KONSTYTUCJA: nieznany artykul " + target + " - poprawka odrzucona.";
+                    track_amendment_proposal(target, 0, 0);
+                } else {
                 bool head_ok = regime.exec_conflict.head_vs_sejm < 70;
-                int st = constitution.propose_amendment(target, 67, head_ok, turn);
+                int st = constitution.propose_amendment(target, sejm_pct, head_ok, turn);
+                track_amendment_proposal(target, st, sejm_pct);
                 apply_constitution_articles(true);
-                status_banner = (st == 1) ? "POPRAWKA KONSTYTUCJI PRZYJETA (2/3 + podpis GP): " + target
+                status_banner = (st == 1) ? "POPRAWKA KONSTYTUCJI PRZYJETA (wiekszosc + podpis GP): " + target
                               : (st == 3) ? "POPRAWKA CZEKA NA PODPIS GLOWY PANSTWA: " + target
-                              : "POPRAWKA SKIEROWANA DO REFERENDUM: " + target;
+                              : (st == 2) ? "POPRAWKA SKIEROWANA DO REFERENDUM: " + target
+                              : "POPRAWKA ODRZUCONA (za malo glosow, wymagane " + std::to_string(sejm_pct) + "%): " + target;
+                }
             }
         } else if (act->id == "CONST_ENTRENCH") {
             constitution.entrench_effect("quorum_pct");
@@ -4809,7 +7814,12 @@ public:
         } else if (act->id == "ELEC_THRESH") {
             int t = regime.electoral_threshold_pct;
             regime.electoral_threshold_pct = (t <= 3) ? 5 : (t <= 5 ? 8 : 3);
-            status_banner = "PROG WYBORCZY zmieniony na " + std::to_string(regime.electoral_threshold_pct) + "%.";
+            const int thr_floor_action = regime_threshold_floor();
+            if (regime.electoral_threshold_pct < thr_floor_action)
+                regime.electoral_threshold_pct = thr_floor_action;
+            status_banner = "PROG WYBORCZY zmieniony na " + std::to_string(regime.electoral_threshold_pct) + "%." +
+                (thr_floor_action > 0 && regime.electoral_threshold_pct == thr_floor_action
+                    ? " (minimum ustroju)" : "");
         } else if (act->id == "REF_CITIZEN") {
             // 11.7: inicjatywa obywatelska - akcja przyspiesza zbior 100k podpisow.
             citizen_signatures = std::max(citizen_signatures, 90000LL);
@@ -4839,22 +7849,6 @@ public:
             regime.regime_legitimacy = std::clamp(regime.regime_legitimacy - 16, 0, 100);
             regime.institutions[1].loyalty = std::clamp(regime.institutions[1].loyalty - 10, 0, 100);
         }
-        if (!act->target_regime_id.empty()) {
-            if (!regime.registry.count(act->target_regime_id)) {
-                regime.restore_snapshot(snap);
-                return false;
-            }
-            regime.current_regime_id = act->target_regime_id;
-            regime.sync_executive_roles();
-            if (act->target_regime_id == "PARLIAMENTARY_DEMOCRACY") {
-                regime.emergency_state = d4gse::regime::EmergencyState::NONE;
-                for (auto& p : parties) {
-                    if (p.status == PartyStatus::BANNED)
-                        p.status = PartyStatus::OPPOSITION;
-                }
-                banned_party_ptrs.clear();
-            }
-        }
         return true;
     }
 
@@ -4871,10 +7865,34 @@ public:
     bool stage_regime_reform_bill(size_t action_idx, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
         if (action_idx >= regime.available_actions.size()) return false;
         const auto& act = regime.available_actions[action_idx];
+        if (!act.target_regime_id.empty() &&
+            (!pending_regime_action_id.empty() || const_ratification_stage != ConstRatificationStage::NONE)) {
+            out_msg = "Najpierw zakoncz trwajaca procedure referendalna lub konstytucyjna.";
+            status_banner = out_msg;
+            return false;
+        }
+        {
+            std::string prereq_err;
+            if (!regime.check_action_prerequisites(act.id, collect_active_policy_ids(), prereq_err)) {
+                out_msg = prereq_err;
+                status_banner = out_msg;
+                return false;
+            }
+        }
         if (!act.target_regime_id.empty()) {
             std::string prereq_err;
             if (!regime.check_regime_prerequisites(act.target_regime_id, collect_active_policy_ids(), prereq_err)) {
                 out_msg = prereq_err;
+                status_banner = out_msg;
+                return false;
+            }
+        }
+        if (!act.d4_policy_id.empty() && act.d4_policy_targ >= 0.0f) {
+            const auto policies = bridge.read_all_policies();
+            if (std::none_of(policies.begin(), policies.end(), [&](const auto& policy) {
+                    return policy.name == act.d4_policy_id;
+                })) {
+                out_msg = "Nie znaleziono polityki gry '" + act.d4_policy_id + "'; reforma nie zostala zgloszona.";
                 status_banner = out_msg;
                 return false;
             }
@@ -4886,8 +7904,9 @@ public:
             return false;
         }
         for (const auto& b : bills) {
-            if (b.regime_action_id == act.id) {
-                out_msg = "Ta reforma ustrojowa czeka juz w kolejce Sejmu.";
+            if (b.regime_action_id == act.id ||
+                (!act.d4_policy_id.empty() && b.policy_id == act.d4_policy_id)) {
+                out_msg = "Ta reforma lub zmiana polityki czeka juz w kolejce Sejmu.";
                 status_banner = out_msg;
                 return false;
             }
@@ -4913,7 +7932,9 @@ public:
             act.delta_control > 0 ? 0.60f : -0.45f
         };
         bills.push_back(std::move(b));
-        float thr = std::max(act.required_threshold, regime.current_def().const_threshold);
+        // BUG-3 (2026-12-06): prog z danych akcji, bez podbijania do
+        // const_threshold ustroju (wczesniej kazda akcja miala >= 0.66 => 2/3).
+        float thr = act.required_threshold;
         if (thr >= 0.65f) selected_rule = MajorityRule::TWO_THIRDS;
         else if (thr >= 0.58f) selected_rule = MajorityRule::THREE_FIFTHS;
         else selected_rule = MajorityRule::ABS_MAJORITY;
@@ -4926,18 +7947,26 @@ public:
     bool enact_regime_decree(size_t action_idx, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
         if (action_idx >= regime.available_actions.size()) return false;
         const auto& act = regime.available_actions[action_idx];
-        if (!act.target_regime_id.empty()) {
-            std::string prereq_err;
-            if (!regime.check_regime_prerequisites(act.target_regime_id, collect_active_policy_ids(), prereq_err)) {
-                out_msg = prereq_err;
-                status_banner = out_msg;
-                return false;
-            }
+        if (!act.target_regime_id.empty() &&
+            (!pending_regime_action_id.empty() || const_ratification_stage != ConstRatificationStage::NONE)) {
+            out_msg = "Najpierw zakoncz trwajaca procedure referendalna lub konstytucyjna.";
+            status_banner = out_msg;
+            return false;
         }
         {
             std::string prereq_err;
             if (!regime.check_action_prerequisites(act.id, collect_active_policy_ids(), prereq_err)) {
                 out_msg = prereq_err;
+                status_banner = out_msg;
+                return false;
+            }
+        }
+        if (!act.d4_policy_id.empty() && act.d4_policy_targ >= 0.0f) {
+            const auto policies = bridge.read_all_policies();
+            if (std::none_of(policies.begin(), policies.end(), [&](const auto& policy) {
+                    return policy.name == act.d4_policy_id;
+                })) {
+                out_msg = "Nie znaleziono polityki gry '" + act.d4_policy_id + "'; dekret nie zostal wydany.";
                 status_banner = out_msg;
                 return false;
             }
@@ -4975,15 +8004,36 @@ public:
         }
         bridge.spend_pc(static_cast<float>(cost));
         apply_regime_action_effects(act.id, true);
-        current_term_stats.decrees_issued++;
+        if (act.target_regime_id.empty())
+            current_term_stats.decrees_issued++;
         save_state();
-        out_msg = "WYDANO DEKRET: " + act.title_pl + " (-" + std::to_string(cost) + " PC, -16 legitymizacji)!";
+        out_msg = act.target_regime_id.empty()
+            ? "WYDANO DEKRET: " + act.title_pl + " (-" + std::to_string(cost) + " PC, -16 legitymizacji)!"
+            : "WYDANO DEKRET: " + act.title_pl + ". Zmiana ustroju czeka na referendum (-" + std::to_string(cost) + " PC).";
         status_banner = out_msg;
         return true;
     }
 
     static bool is_cheat_policy(const std::string& id) {
         return id.find("cheat") != std::string::npos;
+    }
+
+    // K1: bramka dostepnosci oferty (tylko pule kandydatow; aktywne polityki
+    // przechodza bez filtra - save-compat T3). Load-raz, fail-open.
+    void ensure_policy_gate() {
+        if (policy_gate.loaded) return;
+        auto [game_dir, mod_dir] = read_paths_ini();
+        policy_gate.load(mod_dir, game_dir);
+        policy_gate.load_country_tags(mod_dir, game_dir,
+            [](const std::string& s) { return d4gse::world::WorldEngine::canonical_country_id(s); });
+    }
+
+    bool policy_allowed(const std::string& policy_id) {
+        ensure_policy_gate();
+        // Przed inicjalizacja swiata nie zgadujemy kraju (canonical("") == poland).
+        if (world.active_country_id.empty()) return true;
+        return policy_gate.allow(policy_id,
+            d4gse::world::WorldEngine::canonical_country_id(world.active_country_id));
     }
 
     bool maybe_generate_opposition_bill(const std::vector<d4gse::engine::LivePolicy>& live_policies) {
@@ -5015,6 +8065,8 @@ public:
             std::vector<OppCand> cands;
             for (const auto& lp : live_policies) {
                 if (is_cheat_policy(lp.name)) continue;
+                // T3: galaz REPEAL aktywnych polityk bez filtra K1.
+                if (lp.active == 1 && !policy_allowed(lp.name)) continue;
                 bool already = false;
                 for (const auto& b : bills) if (b.policy_id == lp.name) { already = true; break; }
                 if (already) continue;
@@ -5090,6 +8142,41 @@ public:
     // choice: 0=Concessions/Democratize, 1=Emergency/Pacify, 2=Army Purge, 3=Confirm Game Over
     bool resolve_regime_crisis(int choice, d4gse::engine::GameBridge& bridge, std::string& out_msg, bool& out_trigger_gameover) {
         out_trigger_gameover = false;
+        if (regime.pending_interinstitutional_crisis_modal) {
+            if (choice != 0 && choice != 1) {
+                out_msg = "Nieprawidlowa decyzja w kryzysie miedzyinstytucjonalnym.";
+                status_banner = out_msg;
+                return false;
+            }
+            save_state();
+            if (choice == 0) {
+                regime.exec_conflict.head_vs_pm = std::max(0, regime.exec_conflict.head_vs_pm - 24);
+                regime.exec_conflict.head_vs_sejm = std::max(0, regime.exec_conflict.head_vs_sejm - 24);
+                regime.exec_conflict.pm_vs_sejm = std::max(0, regime.exec_conflict.pm_vs_sejm - 24);
+                regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 6);
+                regime.institutional_resistance = std::max(0, regime.institutional_resistance - 8);
+                regime.pm_approval = std::min(100, regime.pm_approval + 4);
+                coalition_friction = std::max(0, coalition_friction - 5);
+                out_msg = "Rada Gabinetowa zawarla kompromis: spadly tarcia, wzrosla legitymizacja.";
+            } else {
+                regime.exec_conflict.head_vs_pm = std::max(0, regime.exec_conflict.head_vs_pm - 10);
+                regime.exec_conflict.head_vs_sejm = std::max(0, regime.exec_conflict.head_vs_sejm - 10);
+                regime.exec_conflict.pm_vs_sejm = std::max(0, regime.exec_conflict.pm_vs_sejm - 10);
+                regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 8);
+                regime.institutional_resistance = std::min(100, regime.institutional_resistance + 10);
+                regime.regime_stability = std::max(0, regime.regime_stability - 5);
+                coalition_friction = std::min(100, coalition_friction + 5);
+                out_msg = "Rzad przeforsowal twarde rozstrzygniecie: chwilowy spokoj kosztem legitymizacji i stabilnosci.";
+            }
+            regime.exec_conflict.last_conflict_note = choice == 0
+                ? "Kompromis po kryzysie miedzyinstytucjonalnym."
+                : "Twarde rozstrzygniecie po kryzysie miedzyinstytucjonalnym.";
+            regime.pending_interinstitutional_crisis_modal = false;
+            regime.interinstitutional_crisis_cooldown = 6;
+            status_banner = out_msg;
+            save_state();
+            return true;
+        }
         auto snap = regime.capture_snapshot();
         save_state(); // auto-save before any irreversible crisis action
 
@@ -5127,10 +8214,13 @@ public:
                 regime.crisis_stage = d4gse::regime::CrisisStage::COUP_OR_REVOLUTION;
                 regime.current_regime_id = regime.crisis_is_coup ? "DICTATORSHIP" : "AUTHORITARIAN_REPUBLIC";
                 regime.reset_institutions_for_regime(regime.current_regime_id);
+                regime.normalize_regime_derived_fields();
+                regime.sync_executive_roles();
                 regime.pending_gameover_confirm = true;
                 out_msg = "PACYFIKACJA NIEUDANA! Przewrot w panstwie — nowy ustroj: " + regime.current_def().name_pl + ".";
             }
             status_banner = out_msg;
+            record_presidential_decision(out_msg);
             save_state();
             return true;
         }
@@ -5192,8 +8282,8 @@ public:
             save_state();
             return true;
         }
-        if (!regime.current_def().allows_party_ban) {
-            out_msg = "Obecny ustroj (" + regime.current_def().name_pl + ") nie pozwala na delegalizacje partii.";
+        if (!regime.current_def().allows_party_ban && constitution.int_value_of("party_ban_allowed", 0) != 1) {
+            out_msg = "Konstytucja i ustroj nie pozwalaja na delegalizacje partii (wymagany art. 14 albo ustroj autorytarny).";
             status_banner = out_msg;
             return false;
         }
@@ -5222,7 +8312,7 @@ public:
         for (const auto& b : bills) {
             if (b.type == BillType::SNAP_ELECTION) { has_snap = true; break; }
         }
-        if (!has_snap) {
+        if (!has_snap && !snap_election_used_this_term) {
             Bill snap;
             snap.bill_id = "SNAP-" + std::to_string(turn) + "-" + p.id;
             snap.policy_id = "";
@@ -5237,7 +8327,8 @@ public:
 
         bridge.refresh_top_strip();
         save_state();
-        out_msg = "ZDELEGALIZOWANO partie " + p.name + "! (Wakaty: " + std::to_string(vacant_seats) + ", wniosek o wybory w Sejmie)";
+        out_msg = "ZDELEGALIZOWANO partie " + p.name + "! (Wakaty: " + std::to_string(vacant_seats) +
+                  (has_snap || snap_election_used_this_term ? ", brak nowego wniosku wyborczego)" : ", wniosek o wybory w Sejmie)");
         status_banner = out_msg;
         return true;
     }
@@ -5297,6 +8388,13 @@ public:
             status_banner = out_msg;
             return false;
         }
+        const CoalitionPact* existing_pact = pact_for_party(p.id);
+        if (existing_pact && existing_pact->active && existing_pact->turns_remaining > 4) {
+            out_msg = "Z " + p.name + " zwiazany jest juz aktywny pakt (pozostalo " +
+                      std::to_string(existing_pact->turns_remaining) + " tur).";
+            status_banner = out_msg;
+            return false;
+        }
         const int cost = 3;
         if (bridge.get_pc() < static_cast<float>(cost)) {
             out_msg = "Za malo PC na Pakt Koalicyjny (potrzeba 3 PC).";
@@ -5304,17 +8402,27 @@ public:
             return false;
         }
         bridge.spend_pc(static_cast<float>(cost));
-        coalition_pact.active = true;
-        coalition_pact.partner_party_id = p.id;
-        coalition_pact.partner_name = p.name;
-        coalition_pact.turns_remaining = 8;
-        coalition_pact.bonus_loyalty = 12;
-        coalition_pact.block_resignations = true;
+        CoalitionPact* pact = pact_for_party(p.id);
+        if (!pact) {
+            if (!coalition_pact.active) {
+                pact = &coalition_pact;
+            } else {
+                partner_pacts.emplace_back();
+                pact = &partner_pacts.back();
+            }
+        }
+        pact->active = true;
+        pact->partner_party_id = p.id;
+        pact->partner_name = p.name;
+        pact->turns_remaining = 8;
+        pact->bonus_loyalty = 12;
+        pact->block_resignations = true;
         p.relationship = std::min(100, p.relationship + 15);
         coalition_friction = std::max(0, coalition_friction - 10);
         for (auto& mp : mps) {
             if (mp.party_id == p.id) mp.loyalty = std::min(1.0f, mp.loyalty + 0.12f);
         }
+        record_coalition_activity("Podpisano Pakt Koalicyjny z " + p.name + " na 8 tur.");
         save_state();
         out_msg = "Podpisano Pakt Koalicyjny z " + p.name + " (8 tur, +15 relacji, gwarancja ministrow)!";
         status_banner = out_msg;
@@ -5379,6 +8487,7 @@ public:
         b.type = BillType::MINISTER_NO_CONFIDENCE;
         b.target_minister_slot = slot_idx;
         b.is_opposition_bill = true;
+        b.gov_stance = VoteChoice::AGAINST;
         b.proposed_turn = turn;
         b.staged_draft = false;
         b.ideology = {0.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.0f};
@@ -5405,6 +8514,7 @@ public:
         b.type = BillType::CONSTRUCTIVE_NO_CONFIDENCE;
         b.constructive_party_id = cand.id;
         b.is_opposition_bill = true;
+        b.gov_stance = VoteChoice::AGAINST;
         b.proposed_turn = turn;
         b.staged_draft = false;
         b.ideology = cand.ideology;
@@ -5412,6 +8522,46 @@ public:
         save_state();
         out_msg = "Zgloszono Konstruktywne Wotum Nieufnosci (kandydat: " + cand.name + ").";
         status_banner = out_msg;
+        return true;
+    }
+
+    // P2H.3: pozytywne wotum zaufania wnoszone przez rzad (2 PC). Porażka = upadek
+    // rzadu (execute_vote: CONFIDENCE -> gov_collapsed = !passed).
+    bool stage_confidence_motion(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (gov_status == GovernmentStatus::CARETAKER || gov_status == GovernmentStatus::OPPOSITION_MODE ||
+            gov_status == GovernmentStatus::GAME_OVER) {
+            out_msg = "Rzad nie moze wnosic wotum zaufania w trybie cartridge/operspozycyjnym.";
+            status_banner = out_msg;
+            return false;
+        }
+        for (const auto& b : bills) {
+            if (b.type == BillType::CONFIDENCE) {
+                out_msg = "Wotum zaufania juz czeka na glosowanie w kolejce Sejmu.";
+                status_banner = out_msg;
+                return false;
+            }
+        }
+        const int cost = 2;
+        if (bridge.get_pc() < static_cast<float>(cost)) {
+            out_msg = "Wniosek o wotum zaufania kosztuje 2 PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        bridge.spend_pc(static_cast<float>(cost));
+        Bill cb;
+        cb.bill_id = "CONF-" + std::to_string(turn);
+        cb.title = "Wotum Zaufania dla Rzadu";
+        cb.department = "CONSTITUTION";
+        cb.type = BillType::CONFIDENCE;
+        cb.proposed_turn = turn;
+        cb.staged_draft = false;
+        cb.stage = BillStage::VOTING;
+        cb.gov_stance = VoteChoice::FOR;
+        cb.pc_spent = cost;
+        bills.push_back(std::move(cb));
+        out_msg = "Zgloszono WOTUM ZAUFANIA (-2 PC): Sejm glosuje nad poparciem dla rzadu.";
+        status_banner = out_msg;
+        save_state();
         return true;
     }
 
@@ -5460,7 +8610,9 @@ public:
     }
 
     bool appoint_judge_action(int court_idx, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
-        return appoint_judge_typed(court_idx, regime.institutions[1].control < 60, bridge, out_msg);
+        const bool independent = court_idx == static_cast<int>(d4gse::courts::CourtType::SUPREME_COURT) ||
+            (regime.judiciary_mode == 0 && regime.institutions[1].control < 55);
+        return appoint_judge_typed(court_idx, independent, bridge, out_msg);
     }
 
     bool appoint_judge_typed(int court_idx, bool independent, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
@@ -5479,7 +8631,8 @@ public:
         }
         bridge.spend_pc(static_cast<float>(cost));
         uint32_t roll = static_cast<uint32_t>(turn * 2654435761u) ^ static_cast<uint32_t>(campaign_seed);
-        if (!courts.appoint_judge(static_cast<size_t>(court_idx), independent, turn, roll)) {
+        if (!courts.appoint_judge(static_cast<size_t>(court_idx), independent, turn, roll,
+                                   regime.term_length_turns)) {
             bridge.spend_pc(-static_cast<float>(cost));
             out_msg = "Nominacja nie powiodla sie: sklad sadu osiagnal konstytucyjny limit miejsc.";
             status_banner = out_msg;
@@ -5575,6 +8728,16 @@ public:
     }
 
     bool ignore_court_verdict(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        const auto election_mode = regime.current_def().election_mode;
+        const bool emergency_or_authoritarian =
+            regime.emergency_state != d4gse::regime::EmergencyState::NONE ||
+            election_mode == d4gse::regime::ElectionMode::ELECTIONS_SUSPENDED ||
+            regime.current_def().decree_mode == d4gse::regime::DecreeMode::DECREE_FULL;
+        if (!emergency_or_authoritarian) {
+            out_msg = "Wyrok TK mozna zignorowac tylko w stanie wyjatkowym albo ustroju autorytarnym.";
+            status_banner = out_msg;
+            return false;
+        }
         int idx = courts.first_unresolved_struck();
         if (idx < 0) {
             out_msg = "Brak wyrokow TK do zignorowania.";
@@ -5820,6 +8983,20 @@ public:
                 size_t eq = ln.find('=');
                 if (eq == std::string::npos) continue;
                 std::string k = ln.substr(0, eq), v = ln.substr(eq + 1);
+                auto parse_choice_field = [&](EventChoice& choice, const std::string& field) {
+                    if (field == "label") choice.label = v;
+                    else if (field == "summary") choice.summary = v;
+                    else if (field == "next") choice.next_event_id = v;
+                    else if (field == "effect_legitimacy") choice.effects.effect_legitimacy = std::atoi(v.c_str());
+                    else if (field == "effect_friction") choice.effects.effect_friction = std::atoi(v.c_str());
+                    else if (field == "effect_resistance") choice.effects.effect_resistance = std::atoi(v.c_str());
+                    else if (field == "effect_revolution") choice.effects.effect_revolution = std::atoi(v.c_str());
+                    else if (field == "effect_fx") choice.effects.effect_fx = std::strtof(v.c_str(), nullptr);
+                    else if (field == "effect_rating") choice.effects.effect_rating = std::atoi(v.c_str());
+                    else if (field == "effect_inflation") choice.effects.effect_inflation = std::strtof(v.c_str(), nullptr);
+                    else if (field == "effect_rate") choice.effects.effect_rate = std::strtof(v.c_str(), nullptr);
+                    else if (field == "effect_sanctions") choice.effects.effect_sanctions = std::atoi(v.c_str());
+                };
                 if (k == "id") cur.id = v;
                 else if (k == "title_pl") cur.title_pl = v;
                 else if (k == "cooldown_turns") cur.cooldown_turns = std::max(1, std::atoi(v.c_str()));
@@ -5832,6 +9009,9 @@ public:
                 else if (k == "effect_rating") cur.effect_rating = std::atoi(v.c_str());
                 else if (k == "effect_inflation") cur.effect_inflation = std::strtof(v.c_str(), nullptr);
                 else if (k == "effect_rate") cur.effect_rate = std::strtof(v.c_str(), nullptr);
+                else if (k == "effect_sanctions") cur.effect_sanctions = std::atoi(v.c_str());
+                else if (k.rfind("choice_a_", 0) == 0) parse_choice_field(cur.choice_a, k.substr(9));
+                else if (k.rfind("choice_b_", 0) == 0) parse_choice_field(cur.choice_b, k.substr(9));
             }
             if (in_ev && !cur.id.empty()) custom_events.push_back(cur);
         }
@@ -5911,7 +9091,135 @@ public:
         return true;
     }
 
+    void apply_event_effects(const EventEffects& effects) {
+        regime.regime_legitimacy = std::clamp(regime.regime_legitimacy + effects.effect_legitimacy, 0, 100);
+        coalition_friction = std::clamp(coalition_friction + effects.effect_friction, 0, 100);
+        regime.institutional_resistance = std::clamp(regime.institutional_resistance + effects.effect_resistance, 0, 100);
+        regime.revolution_risk = std::clamp(regime.revolution_risk + effects.effect_revolution, 0, 100);
+        economy.fx_reserves_mld = std::max(8.0f, economy.fx_reserves_mld + effects.effect_fx);
+        if (effects.effect_rating != 0)
+            economy.credit_rating = std::clamp(economy.credit_rating - effects.effect_rating, 0, 6);
+        if (std::fabs(effects.effect_inflation) > 1e-4f)
+            economy.d4_inflation = std::clamp(economy.d4_inflation + effects.effect_inflation, 0.0f, 1.0f);
+        if (std::fabs(effects.effect_rate) > 1e-4f)
+            economy.interest_rate_pct = std::clamp(economy.interest_rate_pct + effects.effect_rate, 0.5f, 18.0f);
+        regime.international_sanctions = std::clamp(
+            regime.international_sanctions + effects.effect_sanctions, 0, 100);
+    }
+
+    std::string summarize_event_effects(const EventEffects& effects) const {
+        std::string summary;
+        auto add = [&](const std::string& label) {
+            if (!summary.empty()) summary += " | ";
+            summary += label;
+        };
+        if (effects.effect_legitimacy != 0)
+            add("Legitymizacja " + std::string(effects.effect_legitimacy > 0 ? "+" : "") + std::to_string(effects.effect_legitimacy));
+        if (effects.effect_friction != 0)
+            add("Tarcie " + std::string(effects.effect_friction > 0 ? "+" : "") + std::to_string(effects.effect_friction));
+        if (effects.effect_resistance != 0)
+            add("Opor inst. " + std::string(effects.effect_resistance > 0 ? "+" : "") + std::to_string(effects.effect_resistance));
+        if (effects.effect_revolution != 0)
+            add("Rewolucja " + std::string(effects.effect_revolution > 0 ? "+" : "") + std::to_string(effects.effect_revolution));
+        if (std::fabs(effects.effect_fx) > 0.05f)
+            add("Rezerwy FX " + std::string(effects.effect_fx > 0 ? "+" : "") +
+                std::to_string(static_cast<int>(effects.effect_fx)) + " mld");
+        if (effects.effect_rating > 0) add("Poprawa ratingu o " + std::to_string(effects.effect_rating) + " szczebel");
+        else if (effects.effect_rating < 0) add("Pogorszenie ratingu o " + std::to_string(-effects.effect_rating) + " szczebel");
+        if (std::fabs(effects.effect_inflation) > 1e-4f)
+            add("Inflacja " + std::string(effects.effect_inflation > 0 ? "+" : "") +
+                std::to_string(static_cast<int>(std::lround(effects.effect_inflation * 100.0f))) + "%");
+        if (std::fabs(effects.effect_rate) > 0.05f)
+            add("Stopy RPP +" + std::to_string(effects.effect_rate).substr(0, 4) + "%");
+        if (effects.effect_sanctions != 0)
+            add("Sankcje " + std::string(effects.effect_sanctions > 0 ? "+" : "") +
+                std::to_string(effects.effect_sanctions));
+        return summary;
+    }
+
+    void open_custom_event(CustomEventDef& event) {
+        event.last_fired_turn = turn;
+        last_custom_event_turn = turn;
+        const bool has_choices = !event.choice_a.label.empty() && !event.choice_b.label.empty();
+        pending_event_modal.active = true;
+        pending_event_modal.id = event.id;
+        pending_event_modal.title_pl = event.title_pl;
+        pending_event_modal.trigger_expr = event.trigger_expr == "chain_only"
+            ? "kontynuacja decyzji" : event.trigger_expr;
+        pending_event_modal.effects_summary = summarize_event_effects(event);
+        pending_event_modal.turn = turn;
+        pending_event_modal.choice_a_label = event.choice_a.label;
+        pending_event_modal.choice_a_summary = event.choice_a.summary;
+        pending_event_modal.choice_b_label = event.choice_b.label;
+        pending_event_modal.choice_b_summary = event.choice_b.summary;
+        if (!has_choices) {
+            apply_event_effects(event);
+            if (pending_event_modal.effects_summary.empty())
+                pending_event_modal.effects_summary = "Skutki polityczne zarejestrowane w Sejmie.";
+            event_history.insert(event_history.begin(),
+                {turn, event.id, event.title_pl, pending_event_modal.effects_summary});
+            if (event_history.size() > 30) event_history.pop_back();
+        }
+        status_banner = has_choices
+            ? "DECYZJA: " + event.title_pl
+            : "WYDARZENIE: " + event.title_pl;
+    }
+
+    bool resolve_custom_event_choice(int choice) {
+        if (!pending_event_modal.active) {
+            status_banner = "Brak aktywnego wydarzenia do rozstrzygniecia.";
+            return false;
+        }
+        auto event = std::find_if(custom_events.begin(), custom_events.end(), [&](const CustomEventDef& item) {
+            return item.id == pending_event_modal.id;
+        });
+        if (event == custom_events.end()) {
+            status_banner = "Nie odnaleziono definicji wydarzenia: " + pending_event_modal.id;
+            return false;
+        }
+        const bool has_choices = !event->choice_a.label.empty() && !event->choice_b.label.empty();
+        if (!has_choices) {
+            if (choice != -1) {
+                status_banner = "To wydarzenie nie ma wyborow.";
+                return false;
+            }
+            pending_event_modal = ActiveEventModal{};
+            status_banner = "Zamknieto powiadomienie o wydarzeniu.";
+            save_state();
+            return true;
+        }
+        if (choice < 0 || choice > 1) {
+            status_banner = "Nieprawidlowy wybor w wydarzeniu.";
+            return false;
+        }
+        const EventChoice& selected = choice == 0 ? event->choice_a : event->choice_b;
+        if (!selected.next_event_id.empty() &&
+            std::none_of(custom_events.begin(), custom_events.end(), [&](const CustomEventDef& item) {
+                return item.id == selected.next_event_id;
+            })) {
+            status_banner = "Brak dalszego wydarzenia w lancuchu: " + selected.next_event_id;
+            return false;
+        }
+        apply_event_effects(*event);
+        apply_event_effects(selected.effects);
+        std::string summary = selected.label;
+        if (!selected.summary.empty()) summary += ": " + selected.summary;
+        const std::string common_effects = summarize_event_effects(*event);
+        const std::string choice_effects = summarize_event_effects(selected.effects);
+        if (!common_effects.empty()) summary += " | " + common_effects;
+        if (!choice_effects.empty()) summary += " | " + choice_effects;
+        event_history.insert(event_history.begin(), {turn, event->id, event->title_pl, summary});
+        if (event_history.size() > 30) event_history.pop_back();
+        pending_decision_chain_id = selected.next_event_id;
+        pending_decision_chain_turn = pending_decision_chain_id.empty() ? 0 : turn + 1;
+        status_banner = "DECYZJA: " + selected.label;
+        pending_event_modal = ActiveEventModal{};
+        save_state();
+        return true;
+    }
+
     void step_custom_events_and_drift(float corruption = 0.20f) {
+        if (pending_event_modal.active) return;
         // 1. Small, party-specific ideological drift & split risk warning.
         for (auto& p : parties) {
             if (p.status == PartyStatus::BANNED || p.seats <= 0) continue;
@@ -5937,6 +9245,19 @@ public:
             regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 1);
         }
         // 3. Custom events (max 1 per turn)
+        if (!pending_decision_chain_id.empty() && turn >= pending_decision_chain_turn) {
+            auto chained = std::find_if(custom_events.begin(), custom_events.end(), [&](const CustomEventDef& event) {
+                return event.id == pending_decision_chain_id;
+            });
+            if (chained == custom_events.end()) {
+                status_banner = "Brak zdarzenia w lancuchu decyzji: " + pending_decision_chain_id;
+                return;
+            }
+            pending_decision_chain_id.clear();
+            pending_decision_chain_turn = 0;
+            open_custom_event(*chained);
+            return;
+        }
         if (last_custom_event_turn == turn || custom_events.empty()) return;
         for (auto& ev : custom_events) {
             if (turn - ev.last_fired_turn < ev.cooldown_turns) continue;
@@ -5954,46 +9275,94 @@ public:
             else if (ev.trigger_expr == "sanctions>40" && regime.international_sanctions > 40) trig = true;
             else if (ev.trigger_expr == "legitimacy<50" && regime.regime_legitimacy < 50) trig = true;
             if (trig) {
-                ev.last_fired_turn = turn;
-                last_custom_event_turn = turn;
-                regime.regime_legitimacy = std::clamp(regime.regime_legitimacy + ev.effect_legitimacy, 0, 100);
-                coalition_friction = std::clamp(coalition_friction + ev.effect_friction, 0, 100);
-                regime.institutional_resistance = std::clamp(regime.institutional_resistance + ev.effect_resistance, 0, 100);
-                regime.revolution_risk = std::clamp(regime.revolution_risk + ev.effect_revolution, 0, 100);
-                economy.fx_reserves_mld = std::max(8.0f, economy.fx_reserves_mld + ev.effect_fx);
-                if (ev.effect_rating != 0)
-                    economy.credit_rating = std::clamp(economy.credit_rating - ev.effect_rating, 0, 6);
-                if (std::fabs(ev.effect_inflation) > 1e-4f)
-                    economy.d4_inflation = std::clamp(economy.d4_inflation + ev.effect_inflation, 0.0f, 1.0f);
-                if (std::fabs(ev.effect_rate) > 1e-4f)
-                    economy.interest_rate_pct = std::clamp(economy.interest_rate_pct + ev.effect_rate, 0.5f, 18.0f);
-
-                std::string eff_s;
-                auto add_eff = [&](const std::string& label) {
-                    if (!eff_s.empty()) eff_s += " | ";
-                    eff_s += label;
-                };
-                if (ev.effect_legitimacy != 0) add_eff("Legitymizacja " + std::string(ev.effect_legitimacy > 0 ? "+" : "") + std::to_string(ev.effect_legitimacy));
-                if (ev.effect_friction != 0) add_eff("Tarcie " + std::string(ev.effect_friction > 0 ? "+" : "") + std::to_string(ev.effect_friction));
-                if (ev.effect_resistance != 0) add_eff("Opor inst. " + std::string(ev.effect_resistance > 0 ? "+" : "") + std::to_string(ev.effect_resistance));
-                if (ev.effect_revolution != 0) add_eff("Rewolucja " + std::string(ev.effect_revolution > 0 ? "+" : "") + std::to_string(ev.effect_revolution));
-                if (std::fabs(ev.effect_fx) > 0.05f) add_eff("Rezerwy FX " + std::string(ev.effect_fx > 0 ? "+" : "") + std::to_string(static_cast<int>(ev.effect_fx)) + " mld");
-                if (ev.effect_rating > 0) add_eff("Poprawa ratingu o " + std::to_string(ev.effect_rating) + " szczebel");
-                else if (ev.effect_rating < 0) add_eff("Pogorszenie ratingu o " + std::to_string(-ev.effect_rating) + " szczebel");
-                if (std::fabs(ev.effect_inflation) > 1e-4f) add_eff("Inflacja " + std::string(ev.effect_inflation > 0 ? "+" : "") + std::to_string(static_cast<int>(std::lround(ev.effect_inflation * 100.0f))) + "%");
-                if (std::fabs(ev.effect_rate) > 0.05f) add_eff("Stopy RPP +" + std::to_string(ev.effect_rate).substr(0, 4) + "%");
-                if (eff_s.empty()) eff_s = "Skutki polityczne zarejestrowane w Sejmie.";
-
-                pending_event_modal = {true, ev.id, ev.title_pl, ev.trigger_expr, eff_s, turn};
-                event_history.insert(event_history.begin(), {turn, ev.id, ev.title_pl, eff_s});
-                if (event_history.size() > 30) event_history.pop_back();
-                status_banner = "WYDARZENIE: " + ev.title_pl;
+                open_custom_event(ev);
                 break;
             }
         }
     }
 
     // 11.7: inicjatywa obywatelska - 100k podpisow omija kolejke rzadowa.
+    void tick_pact(CoalitionPact& pact) {
+        pact.turns_remaining--;
+        pact.review_countdown--;
+        pact.joint_votes_total++;
+        if (coalition_friction < 35) pact.joint_votes_ok++;
+        if (pact.review_countdown <= 0) {
+            pact.review_countdown = 4; // G4: przeglad KPI co 4 tury
+            bool hard_ok = true;
+            if (pact.policy_commitment_id == "__CABINET_MINISTER__") {
+                hard_ok = false;
+                for (const auto& sl : cabinet) {
+                    if (sl.party_id == pact.partner_party_id) { hard_ok = true; break; }
+                }
+            }
+            if (hard_ok) {
+                pact.partner_satisfaction = std::min(100, pact.partner_satisfaction + 6);
+                pact.fulfilled_promises++;
+            } else {
+                pact.partner_satisfaction = std::max(0, pact.partner_satisfaction - 12);
+            }
+            int partner_rel = 50;
+            const Party* partner_ptr = nullptr;
+            for (const auto& p : parties) {
+                if (p.id == pact.partner_party_id) { partner_rel = p.relationship; partner_ptr = &p; break; }
+            }
+            const int vote_ratio = pact.joint_votes_total > 0
+                ? (pact.joint_votes_ok * 100 / pact.joint_votes_total) : 75;
+            if (partner_rel < 42 || coalition_friction > 45 || pact.partner_satisfaction < 45) {
+                coalition_friction = std::min(100, coalition_friction + 6);
+                pact.partner_satisfaction = std::max(0, pact.partner_satisfaction - 8);
+                pact.last_kpi_note = "KPI 4T: Spadek zaufania (" + std::to_string(vote_ratio) + "% wspolnych glosowan, +6 tarcia).";
+                status_banner = "PRZEGLAD KOALICJI (4T): Niskie zaufanie partnera " + pact.partner_name + " (+6 tarcia)!";
+            } else if (vote_ratio >= 70 && pact.partner_satisfaction >= 60) {
+                pact.partner_satisfaction = std::min(100, pact.partner_satisfaction + 4);
+                pact.last_kpi_note = "KPI 4T: Stabilna wspolpraca (" + std::to_string(vote_ratio) + "% glosowan, +4 satysfakcji).";
+                regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 1);
+            } else {
+                pact.last_kpi_note = "KPI 4T: Brak zmian (stabilne " + std::to_string(vote_ratio) + "% wspolnych glosowan).";
+            }
+            record_coalition_activity(pact.last_kpi_note);
+            refresh_agreement_points(); // KOA-3: statusy punktow umowy koalicyjnej
+            // Partner koalicyjny zglasza projekt co 4 tury
+            if (partner_ptr && bills.size() < 10 && !tracked.empty()) {
+                Bill pb;
+                pb.bill_id = "COAL-" + partner_ptr->id + "-" + std::to_string(turn);
+                pb.policy_id = tracked.begin()->first;
+                pb.title = "[Partner: " + partner_ptr->name + "] Inicjatywa Koalicyjna";
+                pb.department = "ECONOMY";
+                pb.type = BillType::AMEND_POLICY;
+                pb.proposed_turn = turn;
+                pb.stage = BillStage::VOTING;
+                pb.proposer_party_id = partner_ptr->id;
+                pb.ideology = partner_ptr->ideology;
+                bills.push_back(std::move(pb));
+            }
+            // Spadek satysfakcji < 25% -> zerwanie koalicji i dymisje ministrow
+            if (pact.partner_satisfaction < 25) {
+                for (auto& p : parties) {
+                    if (p.id == pact.partner_party_id) {
+                        p.status = PartyStatus::OPPOSITION;
+                        break;
+                    }
+                }
+                for (auto& sl : cabinet) {
+                    if (sl.party_id == pact.partner_party_id) {
+                        vacate_cabinet_slot(sl);
+                        current_term_stats.minister_resignations++;
+                    }
+                }
+                status_banner = "KRYZYS KOALICYJNY: " + pact.partner_name + " zerwal koalicje (satysfakcja < 25%)!";
+                record_coalition_activity(status_banner);
+                pact.active = false;
+            }
+        }
+        if (pact.turns_remaining <= 0) {
+            pact.active = false;
+            status_banner = "Wygasl Pakt Koalicyjny z " + pact.partner_name + ".";
+            record_coalition_activity(status_banner);
+        }
+    }
+
     bool step_citizen_initiative(const std::vector<d4gse::engine::LivePolicy>& live_policies) {
         if (civic_initiative_threshold <= 0) return false;
         citizen_signatures += 6000 + static_cast<long long>(regime.regime_legitimacy) * 40;
@@ -6025,6 +9394,29 @@ public:
     }
 
     bool run_campaign_action(int kind, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (kind == 4) {
+            if (bridge.get_pc() < 2.0f) {
+                out_msg = "Sondaz wyborczy wymaga 2 PC.";
+                status_banner = out_msg;
+                return false;
+            }
+            bridge.spend_pc(2.0f);
+            CampaignPollSnapshot poll = calculate_campaign_poll();
+            campaign_poll_history.push_back(poll);
+            if (campaign_poll_history.size() > 10) campaign_poll_history.erase(campaign_poll_history.begin());
+            // WYB-1: sondaz wszystkich partii (baza ekranu nocy wyborczej).
+            campaign_poll_history_all.push_back(calculate_all_party_poll(&bridge));
+            if (campaign_poll_history_all.size() > 10) campaign_poll_history_all.erase(campaign_poll_history_all.begin());
+            out_msg = "Sondaz (tura " + std::to_string(turn) + "): kraj " +
+                std::to_string(poll.national_support) + "% | pracownicy " +
+                std::to_string(poll.demographic_support[0]) + "% | rodziny " +
+                std::to_string(poll.demographic_support[1]) + "% | miasta " +
+                std::to_string(poll.demographic_support[2]) + "% | wies " +
+                std::to_string(poll.demographic_support[3]) + "%.";
+            status_banner = out_msg;
+            save_state();
+            return true;
+        }
         if (kind == 2) {
             if (bridge.get_pc() < 4.0f) {
                 out_msg = "Propaganda Medialna wymaga 4 PC.";
@@ -6064,6 +9456,23 @@ public:
                 cabinet[static_cast<size_t>(turn) % cabinet.size()].scandal_active = true;
             courts.pending_neuron_effects.push_back({"Democracy", -0.025f});
             out_msg = "Triki Wyborcze (-5 PC, -3 mld FX): +14% poparcia D4! (+12 rew., +10 sankcji)";
+            status_banner = out_msg;
+            save_state();
+            return true;
+        }
+        if (kind == 5) {
+            // WYB-3: mobilizacja wlasnego elektoratu - wiecej wlasnych glosow
+            // przy frekwencji (sondaz i noc wyborcza), 2 PC.
+            if (bridge.get_pc() < 2.0f) {
+                out_msg = "Mobilizacja wymaga 2 PC.";
+                status_banner = out_msg;
+                return false;
+            }
+            bridge.spend_pc(2.0f);
+            turnout_multiplier = std::clamp(turnout_multiplier + 0.06f, 0.9f, 1.25f);
+            election_campaign_momentum = std::clamp(election_campaign_momentum + 0.01f, -0.15f, 0.28f);
+            out_msg = "Mobilizacja (-2 PC): wlasny elektorat chodniej idzie do urn (+"
+                      + std::to_string(static_cast<int>((turnout_multiplier - 1.0f) * 100.0f + 0.5f)) + "% frekwencji wlasnej).";
             status_banner = out_msg;
             save_state();
             return true;
@@ -6116,9 +9525,10 @@ public:
             np.r = static_cast<int>((p.r + 90) % 256);
             np.g = static_cast<int>((p.g + 60) % 256);
             np.b = static_cast<int>((p.b + 120) % 256);
+            const std::string split_from_name = p.name; // p dangles after push_back (vector reallocation)
             parties.push_back(std::move(np));
             rebuild_mps();
-            status_banner = "ROZLAM PARTII: z " + p.name + " odchodzi nowa frakcja (" +
+            status_banner = "ROZLAM PARTII: z " + split_from_name + " odchodzi nowa frakcja (" +
                             std::to_string(parties.back().seats) + " mandatow).";
             save_state();
             return true;
@@ -6145,6 +9555,7 @@ public:
 
     void step_inquiries_and_pacts(float corruption = 0.20f) {
         step_custom_events_and_drift(corruption);
+        step_session(); // GLOS-4: porzadek dzienny sesji
         if (pm_appointment_cooldown_turns_left > 0) pm_appointment_cooldown_turns_left--;
         if (regime.institutional_lag_turns > 0)
             regime.institutional_lag_turns--;
@@ -6154,8 +9565,25 @@ public:
         if (regime.presidential_election_cooldown_turns_left > 0)
             regime.presidential_election_cooldown_turns_left--;
         const auto prof = regime.active_profile(president_selection);
+        // PREZ-1: tryb wyboru z konstytucji (domyslnie wg profilu), faza kampanii 3 tury.
+        presidential_head_selection =
+            std::clamp(constitution.int_value_of("president_selection", president_selection), 0, 2);
         if (prof.has_presidential_campaign && regime.presidential_election_turns_left <= 3) {
             ensure_presidential_candidates();
+            if (regime.presidential_election_turns_left > 0 &&
+                presidential_head_selection == 0) {
+                presidential_campaign_phase = 4 - std::min(3, regime.presidential_election_turns_left);
+                ensure_player_presidential_candidate();
+            } else {
+                presidential_campaign_phase = 0;
+            }
+        } else if (regime.presidential_election_turns_left <= 0 || presidential_head_selection != 0) {
+            presidential_campaign_phase = 0;
+            if (presidential_head_selection == 1 && prof.has_elections &&
+                regime.presidential_election_turns_left > 0 &&
+                regime.presidential_election_turns_left <= 3) {
+                simulate_presidential_parliamentary_vote(); // zywa linia za/przeciw przed glosem Sejmu
+            }
         }
         if (prof.has_elections && prof.head_kind != d4gse::regime::HeadOfStateKind::MONARCH &&
             regime.presidential_election_turns_left > 0) {
@@ -6165,82 +9593,15 @@ public:
                 run_presidential_election(nullptr, pmsg);
             }
         }
-        if (coalition_pact.active) {
-            coalition_pact.turns_remaining--;
-            coalition_pact.review_countdown--;
-            coalition_pact.joint_votes_total++;
-            if (coalition_friction < 35) coalition_pact.joint_votes_ok++;
-            if (coalition_pact.review_countdown <= 0) {
-                coalition_pact.review_countdown = 4; // G4: przeglad KPI co 4 tury
-                bool hard_ok = true;
-                if (coalition_pact.policy_commitment_id == "__CABINET_MINISTER__") {
-                    hard_ok = false;
-                    for (const auto& sl : cabinet) {
-                        if (sl.party_id == coalition_pact.partner_party_id) { hard_ok = true; break; }
-                    }
-                }
-                if (hard_ok) {
-                    coalition_pact.partner_satisfaction = std::min(100, coalition_pact.partner_satisfaction + 6);
-                    coalition_pact.fulfilled_promises++;
-                } else {
-                    coalition_pact.partner_satisfaction = std::max(0, coalition_pact.partner_satisfaction - 12);
-                }
-                int partner_rel = 50;
-                const Party* partner_ptr = nullptr;
-                for (const auto& p : parties) {
-                    if (p.id == coalition_pact.partner_party_id) { partner_rel = p.relationship; partner_ptr = &p; break; }
-                }
-                const int vote_ratio = coalition_pact.joint_votes_total > 0
-                    ? (coalition_pact.joint_votes_ok * 100 / coalition_pact.joint_votes_total) : 75;
-                if (partner_rel < 42 || coalition_friction > 45 || coalition_pact.partner_satisfaction < 45) {
-                    coalition_friction = std::min(100, coalition_friction + 6);
-                    coalition_pact.partner_satisfaction = std::max(0, coalition_pact.partner_satisfaction - 8);
-                    coalition_pact.last_kpi_note = "KPI 4T: Spadek zaufania (" + std::to_string(vote_ratio) + "% wspolnych glosowan, +6 tarcia).";
-                    status_banner = "PRZEGLAD KOALICJI (4T): Niskie zaufanie partnera " + coalition_pact.partner_name + " (+6 tarcia)!";
-                } else if (vote_ratio >= 70 && coalition_pact.partner_satisfaction >= 60) {
-                    coalition_pact.partner_satisfaction = std::min(100, coalition_pact.partner_satisfaction + 4);
-                    coalition_pact.last_kpi_note = "KPI 4T: Stabilna wspolpraca (" + std::to_string(vote_ratio) + "% glosowan, +4 satysfakcji).";
-                    regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 1);
-                } else {
-                    coalition_pact.last_kpi_note = "KPI 4T: Brak zmian (stabilne " + std::to_string(vote_ratio) + "% wspolnych glosowan).";
-                }
-                // Partner koalicyjny zglasza projekt co 4 tury
-                if (partner_ptr && bills.size() < 10 && !tracked.empty()) {
-                    Bill pb;
-                    pb.bill_id = "COAL-" + partner_ptr->id + "-" + std::to_string(turn);
-                    pb.policy_id = tracked.begin()->first;
-                    pb.title = "[Partner: " + partner_ptr->name + "] Inicjatywa Koalicyjna";
-                    pb.department = "ECONOMY";
-                    pb.type = BillType::AMEND_POLICY;
-                    pb.proposed_turn = turn;
-                    pb.stage = BillStage::VOTING;
-                    pb.proposer_party_id = partner_ptr->id;
-                    pb.ideology = partner_ptr->ideology;
-                    bills.push_back(std::move(pb));
-                }
-                // Spadek satysfakcji < 25% -> zerwanie koalicji i dymisje ministrow
-                if (coalition_pact.partner_satisfaction < 25) {
-                    for (auto& p : parties) {
-                        if (p.id == coalition_pact.partner_party_id) {
-                            p.status = PartyStatus::OPPOSITION;
-                            break;
-                        }
-                    }
-                    for (auto& sl : cabinet) {
-                        if (sl.party_id == coalition_pact.partner_party_id) {
-                            vacate_cabinet_slot(sl);
-                            current_term_stats.minister_resignations++;
-                        }
-                    }
-                    status_banner = "KRYZYS KOALICYJNY: " + coalition_pact.partner_name + " zerwal koalicje (satysfakcja < 25%)!";
-                    coalition_pact.active = false;
-                }
-            }
-            if (coalition_pact.turns_remaining <= 0) {
-                coalition_pact.active = false;
-                status_banner = "Wygasl Pakt Koalicyjny z " + coalition_pact.partner_name + ".";
-            }
-        }
+        if (coalition_pact.active)
+            tick_pact(coalition_pact);
+        for (auto& xp : partner_pacts) tick_pact(xp);
+        partner_pacts.erase(
+            std::remove_if(partner_pacts.begin(), partner_pacts.end(),
+                [](const CoalitionPact& pc) { return !pc.active; }),
+            partner_pacts.end());
+        if (!coalition_pact.active)
+            promote_first_extra_pact();
         for (auto& iq : inquiries) {
             if (!iq.active || iq.concluded) continue;
             iq.turns_left--;
@@ -6296,12 +9657,12 @@ public:
                                 current_term_stats.minister_resignations++;
                             }
                         }
-                        if (coalition_pact.active && coalition_pact.partner_party_id == p.id)
-                            coalition_pact.active = false;
+                        deactivate_pact_for(p.id);
                         break;
                     }
                 }
                 status_banner = "ULTIMATUM KOALICYJNE WYGASLO! " + active_demand.party_name + " opuscila koalicje!";
+                record_coalition_activity(status_banner);
                 active_demand = CoalitionDemand{};
                 save_state();
             }
@@ -6344,10 +9705,100 @@ public:
         active_demand.policy_id = best_lp->name;
         active_demand.policy_title_pl = policy_title(best_lp->name);
         active_demand.policy_ptr = best_lp->ptr;
+        active_demand.current_slider = std::clamp(best_lp->val, 0.0f, 1.0f);
         active_demand.is_repeal = want_repeal;
         active_demand.target_slider = want_repeal ? std::max(0.10f, best_lp->val - 0.30f) : 0.65f;
         active_demand.turns_remaining = 3;
-        status_banner = "ULTIMATUM KOALICYJNE: " + partner.name + " zada: " + active_demand.policy_title_pl + "!";
+        active_demand.countered = false;
+        status_banner = "KOALICJANT NALEGA: " + partner.name + " zada: " + active_demand.policy_title_pl +
+                        " (3 tury; projekt trafil do Sejmu)!";
+        record_coalition_activity(status_banner);
+        // Koalicjant sam zglasza swoj projekt do Sejmu
+        if (bills.size() < 10) {
+            Bill db;
+            db.bill_id = "COAL-DEMAND-" + partner.id + "-" + std::to_string(turn);
+            db.policy_id = best_lp->name;
+            db.title = (want_repeal ? "[Naleganie: " : "[Naleganie: ") + partner.name + "] " +
+                       (want_repeal ? "Cofnij: " : "Wprowadz: ") + active_demand.policy_title_pl;
+            db.department = "ECONOMY";
+            db.type = BillType::AMEND_POLICY;
+            db.proposed_turn = turn;
+            db.stage = BillStage::VOTING;
+            db.proposer_party_id = partner.id;
+            db.ideology = partner.ideology;
+            bills.push_back(std::move(db));
+        }
+        save_state();
+        return true;
+    }
+
+    bool counter_coalition_demand(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        CoalitionPact* dm_pact = active_demand.active ? pact_for_party(active_demand.party_id) : nullptr;
+        if (!active_demand.active) {
+            out_msg = "Brak aktywnego ultimatum do kontroferty.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (active_demand.countered) {
+            out_msg = "Kontroferta w tym ultimatum zostala juz wykorzystana.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge.get_pc() < 3.0f) {
+            out_msg = "Kontroferta koalicyjna wymaga 3 PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (active_demand.policy_ptr == 0) {
+            auto it = tracked.find(active_demand.policy_id);
+            if (it != tracked.end()) active_demand.policy_ptr = it->second.ptr;
+        }
+        if (active_demand.policy_ptr == 0) {
+            out_msg = "Nie mozna zlozyc kontroferty: polityka nie jest dostepna w aktywnej symulacji.";
+            status_banner = out_msg;
+            return false;
+        }
+
+        int partner_relationship = 50;
+        Party* partner = nullptr;
+        for (auto& party : parties) {
+            if (party.id == active_demand.party_id) {
+                partner_relationship = party.relationship;
+                partner = &party;
+                break;
+            }
+        }
+        const int acceptance_pct = std::clamp(
+            45 + partner_relationship / 4 + (dm_pact ? dm_pact->partner_satisfaction : 60) / 10 - coalition_friction / 4,
+            15, 85);
+        uint32_t roll = 2166136261u ^ campaign_seed ^ static_cast<uint32_t>(turn * 16777619);
+        for (unsigned char ch : active_demand.policy_id) {
+            roll ^= ch;
+            roll *= 16777619u;
+        }
+        const float counter_target = (active_demand.current_slider + active_demand.target_slider) * 0.5f;
+        bridge.spend_pc(3.0f);
+        active_demand.countered = true;
+        if (static_cast<int>(roll % 100u) < acceptance_pct) {
+            bridge.write_policy_targ(active_demand.policy_ptr, counter_target);
+            bridge.write_policy_val(active_demand.policy_ptr, counter_target);
+            bridge.write_policy_imp(active_demand.policy_ptr, 1.0f);
+            if (dm_pact) dm_pact->partner_satisfaction = std::min(100, dm_pact->partner_satisfaction + 5);
+            coalition_friction = std::max(0, coalition_friction - 2);
+            if (partner) partner->relationship = std::min(100, partner->relationship + 3);
+            out_msg = "Partner przyjal kontrofertę (" + std::to_string(acceptance_pct) +
+                "% szans): wdrozono lagodniejszy wariant polityki (-3 PC).";
+            record_coalition_activity(out_msg);
+            active_demand = CoalitionDemand{};
+        } else {
+            if (dm_pact) dm_pact->partner_satisfaction = std::max(0, dm_pact->partner_satisfaction - 5);
+            coalition_friction = std::min(100, coalition_friction + 3);
+            out_msg = "Partner odrzucil kontrofertę (" + std::to_string(acceptance_pct) +
+                "% szans); pierwotne ultimatum pozostaje aktywne (-3 PC).";
+            record_coalition_activity(out_msg);
+        }
+        status_banner = out_msg;
+        bridge.refresh_top_strip();
         save_state();
         return true;
     }
@@ -6358,11 +9809,18 @@ public:
             return false;
         }
         if (accept) {
-            if (active_demand.policy_ptr != 0) {
-                bridge.write_policy_targ(active_demand.policy_ptr, active_demand.target_slider);
-                bridge.write_policy_val(active_demand.policy_ptr, active_demand.target_slider);
-                bridge.write_policy_imp(active_demand.policy_ptr, 1.0f);
+            if (active_demand.policy_ptr == 0) {
+                auto it = tracked.find(active_demand.policy_id);
+                if (it != tracked.end()) active_demand.policy_ptr = it->second.ptr;
             }
+            if (active_demand.policy_ptr == 0) {
+                out_msg = "Nie mozna spelnic ultimatum: polityka nie jest dostepna w aktywnej symulacji.";
+                status_banner = out_msg;
+                return false;
+            }
+            bridge.write_policy_targ(active_demand.policy_ptr, active_demand.target_slider);
+            bridge.write_policy_val(active_demand.policy_ptr, active_demand.target_slider);
+            bridge.write_policy_imp(active_demand.policy_ptr, 1.0f);
             for (auto& p : parties) {
                 if (p.id == active_demand.party_id) {
                     p.whip_authority = std::min(1.0f, p.whip_authority + 0.08f);
@@ -6370,6 +9828,7 @@ public:
                 }
             }
             out_msg = "Spelniono zadanie koalicjanta (" + active_demand.party_name + "): " + active_demand.policy_title_pl + ".";
+            record_coalition_activity(out_msg);
             active_demand = CoalitionDemand{};
             status_banner = out_msg;
             bridge.refresh_top_strip();
@@ -6385,13 +9844,13 @@ public:
                         current_term_stats.minister_resignations++;
                     }
                 }
-                if (coalition_pact.active && coalition_pact.partner_party_id == p.id)
-                    coalition_pact.active = false;
+                deactivate_pact_for(p.id);
                 break;
             }
         }
         coalition_friction += 2;
         out_msg = "Odrzucono ultimatum! " + active_demand.party_name + " opuscila koalicje.";
+        record_coalition_activity(out_msg);
         active_demand = CoalitionDemand{};
         status_banner = out_msg;
         bridge.refresh_top_strip();
@@ -6518,6 +9977,503 @@ public:
             {"P2", "Utrzymac niezaleznosc lub kontrole instytucji", "AntiCorruptionBureau", false},
             {"P3", "Zrealizowac sztandarowy projekt spoleczny", "SocialWelfareSafetyNet", false},
         };
+        // B1/S3: metadane obietnic - tura zlozenia i nazwa manifestu gry (nazwa
+        // wyswietlana polityki, nie wewnetrzne id moda).
+        for (auto& pl : pledges) {
+            pl.turn_created = turn;
+            pl.game_pledge_name = policy_title(pl.policy_id);
+        }
+        init_government_management();
+    }
+
+    static const char* ministry_name_pl(int idx) {
+        static const char* names[15] = {
+            "Finanse", "Gospodarka i Przemysl", "Zdrowie", "Edukacja", "Sprawy Wewnetrzne",
+            "Sprawiedliwosc", "Obrona Narodowa", "Sprawy Zagraniczne", "Infrastruktura",
+            "Energia", "Srodowisko", "Praca i Polityka Spoleczna", "Rolnictwo",
+            "Cyfryzacja", "Rozwoj Regionalny"
+        };
+        return names[std::clamp(idx, 0, 14)];
+    }
+
+    static const char* ministry_cabinet_key(int idx) {
+        static const char* keys[15] = {
+            "TAX", "ECONOMY", "WELFARE", "PUBLICSERVICES", "LAWANDORDER", "LAWANDORDER",
+            "", "FOREIGNPOLICY", "TRANSPORT", "ECONOMY", "TRANSPORT", "WELFARE",
+            "", "ECONOMY", "TRANSPORT"
+        };
+        return keys[std::clamp(idx, 0, 14)];
+    }
+
+    static const char* president_agenda_name_pl(int idx) {
+        static const char* names[7] = {
+            "Jednosc narodowa", "Rozwoj gospodarczy", "Obronnosc i bezpieczenstwo",
+            "Stabilnosc konstytucyjna", "Wspolpraca miedzynarodowa",
+            "Rozwoj spoleczny", "Antykorupcja"
+        };
+        return names[std::clamp(idx, 0, 6)];
+    }
+
+    int find_cabinet_slot_by_key(const std::string& key) const {
+        for (size_t i = 0; i < cabinet.size(); ++i)
+            if (cabinet[i].key == key) return static_cast<int>(i);
+        return -1;
+    }
+
+    void init_government_management() {
+        if (ministries_seeded) return;
+        static const int shares[15] = {12, 10, 9, 8, 7, 4, 7, 5, 8, 6, 4, 9, 4, 3, 4};
+        for (int i = 0; i < 15; ++i) {
+            ministries[static_cast<size_t>(i)].id = "MIN_" + std::to_string(i);
+            ministries[static_cast<size_t>(i)].name_pl = ministry_name_pl(i);
+            ministries[static_cast<size_t>(i)].budget_share = shares[i];
+            ministries[static_cast<size_t>(i)].capacity = 50 + (i * 7) % 21;
+            ministries[static_cast<size_t>(i)].performance = 45 + (i * 11) % 26;
+            ministries[static_cast<size_t>(i)].corruption_risk = 18 + (i * 13) % 34;
+            ministries[static_cast<size_t>(i)].minister_slot = find_cabinet_slot_by_key(ministry_cabinet_key(i));
+            ministries[static_cast<size_t>(i)].pending_decision_pl =
+                i == 0 ? "Przeglad dochodow i reguly fiskalnej" :
+                (i == 9 ? "Miks energetyczny i rezerwy" :
+                 (i == 2 ? "Program zdrowotny" : "Biezaca decyzja resortowa"));
+        }
+        programme_targets = {
+            {"PT_GDP", "Wzrost gospodarczy", "gdp", 100.0f, 0.0f, 0.0f, false, 0, 0},
+            {"PT_HEALTH", "Ochrona zdrowia", "health_budget", 15.0f, 0.0f, 0.0f, false, 0, 2},
+            {"PT_EDU", "Edukacja", "edu_budget", 12.0f, 0.0f, 0.0f, false, 0, 3},
+            {"PT_IND", "Rozwoj przemyslu", "industry", 90.0f, 0.0f, 0.0f, false, 0, 1},
+            {"PT_INFRA", "Infrastruktura", "infra", 90.0f, 0.0f, 0.0f, false, 0, 8},
+            {"PT_SEC", "Bezpieczenstwo publiczne", "security", 90.0f, 0.0f, 0.0f, false, 0, 4},
+            {"PT_ENERGY", "Niezaleznosc energetyczna", "energy", 90.0f, 0.0f, 0.0f, false, 0, 9},
+            {"PT_FISCAL", "Dyscyplina fiskalna", "deficit", 85.0f, 0.0f, 0.0f, false, 0, 0},
+        };
+        government_plan = GovernmentPlan{};
+        government_plan.note_pl = "Brak aktywnego planu wieloletniego.";
+        ministries_seeded = true;
+    }
+
+    float programme_metric_value(const std::string& key) const {
+        if (key == "gdp") return economy.d4_gdp * 100.0f;
+        if (key == "health_budget") return economy.budget_alloc_pct[0];
+        if (key == "edu_budget") return economy.budget_alloc_pct[1];
+        if (key == "industry") return static_cast<float>(economy.sectors_12[0]);
+        if (key == "infra") return static_cast<float>(economy.sectors_12[2]);
+        if (key == "security") return static_cast<float>(regime.regime_stability);
+        if (key == "energy") return (static_cast<float>(economy.sectors[1]) + economy.resources[1]) * 0.5f;
+        if (key == "deficit") return std::clamp(100.0f - std::fabs(economy.forecast_deficit_pct) * 4.0f, 0.0f, 100.0f);
+        return 0.0f;
+    }
+
+    void step_government_management(int turn) {
+        init_government_management();
+        (void)turn;
+        // Resorty: budzet, kadry, wyniki, korupcja.
+        for (int i = 0; i < 15; ++i) {
+            auto& m = ministries[static_cast<size_t>(i)];
+            int budget_pct = m.budget_share;
+            if (i == 0) budget_pct += static_cast<int>(economy.budget_alloc_pct[0] * 0.2f);
+            if (i == 2) budget_pct = static_cast<int>(economy.budget_alloc_pct[0]);
+            if (i == 3) budget_pct = static_cast<int>(economy.budget_alloc_pct[1]);
+            if (i == 7) budget_pct = static_cast<int>(economy.budget_alloc_pct[2] * 0.7f);
+            if (i == 9) budget_pct = static_cast<int>(economy.budget_alloc_pct[5]);
+            if (i == 8) budget_pct = static_cast<int>(economy.budget_alloc_pct[4]);
+            m.budget_share = std::clamp(budget_pct, 1, 30);
+            const bool funded = m.budget_share >= 6;
+            m.capacity = std::clamp(m.capacity + (funded ? 1 : -2), 0, 100);
+            if (m.minister_slot < 0 || m.minister_slot >= static_cast<int>(cabinet.size()))
+                m.minister_slot = find_cabinet_slot_by_key(ministry_cabinet_key(i));
+            int comp = 50;
+            if (m.minister_slot >= 0 && m.minister_slot < static_cast<int>(cabinet.size())) {
+                const auto& slot = cabinet[static_cast<size_t>(m.minister_slot)];
+                if (slot.party_id != "WAKAT" && !slot.minister_name.empty())
+                    comp = slot.competence;
+                else
+                    comp = 20;
+            }
+            m.performance = std::clamp(static_cast<int>(m.capacity * 0.45f + comp * 0.35f
+                + (100 - m.corruption_risk) * 0.20f), 0, 100);
+            if (m.performance < 40) m.corruption_risk = std::clamp(m.corruption_risk + 1, 0, 100);
+            else m.corruption_risk = std::clamp(m.corruption_risk - (m.capacity > 70 ? 1 : 0), 0, 100);
+            m.active_programmes = 0;
+            for (const auto& t : programme_targets)
+                if (t.linked_ministry == i) ++m.active_programmes;
+        }
+        // Cele programu: postep z realnych metryk, ukonczenie po 2 turach spelnienia.
+        if (!programme_targets.empty()) {
+            for (auto& target : programme_targets) {
+                target.current_value = programme_metric_value(target.metric_key);
+                target.progress_pct = std::clamp(target.current_value / std::max(1.0f, target.target_value) * 100.0f, 0.0f, 100.0f);
+                if (target.progress_pct >= 99.5f) {
+                    ++target.turns_satisfied;
+                    if (target.turns_satisfied >= 2) target.completed = true;
+                } else {
+                    target.turns_satisfied = 0;
+                }
+            }
+        }
+        // Plan wieloletni.
+        if (government_plan.active) {
+            ++government_plan.turns_elapsed;
+            government_plan.progress_pct = std::clamp(
+                government_plan.progress_pct + (government_plan.funding_pct >= 20 ? 4.0f : 1.5f), 0.0f, 100.0f);
+            if (government_plan.progress_pct >= 25.0f && government_plan.milestones_done < 1) ++government_plan.milestones_done;
+            if (government_plan.progress_pct >= 60.0f && government_plan.milestones_done < 2) ++government_plan.milestones_done;
+            if (government_plan.progress_pct >= 95.0f && government_plan.milestones_done < 3) ++government_plan.milestones_done;
+            if (government_plan.turns_elapsed >= government_plan.horizon_turns) government_plan.active = false;
+        }
+        // Prezydent: wplywy nieformalne i relacje.
+        const auto& pres = regime.institutions[5];
+        president_influence = std::clamp(static_cast<int>(pres.loyalty * 0.45f + regime.regime_legitimacy * 0.30f
+            + president_relations[5] * 0.15f + president_relations[1] * 0.10f
+            - regime.exec_conflict.head_vs_sejm * 0.10f), 0, 100);
+        if (president_agenda_cooldown > 0) --president_agenda_cooldown;
+        if (president_informal_cooldown > 0) --president_informal_cooldown;
+        static const int agenda_target[7] = {5, 5, 3, 2, 6, 5, 1};
+        static const int agenda_opposed[7] = {0, 4, 5, 4, 2, 2, 5};
+        const int ag = std::clamp(president_agenda, 0, 6);
+        president_relations[static_cast<size_t>(agenda_target[ag])] =
+            std::clamp(president_relations[static_cast<size_t>(agenda_target[ag])] + 1, 0, 100);
+        president_relations[static_cast<size_t>(agenda_opposed[ag])] =
+            std::clamp(president_relations[static_cast<size_t>(agenda_opposed[ag])] - 1, 0, 100);
+        if (ag == 1) economy.d4_gdp = std::min(1.0f, economy.d4_gdp + 0.001f);
+        else if (ag == 2) regime.coup_risk = std::max(0, regime.coup_risk - 1);
+        else if (ag == 3) regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 1);
+        else if (ag == 4) economy.trade_balance_pct = std::min(14.0f, economy.trade_balance_pct + 0.05f);
+        else if (ag == 6) regime.institutions[1].legitimacy = std::min(100, regime.institutions[1].legitimacy + 1);
+        // Relacje dryfuja ku baseline zaleznie od konfliktu.
+        for (int i = 0; i < 7; ++i)
+            if (i != agenda_target[ag] && i != agenda_opposed[ag]) {
+                int baseline = (i == 2) ? 55 : 60;
+                if (president_relations[static_cast<size_t>(i)] > baseline)
+                    --president_relations[static_cast<size_t>(i)];
+            }
+        courts.refresh_metrics(turn);
+        economy.recalc_revenues();
+        economy.recompute_forecast();
+    }
+
+    bool run_gov_ministry_action(int slot, int kind, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        init_government_management();
+        if (slot < 0 || slot >= 15) return false;
+        auto& m = ministries[static_cast<size_t>(slot)];
+        int cost = kind == 0 ? 1 : (kind == 1 ? 2 : (kind == 2 ? 2 : 3));
+        if (bridge && bridge->get_pc() < static_cast<float>(cost)) {
+            out_msg = "Za malo PC na dzialanie resortu (potrzeba " + std::to_string(cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(cost));
+        if (kind == 0) {
+            int donor = -1, best = 0;
+            for (int i = 0; i < 15; ++i) {
+                if (i == slot) continue;
+                if (ministries[static_cast<size_t>(i)].budget_share > best) {
+                    best = ministries[static_cast<size_t>(i)].budget_share;
+                    donor = i;
+                }
+            }
+            if (donor < 0) return false;
+            ++m.budget_share;
+            --ministries[static_cast<size_t>(donor)].budget_share;
+            m.capacity = std::clamp(m.capacity + 2, 0, 100);
+            out_msg = "Zwiekszono budzet resortu " + m.name_pl + " kosztem " +
+                      ministries[static_cast<size_t>(donor)].name_pl + " (-1 PC).";
+        } else if (kind == 1) {
+            m.corruption_risk = std::clamp(m.corruption_risk - 8, 0, 100);
+            m.performance = std::clamp(m.performance + 3, 0, 100);
+            out_msg = "Audyt resortu " + m.name_pl + ": -8 ryzyka korupcji, +3 wyniku (-2 PC).";
+            if (m.corruption_risk > 55 && (slot + turn) % 3 == 0) {
+                m.pending_decision_pl = "Wykryto nieprawidlowosci — decyzja o dymisji";
+                out_msg += " Ujawniono nieprawidlowosci.";
+            }
+        } else if (kind == 2) {
+            m.capacity = std::clamp(m.capacity + 6, 0, 100);
+            m.performance = std::clamp(m.performance + 4, 0, 100);
+            out_msg = "Dokształcenie kadr resortu " + m.name_pl + ": +6 kadr, +4 wyniku (-2 PC).";
+        } else {
+            m.performance = std::clamp(m.performance + 8, 0, 100);
+            ++m.active_programmes;
+            out_msg = "Uruchomiono program resortowy " + m.name_pl + ": +8 wyniku (-3 PC).";
+        }
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool run_gov_plan_action(int kind, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        init_government_management();
+        if (kind == 0) {
+            government_plan.horizon_turns = government_plan.horizon_turns == 8 ? 12 :
+                (government_plan.horizon_turns == 12 ? 16 : 8);
+            out_msg = "Horyzont planu: " + std::to_string(government_plan.horizon_turns) + " tur.";
+        } else if (kind == 1) {
+            government_plan.main_goal = (government_plan.main_goal + 1) % 8;
+            out_msg = government_plan.main_goal < static_cast<int>(programme_targets.size())
+                ? "Cel glowny planu: " + programme_targets[static_cast<size_t>(government_plan.main_goal)].name_pl + "."
+                : "Zmieniono cel glowny planu.";
+        } else if (kind == 2) {
+            if (bridge && bridge->get_pc() < 2.0f) {
+                out_msg = "Dofinansowanie planu wymaga 2 PC.";
+                status_banner = out_msg;
+                return false;
+            }
+            if (bridge) bridge->spend_pc(2.0f);
+            government_plan.funding_pct = std::clamp(government_plan.funding_pct + 5, 5, 50);
+            government_plan.active = true;
+            out_msg = "Dofinansowano plan wieloletni do " + std::to_string(government_plan.funding_pct) + "% (-2 PC).";
+        } else {
+            char buf[160];
+            std::snprintf(buf, sizeof(buf), "Plan: %d/%d tur, postep %.0f%%, kamienie: %d/3.",
+                          government_plan.turns_elapsed, government_plan.horizon_turns,
+                          government_plan.progress_pct, government_plan.milestones_done);
+            out_msg = std::string(buf);
+        }
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool run_gov_crisis_action(int kind, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        const int cost = kind == 0 ? 2 : (kind == 1 ? 2 : 3);
+        if (bridge && bridge->get_pc() < static_cast<float>(cost)) {
+            out_msg = "Za malo PC na reakcje kryzysowa.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(cost));
+        if (kind == 0) {
+            regime.revolution_risk = std::max(0, regime.revolution_risk - 12);
+            coalition_friction = std::max(0, coalition_friction - 8);
+            regime.pm_approval = std::min(100, regime.pm_approval + 5);
+            out_msg = "Reakcja negocjacyjna: -12 ryzyka protestow, -8 tarcia koalicji.";
+        } else if (kind == 1) {
+            economy.budget_balance_pct = std::min(9.0f, economy.budget_balance_pct + 1.2f);
+            regime.pm_approval = std::max(0, regime.pm_approval - 6);
+            out_msg = "Reakcja oszczednosciowa: +1,2 pkt bilansu, -6 zaufania premiera.";
+        } else {
+            economy.d4_gdp = std::min(1.0f, economy.d4_gdp + 0.01f);
+            economy.budget_balance_pct = std::max(-16.0f, economy.budget_balance_pct - 0.9f);
+            regime.revolution_risk = std::min(100, regime.revolution_risk + 4);
+            out_msg = "Reakcja stymulacyjna: +1 pkt PKB, -0,9 pkt bilansu, +4 ryzyka.";
+        }
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool run_pres_agenda_action(int dir, std::string& out_msg) {
+        if (president_agenda_cooldown > 0) {
+            out_msg = "Agenda zmieniana zbyt czesto (cooldown " +
+                      std::to_string(president_agenda_cooldown) + " t).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (regime.presidential_model() == d4gse::regime::PresidentialModel::PARLIAMENTARY) {
+            out_msg = "W modelu parlamentarnym agenda glowy panstwa ma tylko wymiar nieformalny.";
+        } else {
+            out_msg = "Zmieniono agende prezydencka.";
+        }
+        president_agenda = ((president_agenda + dir) % 7 + 7) % 7;
+        president_agenda_cooldown = 2;
+        status_banner = out_msg + " Priorytet: " + president_agenda_name_pl(president_agenda) + ".";
+        save_state();
+        return true;
+    }
+
+    bool run_pres_informal_action(int kind, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        if (president_informal_cooldown > 0) {
+            out_msg = "Wplyw nieformalny odnowi sie za " + std::to_string(president_informal_cooldown) + " t.";
+            status_banner = out_msg;
+            return false;
+        }
+        const int cost = kind == 0 ? 1 : (kind == 3 ? 2 : 1);
+        if (bridge && bridge->get_pc() < static_cast<float>(cost)) {
+            out_msg = "Za malo PC na wplyw nieformalny.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(cost));
+        if (kind == 0) {
+            regime.institutions[0].loyalty = std::min(100, regime.institutions[0].loyalty + 3);
+            president_relations[1] = std::clamp(president_relations[1] + 3, 0, 100);
+            economy.budget_balance_pct = std::min(8.0f, economy.budget_balance_pct + 0.05f);
+            out_msg = "Prezydent poparl legislacje rzadu (+3 relacji z parlamentem).";
+        } else if (kind == 1) {
+            coalition_friction = std::max(0, coalition_friction - 6);
+            president_relations[0] = std::clamp(president_relations[0] + 5, 0, 100);
+            out_msg = "Apel o kompromis: -6 tarcia koalicji, +5 relacji z premierem.";
+        } else if (kind == 2) {
+            president_relations[5] = std::clamp(president_relations[5] + 4, 0, 100);
+            president_influence = std::clamp(president_influence + 3, 0, 100);
+            out_msg = "Promocja priorytetu narodowego: +4 relacji ze spoleczenstwem.";
+        } else {
+            if (!regime.exec_conflict.cohabitation_active) {
+                out_msg = "Mediacja mozliwa tylko przy kohabitacji.";
+                status_banner = out_msg;
+                return false;
+            }
+            regime.exec_conflict.head_vs_pm = std::max(0, regime.exec_conflict.head_vs_pm - 8);
+            regime.exec_conflict.head_vs_sejm = std::max(0, regime.exec_conflict.head_vs_sejm - 5);
+            president_relations[0] = std::clamp(president_relations[0] + 3, 0, 100);
+            out_msg = "Mediacja prezydencka: -8 konfliktu z premierem, -5 z Sejmem.";
+        }
+        president_informal_cooldown = 2;
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool run_court_reform_action(int kind, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        static const int costs[5] = {3, 4, 5, 4, 3};
+        if (kind < 0 || kind > 4) return false;
+        const int cost = costs[kind];
+        if (bridge && bridge->get_pc() < static_cast<float>(cost)) {
+            out_msg = "Za malo PC na reforme wymiaru sprawiedliwosci (potrzeba " +
+                      std::to_string(cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(cost));
+        courts.apply_reform(kind);
+        courts.refresh_metrics(turn);
+        static const char* names[5] = {
+            "Finansowanie sadow", "Cyfryzacja sadow", "Reforma nominacji",
+            "Program antykorupcyjny", "Organizacja sadow"
+        };
+        out_msg = std::string("Reforma: ") + names[kind] + " (-" + std::to_string(cost) + " PC).";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool run_court_enforce_action(d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        if (bridge && bridge->get_pc() < 2.0f) {
+            out_msg = "Egzekucja wyroku wymaga 2 PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        int target = -1;
+        for (size_t i = 0; i < courts.docket.size(); ++i) {
+            if (courts.docket[i].enforcement_status == 3) { target = static_cast<int>(i); break; }
+        }
+        if (target < 0) {
+            for (size_t i = 0; i < courts.docket.size(); ++i) {
+                const auto& c = courts.docket[i];
+                if (static_cast<int>(c.status) >= 2 && c.enforcement_status == 0 && c.verdict != 0) {
+                    target = static_cast<int>(i); break;
+                }
+            }
+        }
+        if (target < 0) {
+            out_msg = "Brak wyrokow oczekujacych na egzekucje.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(2.0f);
+        auto& c = courts.docket[static_cast<size_t>(target)];
+        c.enforcement_status = 1;
+        courts.enforced_verdicts = std::max(0, courts.enforced_verdicts) + 1;
+        courts.ignored_verdicts = std::max(0, courts.ignored_verdicts - 1);
+        courts.compliance_rate = std::clamp(courts.compliance_rate + 4.0f, 0.0f, 100.0f);
+        courts.public_trust = std::clamp(courts.public_trust + 2.0f, 0.0f, 100.0f);
+        courts.institutional_integrity = std::clamp(courts.institutional_integrity + 3.0f, 0.0f, 100.0f);
+        economy.trade_balance_pct = std::min(14.0f, economy.trade_balance_pct + 0.05f);
+        out_msg = "Wyegzekwowano wyrok " + c.id + ": +4 zgodnosci, +2 zaufania (-2 PC).";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool run_econ_revenue_action(int idx, int dir, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        if (idx < 0 || idx >= d4gse::econ::kRevenueSourceCount) return false;
+        if (economy.fiscal_rule_cooldown > 0) {
+            out_msg = "Zmiana stawki mozliwa za " + std::to_string(economy.fiscal_rule_cooldown) + " tur.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge && bridge->get_pc() < 1.0f) {
+            out_msg = "Zmiana stawki podatkowej wymaga 1 PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (!economy.adjust_revenue_rate(idx, static_cast<float>(dir))) {
+            out_msg = "Stawka na granicy zakresu.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(1.0f);
+        char buf[192];
+        std::snprintf(buf, sizeof(buf), "%s: %.0f%% -> %.1f mld. Regula fiskalna: cooldown 2 t.",
+                      d4gse::econ::EconomyEngine::revenue_source_name(idx),
+                      economy.revenue_rates[static_cast<size_t>(idx)],
+                      economy.revenue_mld[static_cast<size_t>(idx)]);
+        out_msg = buf;
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool run_econ_policy_action(int kind, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        const int cost = (kind == 3 || kind == 4) ? 2 : 1;
+        if (bridge && bridge->get_pc() < static_cast<float>(cost)) {
+            out_msg = "Za malo PC na zmiane polityki (potrzeba " + std::to_string(cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(cost));
+        if (kind == 0) {
+            economy.cycle_min_wage(1);
+            out_msg = "Placa minimalna: indeks " + std::to_string(economy.policy.min_wage_index) + ".";
+        } else if (kind == 1) {
+            economy.cycle_labour_regulation(1);
+            static const char* lab[3] = {"elastyczna", "standardowa", "ochronna"};
+            out_msg = std::string("Regulacja pracy: ") + lab[std::clamp(economy.policy.labour_regulation, 0, 2)] + ".";
+        } else if (kind == 2) {
+            economy.cycle_renewable_share(1);
+            out_msg = "OZE: " + std::to_string(economy.policy.renewable_share) + "%, zaleznosc importowa: " +
+                      std::to_string(economy.policy.energy_import_dependency) + "%.";
+        } else if (kind == 3) {
+            economy.cycle_fiscal_stance();
+            static const char* st[3] = {"konsolidacja", "neutralna", "stymulacja"};
+            out_msg = std::string("Polityka fiskalna: ") +
+                      st[static_cast<int>(economy.policy.stance) + 1] + ".";
+        } else if (kind == 4) {
+            economy.cycle_fiscal_rule();
+            out_msg = std::string("Regula fiskalna: ") +
+                      d4gse::econ::EconomyEngine::fiscal_rule_name_pl(economy.fiscal_rule) + ".";
+        } else {
+            out_msg = "Nieznana polityka.";
+            status_banner = out_msg;
+            return false;
+        }
+        economy.recalc_revenues();
+        economy.recompute_forecast();
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool ministerial_policy_effect(const std::string& department, std::string& neuron, float& delta) const {
+        static const std::map<std::string, std::string> department_neurons = {
+            {"TAX", "Capitalist"},
+            {"ECONOMY", "GDP"},
+            {"WELFARE", "TradeUnionist"},
+            {"FOREIGNPOLICY", "ForeignRelations"},
+            {"TRANSPORT", "WorkerProductivity"},
+            {"LAWANDORDER", "Stability"},
+            {"PUBLICSERVICES", "Stability"},
+        };
+        const auto group = department_neurons.find(department);
+        if (group == department_neurons.end()) return false;
+        const auto minister = std::find_if(cabinet.begin(), cabinet.end(), [&](const CabinetSlot& slot) {
+            return slot.key == department && slot.mp_index >= 0 && !slot.minister_name.empty();
+        });
+        if (minister == cabinet.end()) return false;
+        const int effective_competence = std::clamp(
+            minister->competence - (minister->scandal_active ? 20 : 0), 0, 100);
+        delta = std::clamp(static_cast<float>(effective_competence - 50) * 0.0004f, -0.02f, 0.02f);
+        if (std::fabs(delta) < 0.0001f) return false;
+        neuron = group->second;
+        return true;
     }
 
     bool resolve_judicial_block(bool ignore_court, d4gse::engine::GameBridge& bridge, std::string& out_msg, bool& out_apply_ram) {
@@ -6550,13 +10506,22 @@ public:
         return true;
     }
 
+    // P2H.2: art. A10 ("Weto konstytucyjne 2/3") umozliwia odrzucenie weta absolutnego.
+    bool absolute_veto_override_enabled() const {
+        return std::fabs(constitution.value_of("veto_threshold", 0.60f) - 0.66f) < 0.005f;
+    }
+
     bool resolve_exec_veto(bool veto, d4gse::engine::GameBridge& bridge, std::string& out_msg, bool& out_apply_ram) {
         out_apply_ram = false;
         if (!pending_exec_veto.active) return false;
+        // P2H.2: art. A10 ("Weto konstytucyjne 2/3") umozliwia odrzucenie takze
+        // weta absolutnego — progiem 2/3 zamiast blokady.
+        const bool absolute_override = (regime.veto_power == 2) && absolute_veto_override_enabled();
         if (!veto) {
             out_apply_ram = true;
             out_msg = "Glowa Panstwa podpisala ustawe: " + pending_exec_veto.bill.title + ".";
             status_banner = out_msg;
+            record_presidential_decision(out_msg);
             save_state();
             return true;
         }
@@ -6576,16 +10541,18 @@ public:
         ov.gov_stance = ov.is_opposition_bill ? VoteChoice::AGAINST : VoteChoice::FOR;
         const std::string veto_why = pending_exec_veto.summary;
         pending_exec_veto.active = false;
-        if (regime.veto_power == 2) {
+        if (regime.veto_power == 2 && !absolute_override) {
             out_msg = "WETO ABSOLUTNE! " + veto_why;
         } else {
-            MajorityRule override_rule = (regime.veto_threshold >= 0.66f) ? MajorityRule::TWO_THIRDS
-                                                                         : MajorityRule::THREE_FIFTHS;
+            MajorityRule override_rule = (regime.veto_power == 2 || regime.veto_threshold >= 0.66f)
+                                             ? MajorityRule::TWO_THIRDS
+                                             : MajorityRule::THREE_FIFTHS;
             const char* rule_txt = (override_rule == MajorityRule::TWO_THIRDS) ? "2/3" : "3/5";
             ov.title = std::string("[Odrzucenie Weta ") + rule_txt + "] " + ov.title;
             ov.stage = BillStage::VOTING;
             ov.proposed_turn = turn;
             bills.push_back(std::move(ov));
+            ++veto_override_attempts;
             out_msg = "WETO PRZEKAZANE DO SEJMU (" + std::string(rule_txt) + "): zaglosuj w zakladce USTAWY. " + veto_why;
         }
         status_banner = out_msg;
@@ -6659,6 +10626,64 @@ public:
         coalition_friction = std::min(100, coalition_friction + 3);
         out_msg = "Odwołano ministra: " + slot.title_pl + " (Wakat).";
         status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool reshuffle_cabinet_minister(size_t slot_idx, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        if (slot_idx >= cabinet.size()) {
+            out_msg = "Nieprawidlowy resort do rekonstrukcji.";
+            status_banner = out_msg;
+            return false;
+        }
+        CabinetSlot& slot = cabinet[slot_idx];
+        if (slot.party_id.empty() || slot.party_id == "WAKAT" || slot.mp_index < 0) {
+            out_msg = "Obsadz najpierw wakat w tym resorcie.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge && bridge->get_pc() < 3.0f) {
+            out_msg = "Rekonstrukcja teki wymaga 3 PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        auto candidate = mps.end();
+        for (auto it = mps.begin(); it != mps.end(); ++it) {
+            if (it->party_id != slot.party_id || it->index == slot.mp_index || it->is_minister) continue;
+            const bool assigned = std::any_of(cabinet.begin(), cabinet.end(), [&](const CabinetSlot& other) {
+                return &other != &slot && other.mp_index == it->index;
+            });
+            if (assigned) continue;
+            if (candidate == mps.end() || it->loyalty > candidate->loyalty) candidate = it;
+        }
+        if (candidate == mps.end()) {
+            out_msg = "Brak wolnego posla tej partii do obsadzenia teki.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(3.0f);
+        const int old_competence = slot.competence;
+        for (auto& mp : mps) {
+            if (mp.index == slot.mp_index) {
+                mp.is_minister = false;
+                mp.portfolio.clear();
+                break;
+            }
+        }
+        candidate->is_minister = true;
+        candidate->portfolio = slot.key;
+        slot.mp_index = candidate->index;
+        slot.minister_name = candidate->name;
+        uint32_t hash = campaign_seed ^ (static_cast<uint32_t>(candidate->index + 1) * 2654435761u);
+        slot.competence = 40 + static_cast<int>(hash % 61u);
+        slot.scandal_active = false;
+        coalition_friction = std::min(100, coalition_friction + 2);
+        regime.pm_approval = std::clamp(regime.pm_approval + (slot.competence >= old_competence ? 3 : -3), 0, 100);
+        current_term_stats.minister_resignations++;
+        out_msg = "Rekonstrukcja teki " + slot.title_pl + ": " + slot.minister_name +
+                  " obejmuje resort; kompetencja " + std::to_string(slot.competence) + "%.";
+        status_banner = out_msg;
+        if (bridge) bridge->refresh_top_strip();
         save_state();
         return true;
     }
@@ -6742,6 +10767,134 @@ public:
         }
     }
 
+    // PREZ-1: gwarantuje kandydata partii gracza (naprawa fallbacku na obcego, target_idx = 0).
+    void ensure_player_presidential_candidate() {
+        if (parties.empty()) return;
+        const Party* player_p = nullptr;
+        for (const auto& p : parties) if (p.id == player_party_id) { player_p = &p; break; }
+        if (!player_p || player_p->status == PartyStatus::BANNED) return;
+        size_t player_idx = presidential_candidates.size();
+        for (size_t i = 0; i < presidential_candidates.size(); ++i)
+            if (presidential_candidates[i].party_id == player_party_id) { player_idx = i; break; }
+        std::string mp_name;
+        const MP* chosen = nullptr;
+        for (const auto& mp : mps) {
+            if (mp.party_id != player_party_id) continue;
+            if (!chosen || mp.index == player_candidate_mp_index) {
+                chosen = &mp;
+                if (mp.index == player_candidate_mp_index) break;
+            }
+        }
+        if (chosen) mp_name = chosen->name;
+        if (player_idx == presidential_candidates.size()) {
+            if (presidential_candidates.size() >= 6) {
+                size_t weakest = 0;
+                for (size_t i = 1; i < presidential_candidates.size(); ++i)
+                    if (presidential_candidates[i].poll_pct < presidential_candidates[weakest].poll_pct &&
+                        presidential_candidates[i].party_id != player_party_id) weakest = i;
+                if (presidential_candidates[weakest].party_id == player_party_id) return;
+                player_idx = weakest;
+            }
+            int64_t total_votes = 0;
+            for (const auto& p : parties) total_votes += std::max(0, p.last_election_votes);
+            float base = (total_votes > 0)
+                ? (static_cast<float>(std::max(0, player_p->last_election_votes)) * 100.0f / static_cast<float>(total_votes))
+                : (static_cast<float>(player_p->seats) * 100.0f / static_cast<float>(std::max(1, total_seats)));
+            PresidentialCandidate c;
+            c.name = mp_name.empty() ? player_p->name : mp_name;
+            c.party_id = player_p->id;
+            c.party_name = player_p->name;
+            c.poll_pct = std::clamp(base, 4.0f, 65.0f);
+            c.is_incumbent = (player_p->id == regime.head_of_state_party_id);
+            if (player_idx == presidential_candidates.size()) presidential_candidates.push_back(std::move(c));
+            else presidential_candidates[player_idx] = std::move(c);
+            float sum = 0.0f;
+            for (const auto& cc : presidential_candidates) sum += std::max(0.5f, cc.poll_pct);
+            for (auto& cc : presidential_candidates) cc.poll_pct = std::max(0.5f, cc.poll_pct) * 100.0f / sum;
+        } else if (!mp_name.empty()) {
+            presidential_candidates[player_idx].name = mp_name;
+        }
+    }
+
+    // PREZ-1: glos parlamentu — hale poslow per partia (reuse ideologii i mandatow, bez nowego systemu glosowania).
+    void simulate_presidential_parliamentary_vote() {
+        ensure_presidential_candidates();
+        presidential_pv_lines.clear();
+        for (const auto& c : presidential_candidates) {
+            const Party* cp = nullptr;
+            for (const auto& p : parties) if (p.id == c.party_id) { cp = &p; break; }
+            int votes_for = 0, votes_against = 0;
+            if (cp) {
+                for (const auto& p : parties) {
+                    if (p.status == PartyStatus::BANNED || p.seats <= 0) continue;
+                    const float align = (p.id == cp->id) ? 1.0f : dot_align(p.ideology, cp->ideology);
+                    if (align > 0.15f) votes_for += p.seats;
+                    else if (align < -0.35f) votes_against += p.seats;
+                    else { votes_for += p.seats / 2; votes_against += p.seats - p.seats / 2; }
+                }
+            }
+            presidential_pv_lines.push_back({c.name, {votes_for, votes_against}});
+        }
+    }
+
+    bool presidential_rally(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        const auto prof = regime.active_profile(president_selection);
+        if (!prof.has_presidential_campaign || presidential_head_selection != 0) {
+            out_msg = "Wiec prezydencki tylko przy wyborze bezposrednim w fazie kampanii.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (presidential_campaign_phase <= 0) {
+            out_msg = "Faza kampanii nieaktywna (kampania zaczyna 3 tury przed glosowaniem).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (presidential_campaign_cooldown > 0) {
+            out_msg = "Akcja kampanijna dostepna za " + std::to_string(presidential_campaign_cooldown) + " tur.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge.get_pc() < 2.0f) {
+            out_msg = "Za malo PC na wiec prezydencki (2 PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        ensure_presidential_candidates();
+        ensure_player_presidential_candidate();
+        int target_idx = -1;
+        for (size_t i = 0; i < presidential_candidates.size(); ++i)
+            if (presidential_candidates[i].party_id == player_party_id) { target_idx = static_cast<int>(i); break; }
+        if (target_idx < 0) {
+            out_msg = "Brak kandydata partii gracza — wskaz posla (WYZNACZ KANDYDATA).";
+            status_banner = out_msg;
+            return false;
+        }
+        bridge.spend_pc(2.0f);
+        presidential_campaign_cooldown = 2;
+        auto& tc = presidential_candidates[static_cast<size_t>(target_idx)];
+        tc.campaign_boost += 6.5f;
+        tc.poll_pct += 6.5f;
+        float sum = 0.0f;
+        for (const auto& c : presidential_candidates) sum += std::max(0.5f, c.poll_pct);
+        for (auto& c : presidential_candidates) c.poll_pct = std::max(0.5f, c.poll_pct) * 100.0f / sum;
+        out_msg = "Wiec prezydencki (-2 PC): +6,5 punktow dla kandydata " + tc.name +
+                  " (sondaz " + std::to_string(static_cast<int>(tc.poll_pct)) + "%).";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    void close_presidential_night() {
+        presidential_night_active = false;
+        save_state();
+    }
+
+    void set_player_candidate_mp(int mp_index) {
+        player_candidate_mp_index = std::clamp(mp_index, -1, 512);
+        ensure_player_presidential_candidate();
+        save_state();
+    }
+
     bool campaign_for_president(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
         const auto prof = regime.active_profile(president_selection);
         if (!prof.has_presidential_campaign) {
@@ -6760,12 +10913,16 @@ public:
             return false;
         }
         ensure_presidential_candidates();
+        ensure_player_presidential_candidate(); // PREZ-1: naprawa fallbacku — kandydat gracza, nigdy obcy index 0
         int target_idx = -1;
         for (size_t i = 0; i < presidential_candidates.size(); ++i) {
             if (presidential_candidates[i].party_id == player_party_id) { target_idx = static_cast<int>(i); break; }
         }
-        if (target_idx < 0 && !presidential_candidates.empty()) target_idx = 0;
-        if (target_idx < 0) return false;
+        if (target_idx < 0) {
+            out_msg = "Brak kandydata partii gracza — wskaz posla (WYZNACZ KANDYDATA).";
+            status_banner = out_msg;
+            return false;
+        }
         bridge.spend_pc(2.0f);
         presidential_campaign_cooldown = 2;
         presidential_candidates[static_cast<size_t>(target_idx)].campaign_boost += 4.5f;
@@ -6820,6 +10977,8 @@ public:
         float best_al = -999.0f;
         for (const auto& lp : live_pols) {
             if (lp.ptr == 0 || is_cheat_policy(lp.name)) continue;
+            // T3: tylko nowe polityki (active == 0) podlegaja bramce K1.
+            if (lp.active == 0 && !policy_allowed(lp.name)) continue;
             if (!preferred_pid.empty() && lp.name != preferred_pid) continue;
             bool dup = false;
             for (const auto& eb : bills) if (eb.policy_id == lp.name) { dup = true; break; }
@@ -6845,6 +11004,15 @@ public:
         } else if (chosen_ptr == 0 && !tracked.empty()) {
             chosen_pid = tracked.begin()->first;
             chosen_ptr = tracked.begin()->second.ptr;
+        }
+        if (chosen_ptr == 0) {
+            // Bramka K1 moze wyczyscic pule nowych polityk: nie tworzymy wtedy
+            // projektu z pustym wskaznikiem, tylko zwracamy PC i cooldown.
+            bridge.apply_pc_delta(3.0f);
+            head_initiative_cooldown = 0;
+            out_msg = "Brak polityk dostepnych dla tego kraju na projekt ustawodawczy urzedu.";
+            status_banner = out_msg;
+            return false;
         }
         Bill b;
         b.bill_id = "PRES-INIT-" + std::to_string(turn);
@@ -6916,9 +11084,103 @@ public:
         return true;
     }
 
-    bool swap_coalition_demand(int slot_idx, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
-        if (!coalition_pact.active) {
-            out_msg = "Brak aktywnego paktu koalicyjnego do renegocjacji.";
+    // KOA-2: realokacja ministerstwa w ramach koalicji (wymaga aktywnego paktu).
+    // Transfer do partnera: +8 satysfakcji partnera, odsuniety minister -20 relacji
+    // z PM (ryzyko buntu) i +3 tarcia. Powrot do partii glownej: partner -6, tarcia +2.
+    bool reallocate_ministry(int slot_idx, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (slot_idx < 0 || slot_idx >= static_cast<int>(cabinet.size())) {
+            out_msg = "Nieprawidlowe ministerstwo.";
+            status_banner = out_msg;
+            return false;
+        }
+        CoalitionPact* pact = coalition_pact.active ? &coalition_pact : nullptr;
+        if (!pact) {
+            for (auto& xp : partner_pacts)
+                if (xp.active) { pact = &xp; break; }
+        }
+        if (!pact) {
+            out_msg = "Realokacja ministerstw wymaga aktywnego paktu koalicyjnego.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge.exe_base != 0 && bridge.get_pc() < 2.0f) {
+            out_msg = "Realokacja ministerstwa kosztuje 2 PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        const std::string gov_party_id = parties.empty() ? std::string("gov") : parties[0].id;
+        auto& sl = cabinet[static_cast<size_t>(slot_idx)];
+        const bool partner_holds = (sl.party_id == pact->partner_party_id);
+        const std::string target_party_id = partner_holds ? gov_party_id : pact->partner_party_id;
+        std::string target_party_name;
+        for (const auto& p : parties)
+            if (p.id == target_party_id) { target_party_name = p.name; break; }
+        if (target_party_name.empty()) {
+            out_msg = "Partia docelowa nie zasiada w Sejmie.";
+            status_banner = out_msg;
+            return false;
+        }
+        const int displaced_mp = sl.mp_index;
+        std::string displaced_name;
+        if (displaced_mp >= 0 && displaced_mp < static_cast<int>(mps.size()))
+            displaced_name = mps[static_cast<size_t>(displaced_mp)].name;
+        // Kandydat z partii docelowej: preferuj posla bez teki ministerialnej.
+        int best_mp = -1;
+        for (const auto& m : mps) {
+            if (m.party_id != target_party_id || m.index == displaced_mp) continue;
+            const bool busy = std::any_of(cabinet.begin(), cabinet.end(),
+                [&](const CabinetSlot& c) { return c.mp_index == m.index; });
+            if (best_mp < 0 || (!busy && best_mp >= 0)) {
+                bool best_busy = std::any_of(cabinet.begin(), cabinet.end(),
+                    [&](const CabinetSlot& c) { return c.mp_index == best_mp; });
+                if (!busy || best_busy) { best_mp = m.index; if (!busy) break; }
+            }
+        }
+        if (best_mp < 0) {
+            out_msg = "Partia " + target_party_name + " nie ma dostepnego posla na ministerstwo.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge.exe_base != 0) bridge.spend_pc(2.0f);
+        // Odsuniety minister traci teke i relacje z PM (ryzyko buntu / dymisji).
+        if (displaced_mp >= 0 && displaced_mp < static_cast<int>(mps.size()))
+            mps[static_cast<size_t>(displaced_mp)].is_minister = false;
+        auto& nm = mps[static_cast<size_t>(best_mp)];
+        nm.is_minister = true;
+        nm.portfolio = sl.title_pl;
+        sl.party_id = target_party_id;
+        sl.party_name = target_party_name;
+        sl.mp_index = best_mp;
+        sl.minister_name = nm.name;
+        uint32_t h = campaign_seed ^ (static_cast<uint32_t>(best_mp + 1) * 2654435761u);
+        sl.competence = 40 + static_cast<int>(h % 61u);
+        std::string warn;
+        if (partner_holds) {
+            pact->partner_satisfaction = std::max(0, pact->partner_satisfaction - 6);
+            coalition_friction = std::min(100, coalition_friction + 2);
+            warn = "Partner koalicyjny traci teke (-6 satysfakcji).";
+        } else {
+            pact->partner_satisfaction = std::min(100, pact->partner_satisfaction + 8);
+            coalition_friction = std::min(100, coalition_friction + 3);
+            warn = "Odsuniety minister (" + (displaced_name.empty() ? std::string("bez teki") : displaced_name) +
+                   "): -20 relacji z PM — ryzyko buntu w klubie!";
+        }
+        out_msg = sl.title_pl + " -> " + target_party_name + " (" + nm.name + "). " + warn;
+        status_banner = out_msg;
+        record_coalition_activity("REALOKACJA: " + out_msg);
+        save_state();
+        return true;
+    }
+
+    bool swap_coalition_demand(int party_idx, int slot_idx, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (party_idx < 0 || party_idx >= static_cast<int>(parties.size())) {
+            out_msg = "Brak zaznaczonej partii paktu.";
+            status_banner = out_msg;
+            return false;
+        }
+        CoalitionPact* pact = pact_for_party(parties[static_cast<size_t>(party_idx)].id);
+        if (!pact) {
+            out_msg = "Brak aktywnego paktu koalicyjnego z ta partia.";
             status_banner = out_msg;
             return false;
         }
@@ -6939,26 +11201,27 @@ public:
             "Priorytet dla ustaw partnera"
         };
         bridge.spend_pc(1.0f);
-        coalition_pact.swap_variants[slot_idx] = (coalition_pact.swap_variants[slot_idx] + 1) % 3;
-        const int v = coalition_pact.swap_variants[slot_idx];
-        coalition_pact.swappable_demands[slot_idx] = (slot_idx == 0) ? kSlot0Variants[v] : kSlot1Variants[v];
+        pact->swap_variants[slot_idx] = (pact->swap_variants[slot_idx] + 1) % 3;
+        const int v = pact->swap_variants[slot_idx];
+        pact->swappable_demands[slot_idx] = (slot_idx == 0) ? kSlot0Variants[v] : kSlot1Variants[v];
         if (slot_idx == 0) {
             int cat = (v == 0) ? 1 : (v == 1 ? 6 : 4);
             economy.adjust_budget_category(cat, +1.5f);
         } else {
             for (auto& p : parties) {
-                if (p.id == coalition_pact.partner_party_id) {
+                if (p.id == pact->partner_party_id) {
                     p.whip = (v == 0) ? WhipLevel::TWO_LINE : WhipLevel::ONE_LINE;
                     p.relationship = std::min(100, p.relationship + 3);
                     break;
                 }
             }
         }
-        coalition_pact.partner_satisfaction = std::clamp(coalition_pact.partner_satisfaction + 5, 0, 100);
+        pact->partner_satisfaction = std::clamp(pact->partner_satisfaction + 5, 0, 100);
         coalition_friction = std::max(0, coalition_friction - 3);
         out_msg = "Zamieniono warunek #" + std::to_string(slot_idx + 1) + ": " +
-                  coalition_pact.swappable_demands[slot_idx] + " (+5 satysfakcji, -3 tarcia, -1 PC).";
+                  pact->swappable_demands[slot_idx] + " (+5 satysfakcji, -3 tarcia, -1 PC).";
         status_banner = out_msg;
+        record_coalition_activity(out_msg);
         save_state();
         return true;
     }
@@ -7026,6 +11289,13 @@ public:
                 }
                 presidential_runoff_pending = true;
                 regime.presidential_election_turns_left = 1;
+                // PREZ-1: noc wynikow wspoldzielona z WYB-2, dogrywka = linia TURA 2/2.
+                presidential_night_active = true;
+                presidential_night_runoff = true;
+                presidential_night_results = presidential_candidates;
+                presidential_night_winner_name = presidential_candidates[0].name;
+                presidential_night_winner_party = presidential_candidates[0].party_name;
+                presidential_night_turnout = last_turnout_pct;
                 out_msg = "I TURA WYBOROW: brak >50% -> II TURA za 1 ture: " +
                           presidential_candidates[0].name + " vs " + presidential_candidates[1].name + "!";
                 status_banner = out_msg;
@@ -7044,6 +11314,24 @@ public:
             }
             for (size_t i = 0; i < parties.size(); ++i) {
                 if (parties[i].id == top_pid) { best_idx = static_cast<int>(i); best_score = static_cast<int>(top_poll * 10.0f); break; }
+            }
+        }
+        // PREZ-1: sciezka glosu parlamentu — winner z wotowania poslow (za/przeciw).
+        if (president_selection == 1) {
+            simulate_presidential_parliamentary_vote();
+            int best_for = -1;
+            std::string pv_pid;
+            for (const auto& c : presidential_candidates) {
+                const Party* cp = nullptr;
+                for (const auto& p : parties) if (p.id == c.party_id) { cp = &p; break; }
+                int vf = 0;
+                for (const auto& line : presidential_pv_lines)
+                    if (line.first == c.name) { vf = line.second.first; break; }
+                if (vf > best_for) { best_for = vf; pv_pid = c.party_id; winner_cand_name = c.name; }
+            }
+            if (best_for >= 0) {
+                for (size_t i = 0; i < parties.size(); ++i)
+                    if (parties[i].id == pv_pid) { best_idx = static_cast<int>(i); best_score = best_for * 10; break; }
             }
         }
         if (best_idx < 0) {
@@ -7072,15 +11360,29 @@ public:
         regime.exec_conflict.cohabitation_active = cohab;
         regime.exec_conflict.head_vs_pm = cohab ? 58 : 14;
         regime.exec_conflict.head_vs_sejm = cohab ? 52 : 16;
-        regime.presidential_election_turns_left =
-            std::clamp(regime.term_length_turns > 0 ? regime.term_length_turns : 16, 4, 24);
+        // PREZ-1: kadencja glowy z artykulu konstytucji, inaczej domyslne per profil (polprezydencka 12).
+        int pterm = constitution.int_value_of("presidential_term_turns", 0);
+        if (pterm <= 0) {
+            const std::string& pid = prof.profile_id;
+            pterm = (pid == "SEMI_PRESIDENTIAL_REPUBLIC" || pid == "HYBRID_REGIME") ? 12 : 16;
+        }
+        regime.presidential_election_turns_left = std::clamp(pterm, 4, 24);
         regime.presidential_election_cooldown_turns_left = 8;
         const int permille = (president_selection == 0 && best_score > 0) ? std::clamp(best_score, 0, 1000)
             : static_cast<int>(std::clamp<int64_t>(parties[best_idx].seats * 1000LL / std::max(1, total_seats), 0, 1000));
         presidential_election_history.push_back({turn, parties[best_idx].id, permille, president_selection, cohab});
         if (presidential_election_history.size() > 10)
             presidential_election_history.erase(presidential_election_history.begin());
+        // PREZ-1: noc wynikow prezydenckich na wspoldzielonym ekranie WYB-2 (bez drugiego ekranu).
+        presidential_night_active = true;
+        presidential_night_runoff = false;
+        presidential_night_winner_name = winner_cand_name.empty() ? parties[best_idx].name : winner_cand_name;
+        presidential_night_winner_party = parties[best_idx].name;
+        presidential_night_turnout = last_turnout_pct;
+        presidential_night_results = presidential_candidates;
         presidential_candidates.clear();
+        presidential_campaign_phase = 0;
+        presidential_night_results.clear();
         const char* method = president_selection == 0 ? "glosowanie powszechne (kampania)"
             : (president_selection == 1 ? "wybor przez Sejm" : "nominacja ustrojowa");
         out_msg = "WYBOR GLOWY PANSTWA [" + std::string(method) + "]: " +
@@ -7092,14 +11394,20 @@ public:
     }
 
     void maybe_generate_government_and_opp_initiatives(const std::vector<d4gse::engine::LivePolicy>& live_policies) {
-        if (live_policies.empty() || bills.size() >= 10) return;
-        // 1. Rzad ma wlasne pomysly ustaw (co 2 tury z aktywnego resortu)
+        constexpr size_t max_live_bills = 16;
+        if (live_policies.empty() || bills.size() >= max_live_bills) return;
+        // 1. Rzad proponuje do dwoch ustaw co dwie tury, rotujac po obsadzonych resortach.
         if ((turn % 2 == 0) && !cabinet.empty()) {
-            const auto& sl = cabinet[static_cast<size_t>(turn) % cabinet.size()];
-            if (sl.party_id != "WAKAT" && sl.mp_index >= 0 && !sl.scandal_active) {
+            size_t generated = 0;
+            const size_t start = (static_cast<size_t>(turn / 2) % cabinet.size());
+            for (size_t offset = 0; offset < cabinet.size() &&
+                 generated < 2 && bills.size() < max_live_bills; ++offset) {
+                const auto& sl = cabinet[(start + offset) % cabinet.size()];
+                if (sl.party_id == "WAKAT" || sl.mp_index < 0 || sl.scandal_active) continue;
                 for (const auto& lp : live_policies) {
                     if (lp.active != 0 || lp.ptr == 0) continue;
                     if (is_cheat_policy(lp.name)) continue;
+                    if (!policy_allowed(lp.name)) continue;
                     auto meta_it = meta_db.find(lp.name);
                     const std::string policy_department = meta_it != meta_db.end() ? meta_it->second.department : "ECONOMY";
                     if (policy_department != sl.key) continue;
@@ -7123,6 +11431,7 @@ public:
                     gb.proposer_name = sl.title_pl;
                     gb.ideology = infer_policy_ideology(lp.name, gb.department, "");
                     bills.push_back(std::move(gb));
+                    ++generated;
                     break;
                 }
             }
@@ -7145,7 +11454,7 @@ public:
             }
         }
         // 3. Inicjatywy wlasne Prezydenta AI (co 3 tury, szczegolnie w kohabitacji lub gdy ma inicjatywe)
-        if ((turn % 3 == 2) && bills.size() < 10 &&
+        if ((turn % 3 == 2) && bills.size() < max_live_bills &&
             (player_party_id.empty() || regime.head_of_state_party_id != player_party_id)) {
             const Party* head_p = nullptr;
             for (const auto& p : parties) {
@@ -7158,6 +11467,7 @@ public:
             float best_al = -999.0f;
             for (const auto& lp : live_policies) {
                 if (lp.active != 0 || lp.ptr == 0 || is_cheat_policy(lp.name)) continue;
+                if (!policy_allowed(lp.name)) continue;
                 bool dup = false;
                 for (const auto& b : bills) if (b.policy_id == lp.name) { dup = true; break; }
                 if (dup) continue;
@@ -7222,23 +11532,44 @@ public:
         for (auto& pl : pledges) {
             auto it = tracked.find(pl.policy_id);
             bool now_active = (it != tracked.end() && it->second.committed_active != 0);
+            // Przeglad sensi: obietnica zsynchronizowana z manifestem gry (B1.2)
+            // jest juz rozliczana przez bazowy system manifestu D4 (ELECT_PLEDGE_
+            // EFFECT na aprobie wyborcow co ture) — mod nie doklada drugiego
+            // zrodla nagrod/kar za ten sam fakt. Wplywy modowe (+/- legitymizacja,
+            // zaufanie PM, dryf lojalnosci) povstaja tylko dla obietnic wlasnych.
+            const bool game_backed = !pl.game_pledge_name.empty();
             if (!pl.fulfilled && now_active) {
                 pl.fulfilled = true;
-                regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 4);
-                regime.pm_approval = std::min(100, regime.pm_approval + 4);
-                if (!parties.empty()) parties[0].whip_authority = std::min(1.0f, parties[0].whip_authority + 0.03f);
-                status_banner = "SPELNIONO OBIETNICE WYBORCZA: " + pl.title_pl + " (+4 Legitymizacji, +4% zaufania)!";
+                if (pl.turn_fulfilled == 0) pl.turn_fulfilled = turn;
+                if (game_backed) {
+                    status_banner = "SPELNIONO OBIETNICE WYBORCZA: " + pl.title_pl + " (rozlicza manifest gry).";
+                } else {
+                    // B1/S3: skumulowany wplyw na lojalnosc partyjna (+0.04/tura, limit +0.12).
+                    pl.voter_impact = std::min(0.12f, pl.voter_impact + 0.04f);
+                    regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 4);
+                    regime.pm_approval = std::min(100, regime.pm_approval + 4);
+                    if (!parties.empty()) parties[0].whip_authority = std::min(1.0f, parties[0].whip_authority + 0.03f);
+                    status_banner = "SPELNIONO OBIETNICE WYBORCZA: " + pl.title_pl + " (+4 Legitymizacji, +4% zaufania)!";
+                }
             } else if (pl.fulfilled && !now_active) {
                 pl.fulfilled = false;
-                regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 4);
-                regime.pm_approval = std::max(10, regime.pm_approval - 5);
-                status_banner = "ZLAMANO OBIETNICE WYBORCZA: " + pl.title_pl + " (-4 Legitymizacji, -5% zaufania)!";
+                if (game_backed) {
+                    status_banner = "ZLAMANO OBIETNICE WYBORCZA: " + pl.title_pl + " (rozlicza manifest gry).";
+                } else {
+                    // B1/S3: zlamana obietnica obniza lojalnosc (-0.05/tura, limit -0.15).
+                    pl.voter_impact = std::max(-0.15f, pl.voter_impact - 0.05f);
+                    regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 4);
+                    regime.pm_approval = std::max(10, regime.pm_approval - 5);
+                    status_banner = "ZLAMANO OBIETNICE WYBORCZA: " + pl.title_pl + " (-4 Legitymizacji, -5% zaufania)!";
+                }
             }
             if (!pl.fulfilled) ++unfulfilled_cnt;
         }
         if (turn >= 8 && unfulfilled_cnt > 0 && !parties.empty()) {
             parties[0].whip_authority = std::max(0.45f, parties[0].whip_authority - 0.015f);
             if (coalition_pact.active) coalition_pact.partner_satisfaction = std::max(0, coalition_pact.partner_satisfaction - 2);
+            for (auto& xp : partner_pacts)
+                if (xp.active) xp.partner_satisfaction = std::max(0, xp.partner_satisfaction - 2);
         }
         // Afera ministerialna przy wysokiej korupcji
         if (corruption > 0.36f && !cabinet.empty() && (turn % 3) == 0) {
@@ -7291,6 +11622,78 @@ public:
         };
     }
 
+    int forecast_regional_government_support(int region_idx) const {
+        if (region_idx < 0 || region_idx >= 5 || parties.empty()) return 0;
+        static const float region_ideology[5][2] = {
+            {+0.25f, +0.30f}, {+0.15f, +0.10f}, {-0.25f, -0.20f}, {-0.35f, -0.30f}, {+0.20f, +0.15f}
+        };
+        int64_t total_votes = 0;
+        for (const auto& party : parties)
+            if (party.status != PartyStatus::BANNED)
+                total_votes += std::max<int64_t>(0, party.last_election_votes > 0 ? party.last_election_votes : party.seats);
+        if (total_votes <= 0) return 0;
+
+        const double loyalty = std::clamp(regime.region_loyalty[static_cast<size_t>(region_idx)] / 100.0, 0.0, 1.0);
+        double government_weight = 0.0;
+        double total_weight = 0.0;
+        for (const auto& party : parties) {
+            if (party.status == PartyStatus::BANNED) continue;
+            const int64_t raw = std::max<int64_t>(0, party.last_election_votes > 0 ? party.last_election_votes : party.seats);
+            if (raw == 0) continue;
+            const double share = static_cast<double>(raw) / static_cast<double>(total_votes);
+            const bool government = party.status == PartyStatus::GOV_LEAD || party.status == PartyStatus::COALITION;
+            double weight = share;
+            if (electoral_system == ElectoralSystem::FPTP) {
+                const double fit = 1.0 + 0.25 *
+                    (party.ideology[0] * region_ideology[region_idx][0] +
+                     party.ideology[1] * region_ideology[region_idx][1]);
+                const double regional_modifier = government ? (0.85 + 0.30 * loyalty) : (1.10 - 0.20 * loyalty);
+                weight = std::pow(share, 1.22) * std::clamp(fit, 0.70, 1.40) * regional_modifier;
+            }
+            if (party.id == player_party_id)
+                weight *= 1.0 + std::clamp(election_campaign_momentum, -0.15f, 0.28f);
+            total_weight += weight;
+            if (government) government_weight += weight;
+        }
+        return total_weight > 0.0
+            ? std::clamp(static_cast<int>(std::lround(100.0 * government_weight / total_weight)), 0, 100)
+            : 0;
+    }
+
+    CampaignPollSnapshot calculate_campaign_poll() const {
+        CampaignPollSnapshot poll;
+        poll.turn = turn;
+        int regional_total = 0;
+        for (size_t region = 0; region < poll.regional_support.size(); ++region) {
+            poll.regional_support[region] = forecast_regional_government_support(static_cast<int>(region));
+            regional_total += poll.regional_support[region];
+        }
+        poll.national_support = static_cast<int>(std::lround(
+            regional_total / static_cast<double>(poll.regional_support.size())));
+
+        std::array<double, 4> government_ideology{};
+        int government_seats = 0;
+        for (const auto& party : parties) {
+            if (party.status != PartyStatus::GOV_LEAD && party.status != PartyStatus::COALITION) continue;
+            const int weight = std::max(0, party.seats);
+            if (weight == 0) continue;
+            government_seats += weight;
+            for (size_t axis = 0; axis < government_ideology.size(); ++axis)
+                government_ideology[axis] += party.ideology[axis] * weight;
+        }
+        if (government_seats > 0) {
+            for (double& value : government_ideology) value /= government_seats;
+        }
+        const int base = poll.national_support;
+        poll.demographic_support = {
+            std::clamp(base + static_cast<int>(std::lround(government_ideology[0] * 6.0)), 0, 100),
+            std::clamp(base + static_cast<int>(std::lround(government_ideology[1] * 6.0)), 0, 100),
+            std::clamp(base + static_cast<int>(std::lround((government_ideology[2] + government_ideology[3]) * 4.0)), 0, 100),
+            std::clamp(base - static_cast<int>(std::lround(government_ideology[2] * 4.0)), 0, 100),
+        };
+        return poll;
+    }
+
     static MajorityRule int_to_rule(int r) {
         switch (std::clamp(r, 0, 3)) {
             case 1: return MajorityRule::ABS_MAJORITY;
@@ -7310,12 +11713,28 @@ public:
             return MajorityRule::THREE_FIFTHS;
         if (b.type == BillType::IMPEACH_PRESIDENT || b.touches_presidential_office)
             return MajorityRule::TWO_THIRDS; // required_fraction_for_bill wymusza 4/5 (0.80f)
+        if (b.type == BillType::SNAP_ELECTION)
+            return MajorityRule::TWO_THIRDS;
         if (b.type == BillType::CONFIDENCE || b.type == BillType::NO_CONFIDENCE ||
-            b.type == BillType::MINISTER_NO_CONFIDENCE || b.type == BillType::CONSTRUCTIVE_NO_CONFIDENCE ||
-            b.type == BillType::SNAP_ELECTION)
+            b.type == BillType::MINISTER_NO_CONFIDENCE || b.type == BillType::CONSTRUCTIVE_NO_CONFIDENCE)
             return MajorityRule::ABS_MAJORITY;
-        if (b.type == BillType::CONSTITUTIONAL_REFORM || b.type == BillType::NEW_CONSTITUTION)
+        // P2H.3: prog zwyklego wotum nieufnosci 3/5 przy klauzuli stabilnosci (A49)
+        // jest wymuszany bezposrednio w execute_vote (regime.coalition_stability_clause).
+        if (b.type == BillType::CONSTITUTIONAL_REFORM || b.type == BillType::NEW_CONSTITUTION) {
+            // BUG-3 (2026-12-06): akcja ustrojowa z wlasnym progiem (required_threshold
+            // 0.50-0.90 w danych) nie moze dostawac progu konstytucji 2/3 — wczesniej
+            // kazda akcja dopadala rule_constitution i wlasne progi byly martwe.
+            if (b.type == BillType::CONSTITUTIONAL_REFORM && !b.regime_action_id.empty()) {
+                for (const auto& ra : regime.available_actions) {
+                    if (ra.id == b.regime_action_id) {
+                        if (ra.required_threshold < 0.58f) return MajorityRule::ABS_MAJORITY;
+                        if (ra.required_threshold < 0.65f) return MajorityRule::THREE_FIFTHS;
+                        return MajorityRule::TWO_THIRDS;
+                    }
+                }
+            }
             return int_to_rule(regime.rule_constitution);
+        }
         if (b.type == BillType::BUDGET_BILL || b.type == BillType::STRATEGIC_PROJECT ||
             b.department == "TAX" || b.department == "ECONOMY")
             return int_to_rule(regime.rule_economic);
@@ -7414,9 +11833,11 @@ public:
         int ref_hard = std::clamp(constitution.int_value_of("referendum_quorum_hard", 50), 0, 90);
         if (ref_hard > regime.referendum_threshold_pct) regime.referendum_threshold_pct = ref_hard;
         regime.sync_executive_roles();
-        if (regime.current_def().election_threshold_pct > 0.0f)
-            regime.electoral_threshold_pct =
-                std::clamp(static_cast<int>(std::lround(regime.current_def().election_threshold_pct)), 0, 10);
+        // Prog wyborczy: wartosc z regimes.ini to MINIMUM ustroju (kompromis (c)) -
+        // ustroj podnosi prog gracza do minimum, nigdy go nie obniza ani nie kasuje.
+        const int thr_floor = regime_threshold_floor();
+        if (thr_floor > 0)
+            regime.electoral_threshold_pct = std::max(regime.electoral_threshold_pct, thr_floor);
         if (include_election_system)
             electoral_system = static_cast<ElectoralSystem>(
                 std::clamp(constitution.int_value_of("election_system", 0), 0, 2));
@@ -7522,6 +11943,13 @@ public:
         return true;
     }
 
+    bool has_prioritizable_gov_bill() const {
+        return std::any_of(bills.begin(), bills.end(), [](const Bill& b) {
+            return !b.is_opposition_bill && !b.staged_draft &&
+                   (b.stage == BillStage::SCHEDULED || b.stage == BillStage::COMMITTEE);
+        });
+    }
+
     bool accelerate_gov_bill(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
         if (bridge.get_pc() < 2.0f) {
             out_msg = "Priorytet rzadowy wymaga 2 PC.";
@@ -7529,7 +11957,8 @@ public:
             return false;
         }
         for (auto& b : bills) {
-            if (!b.is_opposition_bill && b.stage != BillStage::VOTING) {
+            if (!b.is_opposition_bill && !b.staged_draft &&
+                (b.stage == BillStage::SCHEDULED || b.stage == BillStage::COMMITTEE)) {
                 bridge.spend_pc(2.0f);
                 b.stage = BillStage::VOTING;
                 b.urgent_mode = true;
@@ -7621,6 +12050,20 @@ public:
         return regime.max_terms > 0 && terms_served >= regime.max_terms;
     }
 
+    bool head_of_state_accepts_request(int action_id) const {
+        int support = 68 - std::clamp(regime.current_def().president_power, 0, 100) / 5 -
+                      regime.exec_conflict.head_vs_pm / 12;
+        if (action_id == 0) support += 15;
+        else if (action_id == 1) support += 10;
+        else if (action_id == 3) support -= 8;
+        else if (action_id == 4) support += 4;
+        support = std::clamp(support, 20, 85);
+        uint32_t hash = 2166136261u ^ campaign_seed ^ static_cast<uint32_t>(turn * 16777619u);
+        for (unsigned char ch : regime.head_of_state_party_id) { hash ^= ch; hash *= 16777619u; }
+        hash ^= static_cast<uint32_t>(action_id * 2654435761u);
+        return static_cast<int>(hash % 100u) < support;
+    }
+
     bool has_rebels_in_party(int party_idx) const {
         if (party_idx < 0 || party_idx >= static_cast<int>(parties.size())) return false;
         const std::string pid = parties[static_cast<size_t>(party_idx)].id;
@@ -7650,9 +12093,32 @@ public:
     }
 
     bool dissolve_parliament(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        const auto profile = regime.active_profile();
+        if (!profile.can_dissolve_parliament) {
+            out_msg = "Glowa panstwa nie ma w tym ustroju prawa wnioskowac o rozwiazanie Sejmu.";
+            status_banner = out_msg;
+            return false;
+        }
         if (max_terms_reached()) {
             out_msg = "LIMIT KADENCJI (" + std::to_string(regime.max_terms) +
                       "): konstytucja blokuje rozwiazanie Sejmu i kolejna kadencje.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (snap_election_used_this_term) {
+            out_msg = "Wniosek o przedterminowe wybory mozna zlozyc tylko raz na kadencje.";
+            status_banner = out_msg;
+            return false;
+        }
+        for (const auto& bill : bills) {
+            if (bill.type == BillType::SNAP_ELECTION) {
+                out_msg = "Wniosek o przedterminowe wybory juz czeka na glosowanie.";
+                status_banner = out_msg;
+                return false;
+            }
+        }
+        if (bills.size() >= 10) {
+            out_msg = "Kolejka ustaw jest pelna; nie mozna zlozyc wniosku wyborczego.";
             status_banner = out_msg;
             return false;
         }
@@ -7669,12 +12135,50 @@ public:
             status_banner = out_msg;
             return false;
         }
+        if (regime.head_of_state_party_id != player_party_id && !head_of_state_accepts_request(4)) {
+            out_msg = "Glowa panstwa odrzucila wniosek o rozwiazanie Sejmu.";
+            status_banner = out_msg;
+            return false;
+        }
         bridge.spend_pc(static_cast<float>(cost));
-        out_msg = "Rozwiazano Sejm! Zarzadzono przyspieszone wybory (-10 PC).";
+        Bill snap;
+        snap.bill_id = "SNAP-PRES-" + std::to_string(turn);
+        snap.title = "Wniosek o przedterminowe wybory (wymaga 2/3 Sejmu i Senatu)";
+        snap.department = "LAWANDORDER";
+        snap.type = BillType::SNAP_ELECTION;
+        snap.proposed_turn = turn;
+        snap.pc_spent = cost;
+        snap.staged_draft = false;
+        snap.ideology = {0.0f, 0.2f, 0.0f, 0.0f, 0.0f, 0.0f};
+        bills.push_back(std::move(snap));
+        out_msg = "Zlozono wniosek o przedterminowe wybory (-10 PC). Potrzeba 2/3 glosow w Sejmie i Senacie.";
         status_banner = out_msg;
         save_state();
-        bridge.trigger_snap_election();
         return true;
+    }
+
+    // P3H.3: przeglad satelizacji — demokratyzacja odbiera partiom status satelity
+    // (powrot do opozycji, zdjecie tagu [Satelita], spadek relacji z bylym patronem).
+    void review_satellites_after_regime_change(const std::string& new_regime_id, std::string& out_msg) {
+        const bool authoritarian = (new_regime_id == "AUTHORITARIAN_REPUBLIC" ||
+                                    new_regime_id == "ONE_PARTY_STATE" ||
+                                    new_regime_id == "DICTATORSHIP");
+        if (authoritarian) return;
+        bool changed = false;
+        for (auto& p : parties) {
+            if (!p.is_satellite) continue;
+            p.is_satellite = false;
+            if (p.status == PartyStatus::COALITION || p.status == PartyStatus::BANNED)
+                p.status = PartyStatus::OPPOSITION;
+            p.whip = WhipLevel::ONE_LINE;
+            p.whip_authority = 0.60f;
+            p.relationship = std::max(0, p.relationship - 20);
+            const size_t tag = p.name.find(" [Satelita]");
+            if (tag != std::string::npos) p.name.erase(tag);
+            changed = true;
+        }
+        if (changed)
+            out_msg = "Demokratyzacja: partie satelickie odzyskaly samodzielnosc i przechodza do opozycji.";
     }
 
     void apply_constitution_draft() {
@@ -7687,6 +12191,9 @@ public:
         regime.rule_constitution = std::clamp(cd.rule_constitution, 0, 3);
         electoral_system = static_cast<ElectoralSystem>(std::clamp(cd.electoral_system, 0, 2));
         regime.electoral_threshold_pct = std::clamp(cd.electoral_threshold_pct, 0, 10);
+        const int thr_floor_apply = regime_threshold_floor();
+        if (thr_floor_apply > 0)
+            regime.electoral_threshold_pct = std::max(regime.electoral_threshold_pct, thr_floor_apply);
         regime.veto_power = std::clamp(cd.veto_power, 0, 2);
         regime.judiciary_mode = std::clamp(cd.judiciary_mode, 0, 2);
         regime.debt_limit_mode = std::clamp(cd.debt_limit_mode, 0, 2);
@@ -7694,6 +12201,7 @@ public:
         regime.term_length_turns = std::clamp(cd.term_length_turns, 0, 24);
         regime.party_ban_clause = std::clamp(cd.party_ban_clause, 0, 2);
         regime.upper_chamber_mode = std::clamp(cd.upper_chamber_mode, 0, 2);
+        regime.normalize_regime_derived_fields();
         regime.local_autonomy_mode = std::clamp(cd.local_autonomy_mode, 0, 2);
         regime.emergency_approval = std::clamp(cd.emergency_approval, 0, 2);
         regime.referendum_required = std::clamp(cd.referendum_required, 0, 1);
@@ -7716,6 +12224,9 @@ public:
             banned_party_ids.clear();
             banned_party_ptrs.clear();
             for (auto& p : parties) if (p.status == PartyStatus::BANNED) p.status = PartyStatus::OPPOSITION;
+            std::string sat_msg; // P3H.3
+            review_satellites_after_regime_change(regime.current_regime_id, sat_msg);
+            if (!sat_msg.empty()) status_banner = sat_msg;
         }
         regime.sync_executive_roles();
         regime.institutional_lag_turns = 2;
@@ -7778,6 +12289,12 @@ public:
         const bool ai_decides = !player_controls_head;
         std::string accepted_prefix;
         if (ai_decides) {
+            if (!head_of_state_accepts_request(act_id)) {
+                out_msg = "Glowa panstwa odrzucila ten wniosek.";
+                status_banner = out_msg;
+                save_state();
+                return false;
+            }
             accepted_prefix = "Glowa Panstwa przyjela wniosek: ";
         }
         if (act_id == 2)
@@ -7857,6 +12374,11 @@ public:
     }
 
     void reset_constitution_procedure(std::string& out_msg) {
+        if (!pending_regime_action_id.empty()) {
+            out_msg = "Nie mozna anulowac referendum zmiany ustroju w procedurze konstytucyjnej.";
+            status_banner = out_msg;
+            return;
+        }
         const_ratification_stage = ConstRatificationStage::NONE;
         const_ratification_touches_pres = false;
         bills.erase(std::remove_if(bills.begin(), bills.end(), [](const Bill& b) {
@@ -7868,11 +12390,22 @@ public:
     }
 
     bool stage_new_constitution(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (!pending_regime_action_id.empty()) {
+            out_msg = "Najpierw rozstrzygnij referendum w sprawie zmiany ustroju.";
+            status_banner = out_msg;
+            return false;
+        }
         const int cost = 4;
         if (regime.const_draft.target_regime_id != regime.current_regime_id) {
             std::string missing;
             if (!regime.is_path_unlocked(regime.const_draft.target_regime_id, missing)) {
                 out_msg = "Sciezka ustroju '" + regime.const_draft.target_regime_id + "' zablokowana: wymagane " + missing + ".";
+                status_banner = out_msg;
+                return false;
+            }
+            if (!regime.check_regime_prerequisites(regime.const_draft.target_regime_id,
+                                                   collect_active_policy_ids(), missing)) {
+                out_msg = "Nie mozna zmienic ustroju: " + missing;
                 status_banner = out_msg;
                 return false;
             }
@@ -7931,49 +12464,184 @@ public:
             status_banner = out_msg;
             return false;
         }
-        if (bridge.get_pc() < 1.0f) {
-            out_msg = "Opinia Senatu o Konstytucji wymaga 1 PC.";
+        if (bridge.exe_base != 0 && bridge.get_pc() < 1.0f) {
+            out_msg = "Glosowanie w Senacie o Konstytucji wymaga 1 PC.";
             status_banner = out_msg;
             return false;
         }
-        bridge.spend_pc(1.0f);
-        if (senate_gov_seats() > (senate_total_seats / 2)) {
+        if (bridge.exe_base != 0) bridge.spend_pc(1.0f);
+        // Realne glosowanie Senatu z uwzglednieniem poprawki opozycji/Senatu
+        Bill sb;
+        sb.type = BillType::NEW_CONSTITUTION;
+        sb.gov_stance = VoteChoice::FOR;
+        sb.touches_presidential_office = const_ratification_touches_pres;
+        sb.ideology = {0.0f, -0.15f, 0.0f, 0.10f, 0.0f, 0.20f};
+        auto [sfor, sagainst] = senate_for_bill(sb);
+        if (const_opp_pact_bonus) {
+            sfor = std::min(senate_total_seats, sfor + 14);
+            sagainst = std::max(0, sagainst - 10);
+        }
+        const bool sen_passed_clean = (sfor > sagainst && (sfor * 2 > senate_total_seats));
+        if (sen_passed_clean && !const_opp_pact_bonus) {
             const_ratification_stage = ConstRatificationStage::REFERENDUM;
-            out_msg = "Senat przyjal Konstytucje bez poprawek (-1 PC) -> pominieto II czytanie, przejdz do REFERENDUM!";
+            out_msg = "Senat uchwalil Konstytucje (" + std::to_string(sfor) + " ZA / " +
+                      std::to_string(sagainst) + " PRZECIW) -> przejdz do REFERENDUM!";
         } else {
+            // Senat lub opozycja zglosily poprawki -> II czytanie w Sejmie
             const_ratification_stage = ConstRatificationStage::SEJM_SECOND;
             Bill b;
             b.bill_id = "CONST2-" + std::to_string(turn);
             b.policy_id = "NewConstitutionSenate";
-            b.title = "NOWA KONSTYTUCJA (II Czytanie po poprawkach Senatu)";
+            b.title = const_opp_pact_bonus
+                ? "NOWA KONSTYTUCJA (II Czytanie: Pakt z Opozycja/Senatem)"
+                : "NOWA KONSTYTUCJA (II Czytanie po poprawkach Senatu)";
             b.department = "CONSTITUTION";
             b.type = BillType::NEW_CONSTITUTION;
             b.touches_presidential_office = const_ratification_touches_pres;
+            b.opp_amendment_bonus = const_opp_pact_bonus;
             b.pc_spent = 1;
             b.proposed_turn = turn;
             b.staged_draft = false;
             b.ideology = {0.0f, -0.20f, 0.0f, 0.10f, 0.0f, 0.20f};
             bills.push_back(std::move(b));
             selected_rule = (regime.senate_veto_mode == 2) ? MajorityRule::THREE_FIFTHS : int_to_rule(regime.rule_constitution);
-            out_msg = "Senat zglosil poprawki (-1 PC) -> skierowano do II glosowania Sejmu!";
+            out_msg = "Glosowanie Senatu (" + std::to_string(sfor) + " ZA / " + std::to_string(sagainst) +
+                      " PRZECIW) -> poprawki skierowane do II czytania Sejmu!";
         }
         status_banner = out_msg;
         save_state();
         return true;
     }
 
+    bool negotiate_constitution_opposition(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (const_ratification_stage == ConstRatificationStage::NONE) {
+            out_msg = "Najpierw zglos projekt Konstytucji do Sejmu (Etap 1/5).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (const_opp_pact_bonus) {
+            out_msg = "Pakt Konstytucyjny z Opozycja i Senatem zostal juz zawarty!";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge.exe_base != 0 && bridge.get_pc() < 3.0f) {
+            out_msg = "Pakt Konstytucyjny z opozycja wymaga 3 PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge.exe_base != 0) bridge.spend_pc(3.0f);
+        const_opp_pact_bonus = true;
+        // Realna poprawka ustrojowa na rzecz opozycji/Senatu: ochrona pluralizmu mediow i kontrola TK
+        regime.const_draft.media_pluralism_guard = 1;
+        regime.const_draft.court_review_pct = std::max(regime.const_draft.court_review_pct, 60);
+        if (regime.const_draft.electoral_threshold_pct > 3) regime.const_draft.electoral_threshold_pct -= 1;
+        {
+            const int thr_floor_opp = regime_threshold_floor();
+            if (regime.const_draft.electoral_threshold_pct < thr_floor_opp)
+                regime.const_draft.electoral_threshold_pct = thr_floor_opp;
+        }
+        for (auto& b : bills) {
+            if (b.type == BillType::NEW_CONSTITUTION) b.opp_amendment_bonus = true;
+        }
+        out_msg = "PAKT Z OPOZYCJA (-3 PC): wpisano gwarancje TK/mediow i obnizono prog -> opozycja poprze w Senacie i Sejmie!";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool negotiate_constitution_president(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
+        if (const_ratification_stage == ConstRatificationStage::NONE) {
+            out_msg = "Najpierw uruchom procedure zmiany Konstytucji.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (const_pres_compromise) {
+            out_msg = "Kompromis konstytucyjny z Glowa Panstwa juz obowiazuje.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge.exe_base != 0 && bridge.get_pc() < 3.0f) {
+            out_msg = "Kompromis z Prezydentem wymaga 3 PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge.exe_base != 0) bridge.spend_pc(3.0f);
+        const_pres_compromise = true;
+        const_pres_vetoed = false;
+        regime.const_draft.veto_power = std::max(1, regime.const_draft.veto_power);
+        regime.exec_conflict.head_vs_sejm = std::max(0, regime.exec_conflict.head_vs_sejm - 12);
+        out_msg = "KOMPROMIS Z PREZYDENTEM (-3 PC): zachowano prawo weta GP -> Prezydent podpisze Konstytucje!";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
     bool sign_new_constitution(d4gse::engine::GameBridge& bridge, std::string& out_msg) {
-        (void)bridge;
         if (const_ratification_stage != ConstRatificationStage::HEAD_SIGNATURE) {
             out_msg = "Konstytucja nie przeszla jeszcze pelnej sciezki Sejmu, Senatu i Referendum.";
             status_banner = out_msg;
             return false;
         }
+        if (const_pres_vetoed) {
+            // Proba odrzucenia weta prezydenckiego przez Sejm (-4 PC)
+            if (bridge.exe_base != 0 && bridge.get_pc() < 4.0f) {
+                out_msg = "Odrzucenie weta GP wobec Konstytucji wymaga 4 PC (lub kompromisu z GP).";
+                status_banner = out_msg;
+                return false;
+            }
+            if (bridge.exe_base != 0) bridge.spend_pc(4.0f);
+            const float thr = (regime.const_draft.veto_threshold_mode == 1) ? 0.667f : 0.60f;
+            const int need = static_cast<int>(std::ceil(static_cast<float>(total_seats) * thr));
+            int sup = government_seats() + (const_opp_pact_bonus ? std::max(25, total_seats / 8) : 0);
+            if (sup >= need) {
+                apply_constitution_draft();
+                resolve_pending_amendments(false);
+                const_ratification_stage = ConstRatificationStage::NONE;
+                const_ratification_touches_pres = false;
+                const_opp_pact_bonus = false;
+                const_pres_compromise = false;
+                const_pres_vetoed = false;
+                regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 8);
+                out_msg = "SEJM ODRZUCIL WETO GP (" + std::to_string(sup) + "/" + std::to_string(need) + ")! Nowa Konstytucja weszla w zycie!";
+                status_banner = out_msg;
+                save_state();
+                return true;
+            }
+            out_msg = "Za malo glosow do odrzucenia weta GP (" + std::to_string(sup) + "/" + std::to_string(need) + "). Zawrzyj Pakt z Opozycja lub Kompromis z GP!";
+            status_banner = out_msg;
+            return false;
+        }
+
+        // Realna ocena Prezydenta przed podpisem
+        int veto_score = 0;
+        if (regime.exec_conflict.cohabitation_active) veto_score += 30;
+        if (regime.exec_conflict.head_vs_sejm >= 45) veto_score += 22;
+        if (regime.const_draft.veto_power == 0) veto_score += 35;
+        if (regime.const_draft.president_selection != 0) veto_score += 20;
+        if (regime.const_draft.max_terms == 1) veto_score += 18;
+        if (const_pres_compromise) veto_score -= 60;
+        if (const_opp_pact_bonus) veto_score -= 15;
+
+        if (veto_score >= 50) {
+            const_pres_vetoed = true;
+            regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 5);
+            regime.exec_conflict.head_vs_sejm = std::min(100, regime.exec_conflict.head_vs_sejm + 15);
+            out_msg = "PREZYDENT ZAWETOWAL KONSTYTUCJE (ryzyko " + std::to_string(std::clamp(veto_score, 50, 99)) +
+                      "%)! Odrzuc weto w Sejmie (3/5) lub zawrzyj Kompromis z GP (-3 PC)!";
+            status_banner = out_msg;
+            save_state();
+            return false;
+        }
+
         apply_constitution_draft();
+        resolve_pending_amendments(false);
         const_ratification_stage = ConstRatificationStage::NONE;
         const_ratification_touches_pres = false;
+        const_opp_pact_bonus = false;
+        const_pres_compromise = false;
+        const_pres_vetoed = false;
         regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 10);
-        out_msg = "NOWA KONSTYTUCJA PODPISANA I OGLOSZONA! Weszla w zycie (+10 legitymizacji)!";
+        out_msg = "NOWA KONSTYTUCJA PODPISANA PRZEZ GP I OGLOSZONA! Weszla w zycie (+10 legitymizacji)!";
         status_banner = out_msg;
         save_state();
         return true;
@@ -8013,19 +12681,171 @@ public:
         bills.push_back(std::move(b));
         out_msg = "Zgloszono Odwolanie Weta Prezydenta (-4 PC): wymaga 4/5 Sejmu, Prezydent nie moze zawetowac!";
         status_banner = out_msg;
+        record_presidential_decision(out_msg);
         save_state();
         return true;
     }
 
+    // ===== P2H.1/P3H.1: API poprawek konstytucyjnych dla panelu PARLAMENT =====
+    const std::vector<ConstitutionalAmendment>& get_pending_amendments() const {
+        return pending_amendments;
+    }
+
+    const std::vector<ConstitutionalAmendment>& get_recent_amendments() const {
+        return recent_amendments; // najnowsze na przodzie, cap 10
+    }
+
+    void select_amendment_for_ratification(const std::string& amendment_id) {
+        for (const auto& a : pending_amendments) {
+            if (a.id != amendment_id) continue;
+            selected_amendment_id = amendment_id;
+            status_banner = (a.requires_referendum)
+                ? "WYBRANO POPRAWKE " + amendment_id + " - przeprowadz Referendum Konstytucyjne."
+                : "WYBRANO POPRAWKE " + amendment_id + " - czeka na podpis Glowy Panstwa.";
+            return;
+        }
+        status_banner = "Nie znaleziono oczekujacej poprawki: " + amendment_id;
+    }
+
+    static std::string sanitize_amendment_field(const std::string& s) {
+        std::string out = s;
+        for (char& c : out) if (c == '|') c = ' ';
+        return out;
+    }
+
+    // Ewidencja nowej propozycji poprawki (stage_result: 0=odrzucona, 1=uchwalona,
+    // 2=referendum, 3=podpis GP). Glosy modelowane z progu Sejmu.
+    void track_amendment_proposal(const std::string& article_id, int stage_result, int sejm_pct) {
+        const int idx = constitution.index_of(article_id);
+        if (idx < 0) return;
+        const auto& art = constitution.articles[static_cast<size_t>(idx)];
+        pending_amendments.erase(
+            std::remove_if(pending_amendments.begin(), pending_amendments.end(),
+                           [&](const ConstitutionalAmendment& a) { return a.id == article_id; }),
+            pending_amendments.end());
+        ConstitutionalAmendment a;
+        a.id = art.id;
+        a.title = sanitize_amendment_field(art.title_pl);
+        a.description = sanitize_amendment_field(art.effect + " = " + std::to_string(art.value));
+        a.proposed_turn = turn;
+        a.ratification_turn = turn;
+        a.proposer = "SEJM";
+        a.for_votes = total_seats * std::clamp(sejm_pct, 0, 100) / 100;
+        a.against_votes = total_seats - a.for_votes;
+        a.requires_referendum = (stage_result == 2);
+        // -1 (nieznany artykul) => false: bezpieczny default zwyklej ustawy,
+        // progu konstytucyjnego nie stosujemy bez jawnej klasyfikacji.
+        a.requires_supermajority = (constitution.sejm_threshold_pct(article_id) > 67);
+        if (stage_result == 0 || stage_result == 1) {
+            a.stage = (stage_result == 1) ? AmendmentStage::RATIFIED : AmendmentStage::REJECTED;
+            recent_amendments.insert(recent_amendments.begin(), a);
+            if (recent_amendments.size() > 10) recent_amendments.resize(10);
+            return;
+        }
+        a.stage = AmendmentStage::PENDING;
+        pending_amendments.push_back(std::move(a));
+    }
+
+    // Ewidencja rozstrzygniecia poprawki (ratyfikacja albo odrzucenie w procedurze).
+    void track_amendment_resolution(const std::string& article_id, bool ratified) {
+        for (size_t i = 0; i < pending_amendments.size(); ++i) {
+            if (pending_amendments[i].id != article_id) continue;
+            ConstitutionalAmendment a = pending_amendments[i];
+            pending_amendments.erase(pending_amendments.begin() + static_cast<long>(i));
+            a.stage = ratified ? AmendmentStage::RATIFIED : AmendmentStage::REJECTED;
+            a.ratification_turn = turn;
+            recent_amendments.insert(recent_amendments.begin(), std::move(a));
+            if (recent_amendments.size() > 10) recent_amendments.resize(10);
+            if (selected_amendment_id == article_id) selected_amendment_id.clear();
+            return;
+        }
+    }
+
+    std::vector<std::string> serialize_amendment_lines() const {
+        std::vector<std::string> out;
+        auto emit = [&](const ConstitutionalAmendment& a) {
+            out.push_back("amend|" + a.id + "|" + std::to_string(static_cast<int>(a.stage)) + "|" +
+                          std::to_string(a.proposed_turn) + "|" + std::to_string(a.ratification_turn) + "|" +
+                          std::to_string(a.for_votes) + "|" + std::to_string(a.against_votes) + "|" +
+                          std::to_string(a.requires_referendum ? 1 : 0) + "|" +
+                          std::to_string(a.requires_supermajority ? 1 : 0) + "|" +
+                          sanitize_amendment_field(a.proposer) + "|" +
+                          sanitize_amendment_field(a.title) + "|" +
+                          sanitize_amendment_field(a.description));
+        };
+        for (const auto& a : pending_amendments) emit(a);
+        for (const auto& a : recent_amendments) emit(a);
+        return out;
+    }
+
+    bool deserialize_amendment_line(const std::string& ln) {
+        std::stringstream ss(ln);
+        std::string tag;
+        std::getline(ss, tag, '|');
+        if (tag != "amend") return false;
+        std::vector<std::string> col;
+        std::string c;
+        while (std::getline(ss, c, '|')) col.push_back(c);
+        if (col.size() < 11) return false;
+        ConstitutionalAmendment a;
+        a.id = col[0];
+        a.stage = static_cast<AmendmentStage>(std::clamp(std::atoi(col[1].c_str()), 0, 2));
+        a.proposed_turn = std::atoi(col[2].c_str());
+        a.ratification_turn = std::atoi(col[3].c_str());
+        a.for_votes = std::clamp(std::atoi(col[4].c_str()), 0, 10000);
+        a.against_votes = std::clamp(std::atoi(col[5].c_str()), 0, 10000);
+        a.requires_referendum = (std::atoi(col[6].c_str()) != 0);
+        a.requires_supermajority = (std::atoi(col[7].c_str()) != 0);
+        a.proposer = col[8];
+        a.title = col[9];
+        a.description = col[10];
+        if (a.stage == AmendmentStage::PENDING) pending_amendments.push_back(std::move(a));
+        else {
+            recent_amendments.push_back(std::move(a));
+            if (recent_amendments.size() > 10) recent_amendments.resize(10);
+        }
+        return true;
+    }
+
+    // Rozstrzyga oczekujace poprawki konstytucyjne (stage 1 = referendum, stage 0 = podpis GP)
+    int resolve_pending_amendments(bool referendum_passed) {
+        std::vector<std::string> ids;
+        for (const auto& p : constitution.pending) ids.push_back(p.article_id);
+        int resolved = 0;
+        int reform_legit_delta = 0; // P3H.2
+        for (const auto& id : ids) {
+            const bool is_ref = std::any_of(constitution.pending.begin(), constitution.pending.end(),
+                [&](const auto& p) { return p.article_id == id && p.stage == 1; });
+            if (is_ref != referendum_passed) continue;
+            if (constitution.resolve_pending(id, referendum_passed, true)) {
+                track_amendment_resolution(id, true);
+                // P3H.2: reformy popularne (+referendum) wiecej niz parlamentarne.
+                reform_legit_delta += referendum_passed ? 10 : 5;
+                ++resolved;
+            } else {
+                track_amendment_resolution(id, false);
+            }
+        }
+        if (resolved > 0) {
+            apply_constitution_articles(true);
+            regime.apply_legitimacy_delta(reform_legit_delta, "REFORMA_KONSTYTUCYJNA",
+                                          "Uchwalone reformy konstytucyjne (+" + std::to_string(reform_legit_delta) +
+                                              " legitymizacji)."); // P3H.2
+            save_state();
+        }
+        return resolved;
+    }
+
     bool hold_constitutional_referendum(float approval, d4gse::engine::GameBridge& bridge, std::string& out_msg) {
         if (const_ratification_stage != ConstRatificationStage::REFERENDUM) {
-            out_msg = "Referendum dostepne dopiero po uchwaleniu w Sejmie i opinii Senatu (Etap 4/5)!";
+            out_msg = "Referendum dostepne dopiero po zatwierdzeniu odpowiedniego wniosku przez Sejm.";
             status_banner = out_msg;
             return false;
         }
-        const int cost = 4;
+        // P1: Rozdziel koszty - poprawki konstytucyjne: 4 PC, przejscia ustrojowe: z regime_transitions.json
+        const int cost = pending_regime_action_id.empty() ? 4 : get_regime_transition_pc_cost(pending_regime_action_id);
         if (bridge.get_pc() < static_cast<float>(cost)) {
-            out_msg = "Za malo PC na Referendum Konstytucyjne (4 PC).";
+            out_msg = "Za malo PC na Referendum " + std::string(pending_regime_action_id.empty() ? "Konstytucyjne (4 PC)." : "Ustrojowe (" + std::to_string(cost) + " PC).");
             status_banner = out_msg;
             return false;
         }
@@ -8049,17 +12869,36 @@ public:
         if (!valid) {
             regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 6);
             out_msg = "REFERENDUM NIEWAZNE: frekwencja " + std::to_string(static_cast<int>(turnout)) +
-                      "% ponizej progu " + std::to_string(threshold) + "% (-6 legitymizacji, konstytucja bez zmian).";
+                      "% ponizej progu " + std::to_string(threshold) + "% (-6 legitymizacji, decyzja bez zmian).";
         } else if (final_pct >= 50.0f) {
-            const_ratification_stage = ConstRatificationStage::HEAD_SIGNATURE;
-            out_msg = "REFERENDUM WYGRANE (" + std::to_string(static_cast<int>(final_pct)) +
-                      "% ZA, frekwencja " + std::to_string(static_cast<int>(turnout)) +
-                      "%)! Etap 5/5: czeka na PODPIS GLOWY PANSTWA!";
+            if (!pending_regime_action_id.empty()) {
+                std::string transition_result;
+                const bool changed = complete_regime_transition_referendum(true, transition_result);
+                out_msg = transition_result + " (" + std::to_string(static_cast<int>(final_pct)) +
+                          "% ZA, frekwencja " + std::to_string(static_cast<int>(turnout)) + "%).";
+                if (!changed) {
+                    status_banner = out_msg;
+                    save_state();
+                    return false;
+                }
+            } else {
+                int n_amend = resolve_pending_amendments(true);
+                const_ratification_stage = ConstRatificationStage::HEAD_SIGNATURE;
+                out_msg = "REFERENDUM WYGRANE (" + std::to_string(static_cast<int>(final_pct)) +
+                          "% ZA, frekwencja " + std::to_string(static_cast<int>(turnout)) +
+                          "%)! Etap 5/5: czeka na PODPIS GLOWY PANSTWA!" +
+                          (n_amend > 0 ? " Poprawki konstytucyjne z referendumu: " + std::to_string(n_amend) + " weszly w zycie." : "");
+            }
         } else {
-            const_ratification_stage = ConstRatificationStage::NONE;
             regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 14);
+            if (!pending_regime_action_id.empty()) {
+                std::string transition_result;
+                complete_regime_transition_referendum(false, transition_result);
+            } else {
+                const_ratification_stage = ConstRatificationStage::NONE;
+            }
             out_msg = "REFERENDUM PRZEGRANE (" + std::to_string(static_cast<int>(final_pct)) + "% ZA, frekwencja " +
-                      std::to_string(static_cast<int>(turnout)) + "%)! Konstytucja odrzucona (-14 leg.).";
+                      std::to_string(static_cast<int>(turnout)) + "%)! Wniosek odrzucony (-14 leg.).";
         }
         status_banner = out_msg;
         save_state();
@@ -8522,24 +13361,53 @@ public:
             status_banner = out_msg;
             return false;
         }
-        if (regime.current_regime_id == "PARLIAMENTARY_DEMOCRACY" && regime.institutions[1].control < 55) {
-            out_msg = "Partie satelickie wymagaja systemu prezydenckiego/autorytarnego lub silnej kontroli.";
+        const bool authoritarian = (regime.current_regime_id == "AUTHORITARIAN_REPUBLIC" ||
+                                    regime.current_regime_id == "ONE_PARTY_STATE");
+        if (!authoritarian && regime.institutions[1].control < 70) {
+            out_msg = "Satelizacja wymaga ustroju autorytarnego lub kontroli wymiaru sprawiedliwosci >= 70%.";
             status_banner = out_msg;
             return false;
         }
-        if (p.seats > total_seats / 3) {
-            out_msg = "Ta partia jest zbyt duza na partie satelicka.";
+        if (p.seats > total_seats / 5) {
+            out_msg = "Ta partia jest zbyt duza na partie satelicka (limit: 1/5 mandatow).";
             status_banner = out_msg;
             return false;
         }
-        if (bridge && bridge->get_pc() < 5.0f) {
-            out_msg = "Utworzenie partii satelickiej wymaga 5 PC.";
+        const int cost = 12 + p.seats / 6;
+        if (bridge && bridge->get_pc() < static_cast<float>(cost)) {
+            out_msg = "Utworzenie partii satelickiej wymaga " + std::to_string(cost) + " PC.";
             status_banner = out_msg;
+            return false;
+        }
+        // Satelizacja jest ryzykowna: szansa zalezy od relacji, dystansu ideologicznego i niepodleglosci mediow
+        float align = 0.0f;
+        for (const auto& gp : parties) {
+            if (gp.status == PartyStatus::GOV_LEAD) { align = dot_align(gp.ideology, p.ideology); break; }
+        }
+        const int media_freedom = regime.media_freedom_mode; // 0 = wolne media
+        int chance = 45 + p.relationship / 3 + static_cast<int>(align * 30.0f) -
+                     (media_freedom == 0 ? 20 : 0) - (regime.regime_legitimacy > 60 ? 10 : 0) +
+                     (authoritarian ? 20 : 0);
+        chance = std::clamp(chance, 10, 92);
+        if (bridge) bridge->spend_pc(static_cast<float>(cost));
+        campaign_seed ^= campaign_seed << 13;
+        campaign_seed ^= campaign_seed >> 17;
+        campaign_seed ^= campaign_seed << 5;
+        const bool success = (static_cast<int>(campaign_seed % 100u) < chance);
+        if (!success) {
+            p.relationship = std::max(0, p.relationship - 12);
+            coalition_friction = std::min(100, coalition_friction + 8);
+            regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 4);
+            if (bridge) bridge->apply_neuron_delta("Democracy", -0.01f);
+            out_msg = "PROBA SATELIZACJI WYKRYTA! " + p.name + " odrzucila podporzadkowanie (-" +
+                      std::to_string(cost) + " PC, -12 relacji, +8 tarcia, afera w mediach).";
+            status_banner = out_msg;
+            record_coalition_activity(out_msg);
+            save_state();
             return false;
         }
         if (bridge) {
-            bridge->spend_pc(5.0f);
-            bridge->apply_neuron_delta("Democracy", -0.015f);
+            bridge->apply_neuron_delta("Democracy", -0.03f);
         }
         p.is_satellite = true;
         p.status = PartyStatus::COALITION;
@@ -8547,8 +13415,14 @@ public:
         p.whip = WhipLevel::THREE_LINE;
         p.whip_authority = 0.95f;
         if (p.name.find("[Satelita]") == std::string::npos) p.name += " [Satelita]";
-        regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 6);
-        out_msg = "Podporzadkowano partie satelicka: " + p.name + " (-5 PC, lojalna w Sejmie i Senacie).";
+        regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 10);
+        regime.international_sanctions = std::min(100, regime.international_sanctions + 6);
+        for (auto& op : parties) {
+            if (op.id != p.id && op.id != player_party_id && op.status == PartyStatus::OPPOSITION)
+                op.relationship = std::max(0, op.relationship - 8);
+        }
+        out_msg = "Podporzadkowano partie satelicka: " + p.name + " (-" + std::to_string(cost) +
+                  " PC, -10 legitymizacji, +6 sankcji, -8 relacji z opozycja).";
         status_banner = out_msg;
         save_state();
         return true;
@@ -8578,6 +13452,572 @@ public:
         status_banner = out_msg;
         save_state();
         return true;
+    }
+
+    std::string resolve_world_json_path() const {
+        auto paths = read_paths_ini();
+        if (!paths.second.empty()) {
+            std::string p = paths.second + "\\data\\d4gse\\world_regions.json";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        if (!paths.first.empty()) {
+            std::string p = paths.first + "\\data\\d4gse\\world_regions.json";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        return "data\\d4gse\\world_regions.json";
+    }
+
+    // FOCUS-KON: drzewo programow strategicznych wczytane RAZ przy init
+    // (zasada opti: zero re-parse w petli tury).
+    std::string resolve_focus_json_path() const {
+        auto paths = read_paths_ini();
+        if (!paths.second.empty()) {
+            std::string p = paths.second + "\\data\\d4gse\\focus_tree.json";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        if (!paths.first.empty()) {
+            std::string p = paths.first + "\\data\\d4gse\\focus_tree.json";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        return "data\\d4gse\\focus_tree.json";
+    }
+
+    void ensure_focus_loaded() {
+        if (focus.data_ok()) return;
+        focus.load_tree_json(resolve_focus_json_path());
+    }
+
+    // PROG (fala B2): definicje programow wczytane RAZ przy init.
+    std::string resolve_programs_json_path() const {
+        auto paths = read_paths_ini();
+        if (!paths.second.empty()) {
+            std::string p = paths.second + "\\data\\d4gse\\programs.json";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        if (!paths.first.empty()) {
+            std::string p = paths.first + "\\data\\d4gse\\programs.json";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        return "data\\d4gse\\programs.json";
+    }
+    void ensure_programs_loaded() {
+        if (programs.data_ok()) return;
+        programs.load_defs_json(resolve_programs_json_path());
+    }
+
+    // WOJ-1 KON: progi wojny wczytane RAZ przy init.
+    std::string resolve_war_rules_path(const std::string& fname = "war_rules.json") const {
+        auto paths = read_paths_ini();
+        if (!paths.second.empty()) {
+            std::string p = paths.second + "\\data\\d4gse\\" + fname;
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        if (!paths.first.empty()) {
+            std::string p = paths.first + "\\data\\d4gse\\" + fname;
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        return "data\\d4gse\\" + fname;
+    }
+    void ensure_war_rules_loaded() {
+        if (wars.data_ok()) return;
+        wars.load_rules_json(resolve_war_rules_path());
+        // W1: wagi war score z draftu W2 (brak pliku = defaulty w war.hpp).
+        wars.load_peace_weights_json(resolve_war_rules_path("peace_conference.json"));
+    }
+
+    // MIN: integration.ini wczytany RAZ przy init (wzor focus/programs/war).
+    std::string resolve_integration_ini_path() const {
+        auto paths = read_paths_ini();
+        if (!paths.second.empty()) {
+            std::string p = paths.second + "\\data\\d4gse\\integration.ini";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        if (!paths.first.empty()) {
+            std::string p = paths.first + "\\data\\d4gse\\integration.ini";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        return "data\\d4gse\\integration.ini";
+    }
+    void ensure_bridges_loaded() {
+        if (bridges.config_loaded) return;
+        bridges.load_config(resolve_integration_ini_path());
+        bridges.config_loaded = true; // fallback wbudowany tez liczy sie jako zaladowane
+    }
+
+    // WOJ-1: ustawa wypowiedzenia wojny (gracz; casus + gotowosc + PC z war_rules.json).
+    bool stage_war_declaration_bill(const std::string& target_id, d4gse::engine::GameBridge* bridge,
+                                    std::string& out_msg) {
+        ensure_war_rules_loaded();
+        if (world.countries.empty()) { out_msg = "Brak danych swiata."; return false; }
+        const std::string target = world.canonical_country_id(target_id);
+        if (target == world.canonical_country_id(country)) {
+            out_msg = "Nie mozna wypowiedziec wojny wlasnemu krajowi.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (wars.any_war_involving(target) || wars.any_war_involving(country)) {
+            out_msg = "Jedna ze stron jest juz w stanie wojny.";
+            status_banner = out_msg;
+            return false;
+        }
+        std::string casus_region;
+        const std::string casus = wars.casus_belli_check(target, world, casus_region);
+        if (casus.empty()) {
+            out_msg = "Brak casus belli: wymagany nierozstrzygniety kryzys (incydent graniczny/"
+                      "powstanie) i relacje <= " + std::to_string(wars.casus_relations_threshold) + ".";
+            status_banner = out_msg;
+            return false;
+        }
+        if (d4gse::defence::DefenceEngine::instance().readiness_int() <
+            wars.player_declare_readiness_req) {
+            out_msg = "Gotowosc obronna za niska na wojne (wymagane " +
+                      std::to_string(wars.player_declare_readiness_req) + "/100).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge && bridge->get_pc() < static_cast<float>(wars.player_declare_pc_cost)) {
+            out_msg = "Za malo PC na ustawe wypowiadajaca wojne (" +
+                      std::to_string(wars.player_declare_pc_cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        for (const auto& b : bills) {
+            if (b.type == BillType::WAR_DECLARATION &&
+                b.regime_action_id == target &&
+                (b.stage == BillStage::DRAFT || b.stage == BillStage::VOTING ||
+                 b.stage == BillStage::COMMITTEE || b.stage == BillStage::SCHEDULED)) {
+                out_msg = "Ustawa wypowiadajaca wojne temu krajowi juz czeka na glosowanie.";
+                status_banner = out_msg;
+                return false;
+            }
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(wars.player_declare_pc_cost));
+        std::string target_name = target;
+        for (const auto& c : world.countries)
+            if (world.canonical_country_id(c.id) == target) { target_name = c.name_pl; break; }
+        Bill b;
+        b.bill_id = "WAR-" + target + "-" + std::to_string(turn);
+        b.policy_id = "WAR_DECLARATION";
+        b.title = "[Wypowiedzenie wojny] " + target_name + " (casus: " + casus + ")";
+        b.department = "DEFENSE";
+        b.type = BillType::WAR_DECLARATION;
+        b.regime_action_id = target;
+        b.pc_spent = wars.player_declare_pc_cost;
+        b.proposed_turn = turn;
+        b.staged_draft = false;
+        b.ideology = {0.0f, 0.15f, -0.10f, 0.05f, 0.10f, 0.0f};
+        bills.push_back(std::move(b));
+        out_msg = "Zlozono ustawe wypowiadajaca wojne " + target_name + " (-" +
+                  std::to_string(wars.player_declare_pc_cost) + " PC, casus: " + casus + ").";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // WOJ-1: bialy pokoj z oferta gracza (koszt PC z war_rules.json).
+    bool offer_white_peace_action(const std::string& target_id, d4gse::engine::GameBridge* bridge,
+                                  std::string& out_msg) {
+        ensure_war_rules_loaded();
+        const std::string target = world.canonical_country_id(target_id);
+        if (bridge && bridge->get_pc() < static_cast<float>(wars.white_peace_pc_cost)) {
+            out_msg = "Za malo PC na misje pokojowa (" +
+                      std::to_string(wars.white_peace_pc_cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        if (!wars.offer_white_peace(target, turn, world, out_msg)) {
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(wars.white_peace_pc_cost));
+        world.modify_relation(country, target, 10, turn);
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // PROG: zgloszenie programu narodowego do Sejmu (2 PC z definicji; ustawa
+    // po przeglosowaniu tworzy obiekt programu — pipeline parlamentu, design §3.2).
+    bool propose_national_program(int def_idx, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        ensure_programs_loaded();
+        if (def_idx < 0 || def_idx >= static_cast<int>(programs.defs.size())) {
+            out_msg = "Nieznany program narodowy.";
+            status_banner = out_msg;
+            return false;
+        }
+        const auto& def = programs.defs[static_cast<size_t>(def_idx)];
+        if (bridge && bridge->get_pc() < static_cast<float>(def.pc_cost)) {
+            out_msg = "Za malo PC na zgloszenie programu \"" + def.name_pl + "\" (" +
+                      std::to_string(def.pc_cost) + " PC).";
+            status_banner = out_msg;
+            return false;
+        }
+        for (const auto& b : bills) {
+            if (b.type == BillType::NATIONAL_PROGRAM && b.regime_action_id == def.id &&
+                (b.stage == BillStage::DRAFT || b.stage == BillStage::VOTING ||
+                 b.stage == BillStage::COMMITTEE || b.stage == BillStage::SCHEDULED)) {
+                out_msg = "Program \"" + def.name_pl + "\" juz czeka na glosowanie w Sejmie.";
+                status_banner = out_msg;
+                return false;
+            }
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(def.pc_cost));
+        Bill b;
+        b.bill_id = "PROG-" + def.id + "-" + std::to_string(turn);
+        b.policy_id = "NATIONAL_PROGRAM";
+        b.title = "[Program narodowy] " + def.name_pl;
+        b.department = "ECONOMY";
+        b.type = BillType::NATIONAL_PROGRAM;
+        b.regime_action_id = def.id;
+        b.pc_spent = def.pc_cost;
+        b.proposed_turn = turn;
+        b.staged_draft = false;
+        b.ideology = {0.05f, 0.0f, 0.10f, 0.05f, -0.05f, 0.0f};
+        bills.push_back(std::move(b));
+        out_msg = "Zgloszono ustawe programu narodowego: " + def.name_pl +
+                  " (-" + std::to_string(def.pc_cost) + " PC, linia budzetu " +
+                  std::to_string(def.budget_per_turn).substr(0, 4) + "/ture).";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    // WAI-KON: tabela zdarzen wewnetrznych wczytana RAZ przy init.
+    std::string resolve_wai_json_path() const {
+        auto paths = read_paths_ini();
+        if (!paths.second.empty()) {
+            std::string p = paths.second + "\\data\\d4gse\\domestic_events.json";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        if (!paths.first.empty()) {
+            std::string p = paths.first + "\\data\\d4gse\\domestic_events.json";
+            std::ifstream f(p);
+            if (f) return p;
+        }
+        return "data\\d4gse\\domestic_events.json";
+    }
+
+    void ensure_wai_loaded() {
+        if (wai.data_ok()) return;
+        wai.load_json(resolve_wai_json_path());
+    }
+
+    // FOCUS-KON: rozpoczecie programu strategicznego (koszt PC po silniku).
+    bool start_focus_program(int node_idx, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        ensure_focus_loaded();
+        if (node_idx < 0 || node_idx >= static_cast<int>(focus.nodes.size())) {
+            out_msg = "Nieznany program strategiczny.";
+            status_banner = out_msg;
+            return false;
+        }
+        const auto& node = focus.nodes[static_cast<size_t>(node_idx)];
+        // FOCUS-AMB: wymogi relations czytaja stan dyplomacji (pierwszy fokus reagujacy na swiat).
+        std::map<std::string, int> focus_rel_map;
+        for (const auto& c : world.countries) focus_rel_map[c.id] = c.relations_with_player;
+        const d4gse::focus::FocusContext ctx{regime.regime_legitimacy, regime.regime_stability, turn,
+                                             &focus_rel_map};
+        std::string reason;
+        if (focus.status_of(node, ctx, reason) != d4gse::focus::NodeStatus::AVAILABLE) {
+            out_msg = reason.empty() ? "Program niedostępny." : reason;
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge && bridge->get_pc() < static_cast<float>(node.cost_pc)) {
+            out_msg = "Brakuje " + std::to_string(node.cost_pc - static_cast<int>(bridge->get_pc())) +
+                      " PC na program \"" + node.name_pl + "\".";
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge) bridge->spend_pc(static_cast<float>(node.cost_pc));
+        focus.start(node, reason);
+        out_msg = "Program rozpoczęty: " + node.name_pl + " (-" + std::to_string(node.cost_pc) + " PC)";
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool invest_in_region(int region_idx, int proj_type, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        auto pt = static_cast<d4gse::world::RegionProjectType>(proj_type);
+        const int cost = d4gse::world::WorldEngine::project_pc_cost(pt);
+        if (bridge && bridge->get_pc() < static_cast<float>(cost)) {
+            out_msg = "Projekt regionalny wymaga " + std::to_string(cost) + " PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (pt == d4gse::world::RegionProjectType::LOCAL_BUDGET_GRANT) {
+            if (!world.grant_regional_budget(region_idx, out_msg)) {
+                status_banner = out_msg;
+                return false;
+            }
+            if (bridge) bridge->spend_pc(static_cast<float>(cost));
+            status_banner = out_msg;
+            save_state();
+            return true;
+        }
+        int spent = 0;
+        if (!world.start_regional_project(region_idx, pt, spent, out_msg)) {
+            status_banner = out_msg;
+            return false;
+        }
+        if (bridge && spent > 0) bridge->spend_pc(static_cast<float>(spent));
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    bool pacify_or_autonomy_region(int region_idx, bool grant_autonomy, d4gse::engine::GameBridge* bridge, std::string& out_msg) {
+        const float cost = grant_autonomy ? 2.0f : 3.0f;
+        if (bridge && bridge->get_pc() < cost) {
+            out_msg = grant_autonomy ? "Nadanie autonomii wymaga 2 PC." : "Stabilizacja regionu wymaga 3 PC.";
+            status_banner = out_msg;
+            return false;
+        }
+        if (!world.pacify_or_autonomy(region_idx, grant_autonomy, out_msg)) return false;
+        if (bridge) bridge->spend_pc(cost);
+        if (grant_autonomy) {
+            regime.revolution_risk = std::max(0, regime.revolution_risk - 2);
+        }
+        status_banner = out_msg;
+        save_state();
+        return true;
+    }
+
+    void step_world_and_economy(float gdp_norm = -1.0f, float crime_norm = -1.0f,
+                                float foreign_relations_norm = -1.0f) {
+        if (world.countries.empty() || world.regions.empty()) {
+            world.init_for_country(country, resolve_world_json_path());
+        }
+        // FOCUS-KON: drzewo programow — ladowanie awaryjne i krok co ture
+        // (istniejacy punkt periodyczny, opti: bez nowych petli).
+        ensure_bridges_loaded();
+        ensure_focus_loaded();
+        {
+            const auto focus_events = focus.step_turn();
+            // M1 (MIN): delty neuronow ukonczonych wezlow FOCUS (dane w JSON).
+            if (!focus.last_completion_deltas.empty()) bridges.queue_m1(focus.last_completion_deltas);
+            if (!focus_events.empty()) {
+                status_banner = focus_events.back();
+                save_state();
+            }
+        }
+        // PROG (fala B2): programy narodowe — krok co ture (budzet, ryzyka, kamienie).
+        ensure_programs_loaded();
+        {
+            const auto prog_events = programs.step_turn(turn);
+            // M1/M2a (MIN): ukonczenie/kamien milowy = delty z JSON; AFERA = most aferowy.
+            if (!programs.last_completion_deltas.empty()) bridges.queue_m1(programs.last_completion_deltas);
+            if (programs.last_scandal_fired) bridges.queue_m2a_scandal();
+            if (!prog_events.empty()) {
+                status_banner = prog_events.back();
+                save_state();
+            }
+        }
+        // WOJ-1 KON: stan wojny — rozstrzygniecia frontow co 4 tury + AI wypowiedzenia.
+        ensure_war_rules_loaded();
+        {
+            const auto war_events = wars.step_turn(
+                turn, world, &wai,
+                static_cast<float>(d4gse::defence::DefenceEngine::instance().readiness_int()));
+            if (!war_events.empty()) {
+                status_banner = war_events.back();
+                save_state();
+            }
+        }
+        // W1: timer justyfikacji — ukonczenie = casus + zdarzenie M8 (delta
+        // InternationalTrade raz na UKONCZONA justyfikacje; sensi H1).
+        {
+            wars.step_justify(turn);
+            std::vector<std::string> jevents;
+            wars.consume_justify_events(jevents);
+            for (const auto& ev : jevents) {
+                if (ev.rfind("JUSTIFY_COMPLETED|", 0) == 0) {
+                    bridges.m8_complete();
+                    // Sensi H1 war. 1c: ksiegowanie delty M8 per cel (cap kumulatywny).
+                    wars.m8_add(ev.substr(17), std::fabs(bridges.m8_trade));
+                }
+            }
+        }
+        // MIN: mosty per-tura (delty do kolejki; drain w overlayu routuje przez
+        // akumulator — cap 0,10/neuron/ture, opti 2052). Szkielet: integru
+        // (raport 2026-12-06-2100); vappi: M3 (cap kumulatywny) + M6 (podloga).
+        {
+            // M3: gotowosc obronna (DefenceEngine, instancja globalna).
+            bridges.step_m3(static_cast<float>(d4gse::defence::DefenceEngine::instance().readiness_int()));
+            // M4 (integru): aktywny kryzys regionalny na regionach gracza.
+            bool crisis_active = false;
+            for (const auto& r : world.regions) {
+                if (r.crisis_type.empty() || r.crisis_turns_left <= 0) continue;
+                if (world.canonical_country_id(r.controller_country_id) != world.active_country_id) continue;
+                crisis_active = true;
+                break;
+            }
+            bridges.step_m4(crisis_active);
+            // M5 (integru): sredni infl_score panstw aktywnych (MAP-GS A4; -1 = niepoliczony).
+            {
+                float infl_sum = 0.0f;
+                int infl_cnt = 0;
+                for (const auto& c : world.active_country_list()) {
+                    if (c.infl_score < 0) continue;
+                    infl_sum += static_cast<float>(c.infl_score);
+                    ++infl_cnt;
+                }
+                if (infl_cnt > 0) bridges.step_m5(infl_sum / static_cast<float>(infl_cnt));
+            }
+            // M6: okupacja (populacja okupowanych / calkowita, wzor recompute_national_aggregates).
+            const auto agg = world.recompute_national_aggregates(country);
+            bridges.step_m6(turn, agg.occupied_pop_m, agg.total_pop_m);
+        }
+        // WAI-KON: zdarzenia wewnetrzne panstw pelnych — kanal diplo_log,
+        // bez status_banner (rutyna tla, nie alert).
+        ensure_wai_loaded();
+        wai.step_turn(turn, world);
+        // Mapa reaguje na zycie gry: PKB steruje produkcja regionow, przestepczosc niepokojem
+        if (gdp_norm >= 0.0f || crime_norm >= 0.0f) {
+            const std::string cc = world.canonical_country_id(country);
+            if (gdp_norm >= 0.0f) {
+                const float target_mult = 0.85f + 0.30f * gdp_norm;
+                for (auto& r : world.regions) {
+                    if (r.controller_country_id != cc || r.is_occupied) continue;
+                    const int target = std::clamp(static_cast<int>(std::lround(r.base_output * target_mult)), 5, 100);
+                    r.base_output = std::clamp(r.base_output + (target > r.base_output ? 1 : (target < r.base_output ? -1 : 0)), 5, 100);
+                }
+            }
+            if (crime_norm >= 0.0f) {
+                const int shift = (crime_norm > 0.50f) ? 1 : (crime_norm < 0.25f ? -1 : 0);
+                if (shift != 0) {
+                    for (auto& r : world.regions) {
+                        if (r.controller_country_id != cc) continue;
+                        r.unrest = std::clamp(r.unrest + shift, 0, 100);
+                    }
+                }
+            }
+        }
+        const auto expired_treaties = world.advance_treaties();
+        if (!expired_treaties.empty()) status_banner = expired_treaties.back();
+        // Plan 6.4.3: dobowe rozliczanie aktywnych pakietow pomocy.
+        const auto aid_events = world.advance_aid_packages();
+        if (!aid_events.empty()) status_banner = aid_events.back();
+        const auto diplomacy_reactions =
+            world.advance_diplomacy_ai(turn, foreign_relations_norm, gdp_norm);
+        if (!diplomacy_reactions.empty()) status_banner = diplomacy_reactions.back();
+        // Wave 6.4: odpowiedzi AI na oferty z poprzedniej tury.
+        {
+            std::string offer_msg;
+            if (resolve_pending_diplomacy_offers(offer_msg) && !offer_msg.empty())
+                status_banner = offer_msg;
+        }
+        // Wave 6.4: skutki domowe polityki zagranicznej co 3 tury (plan 6.8).
+        if (turn % 3 == 0) {
+            std::vector<std::pair<std::string, float>> feedback;
+            world.domestic_feedback_effects(feedback);
+            const int avg = world.average_relations();
+            if (avg > last_domestic_relation_avg + 5) {
+                regime.regime_legitimacy = std::min(100, regime.regime_legitimacy + 1);
+                courts.pending_neuron_effects.push_back({"_winning_", +0.003f});
+            } else if (avg < last_domestic_relation_avg - 5) {
+                regime.regime_legitimacy = std::max(0, regime.regime_legitimacy - 1);
+                courts.pending_neuron_effects.push_back({"_winning_", -0.003f});
+            }
+            last_domestic_relation_avg = avg;
+            for (auto& eff : feedback) courts.pending_neuron_effects.push_back(std::move(eff));
+            if (feedback.size() > 0) save_state();
+        }
+        auto delta = world.step_turn(country);
+        economy.apply_regional_aggregates(delta.effective_output_avg, delta.avg_infra,
+                                          delta.resource_avgs, delta.security_cost_pct);
+        // Przeglad sensi: reakcja na opor LUDNOSCI okupowanych regionow (wazona
+        // populacja), nie na sredni niepokoj wszystkich regionow.
+        if (delta.occupied_regions > 0 && delta.occupied_resistance >= 45.0f) {
+            regime.revolution_risk = std::min(100, regime.revolution_risk + 1);
+            // Niepokoje na mapie rozlewaja sie do zycia gry
+            courts.pending_neuron_effects.push_back({"Stability", -0.01f});
+            courts.pending_neuron_effects.push_back({"CrimeRate", +0.008f});
+        }
+        // P5H.1: budzet/alokacje regionalne -> neurony zycia gry (zweryfikowane nazwy).
+        {
+            std::vector<std::pair<std::string, float>> map_effects;
+            d4gse::world::WorldEngine::regional_turn_neuron_effects(delta, map_effects);
+            for (auto& eff : map_effects) courts.pending_neuron_effects.push_back(std::move(eff));
+        }
+    }
+
+    // Wave 6.3: organizacje miedzynarodowe -> swiat, budzet, legitymacja, neurony.
+    // Migawka panstw idzie do samodzielnego OrgEngine; raport wraca tutaj.
+    void step_international_organizations(float gdp_norm = -1.0f, float health_norm = -1.0f) {
+        const auto& list = world.active_country_list();
+        if (list.empty()) return;
+        std::vector<d4gse::orgs::OrgCountrySnapshot> snapshots;
+        snapshots.reserve(list.size());
+        int influence_sum = 0;
+        for (const auto& wc : list) {
+            d4gse::orgs::OrgCountrySnapshot s;
+            s.id = wc.id;
+            s.name_pl = wc.name_pl;
+            s.relations_with_player = wc.relations_with_player;
+            s.influence_with_player = wc.influence_with_player;
+            s.alliance = wc.alliance;
+            s.sanctioned_by_player = wc.sanctioned_by_player;
+            s.gdp_b = wc.base_gdp_b;
+            influence_sum += wc.influence_with_player;
+            snapshots.push_back(std::move(s));
+        }
+        d4gse::orgs::OrgStepContext ctx;
+        ctx.turn = turn;
+        ctx.player_id = world.active_country_id;
+        ctx.countries = std::move(snapshots);
+        ctx.player_influence = influence_sum / static_cast<int>(list.size());
+        ctx.inflation = economy.d4_inflation;
+        ctx.health = (health_norm >= 0.0f) ? health_norm : 0.55f;
+        ctx.gdp_norm = (gdp_norm >= 0.0f) ? gdp_norm : economy.d4_gdp;
+        ctx.budget_balance_pct = economy.budget_balance_pct;
+        ctx.international_sanctions = regime.international_sanctions;
+        ctx.tariff_level = economy.tariff_level;
+
+        const auto report = orgs.step_turn(ctx);
+        for (auto eff : report.neuron_effects)
+            courts.pending_neuron_effects.push_back(std::move(eff));
+        if (std::fabs(report.budget_delta_pct) > 1e-6f)
+            economy.budget_balance_pct = std::clamp(
+                economy.budget_balance_pct + report.budget_delta_pct, -20.0f, 20.0f);
+        if (report.legitimacy_delta != 0)
+            regime.regime_legitimacy = std::clamp(regime.regime_legitimacy + report.legitimacy_delta, 0, 100);
+        if (report.international_sanctions_delta != 0)
+            regime.international_sanctions = std::clamp(
+                regime.international_sanctions + report.international_sanctions_delta, 0, 100);
+        for (const auto& rd : report.relation_deltas) {
+            if (auto* c = world.find_country_state(rd.first))
+                c->relations_with_player = std::clamp(c->relations_with_player + rd.second, -100, 100);
+        }
+        if (!report.log_lines.empty()) status_banner = report.log_lines.back();
+    }
+
+    // Helper: pobierz koszt PC dla przejscia ustrojowego z regime_transitions.json
+    int get_regime_transition_pc_cost(const std::string& target_id) const {
+        // Statyczna mapa - inicjalizowana raz
+        static std::map<std::string, int> pc_costs;
+        static bool initialized = false;
+        if (!initialized) {
+            initialized = true;
+            // 10 PC: demokracje, systemy hybrydowe
+            const std::string democratic[] = {"PARLIAMENTARY_DEMOCRACY", "PRESIDENTIAL_DEMOCRACY", "CONSTITUTIONAL_MONARCHY", "HYBRID_REGIME", "TECHNOCRATIC_STATE", "CORPORATIST_STATE"};
+            for (const auto& id : democratic) pc_costs[id] = 10;
+            // 15 PC: autorytarne/totalitarne
+            const std::string authoritarian[] = {"AUTHORITARIAN_REPUBLIC", "MILITARY_JUNTA", "DICTATORSHIP", "ONE_PARTY_STATE", "SOCIALIST_STATE", "COMMUNIST_STATE", "FASCIST_STATE", "ABSOLUTE_MONARCHY", "THEOCRATIC_STATE"};
+            for (const auto& id : authoritarian) pc_costs[id] = 15;
+        }
+        auto it = pc_costs.find(target_id);
+        return it != pc_costs.end() ? it->second : 10; // default 10
     }
 };
 

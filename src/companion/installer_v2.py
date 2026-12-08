@@ -65,6 +65,7 @@ INSTALLER_VERSION = "2.0.0"
 INSTALL_LOG_NAME = "d4gse_install_log.json"
 GAME_BACKUP_DIR = "D4GSE_restore_point"
 MOD_BACKUP_DIR = ".d4gse_rollback"
+DEPLOY_SKIP = {"civic_initiatives.json"}
 
 # Known Democracy4.exe builds (principle 4).  The single entry was measured
 # on this machine on 2026-12-06 (D4 1.67, 32-bit Steam build).
@@ -341,11 +342,13 @@ def _plan_copy_file(src: Path, dst: Path, rel: str, plan: List[Dict[str, Any]]) 
 
 
 def _plan_copy_tree(src_dir: Path, mod_dir: Path, rel_root: Path,
-                    plan: List[Dict[str, Any]]) -> None:
+                    plan: List[Dict[str, Any]], skip_files: Optional[set] = None) -> None:
     if not src_dir.exists():
         return
     for src in sorted(src_dir.rglob("*")):
         if not src.is_file() or engine.is_mod_junk(src, src.relative_to(src_dir)):
+            continue
+        if skip_files and src.name in skip_files:
             continue
         rel = (rel_root / src.relative_to(src_dir)).as_posix()
         _plan_copy_file(src, mod_dir / rel, rel, plan)
@@ -446,7 +449,8 @@ def plan_surface_b(src_root: Path, game_dir: Path, mod_dir: Path) -> List[Dict[s
     # odpowiada): ikony SVG, flagi misji i dane data\d4gse. _plan_copy_tree
     # przechodzi cale drzewo, wiec NOWE pliki z repo tez przechodza (Fala C).
     for sub in ("svg", Path("bitmaps") / "missions", "d4gse"):
-        _plan_copy_tree(src_root / "data" / sub, game_dir, Path("data") / sub, plan)
+        skip = DEPLOY_SKIP if sub == "d4gse" else None
+        _plan_copy_tree(src_root / "data" / sub, game_dir, Path("data") / sub, plan, skip)
     return plan
 
 

@@ -1557,7 +1557,7 @@ ui::UiCallbacks make_callbacks() {
         g_ui.mark_dirty();
     };
 
-    cb.on_dismiss_event = []() {
+    cb.on_dismiss_event = [](int choice) {
         std::lock_guard<std::recursive_mutex> lk(g_parl.mtx);
         g_parl.pending_event_modal.active = false;
         g_parl.save_state();
@@ -1745,10 +1745,10 @@ ui::UiCallbacks make_callbacks() {
         g_parl.head_pardon_action(g_bridge, msg);
         g_ui.mark_dirty();
     };
-    cb.on_swap_demand = [](int slot_idx) {
+    cb.on_swap_demand = [](int party_idx, int slot_idx) {
         std::lock_guard<std::recursive_mutex> lk(g_parl.mtx);
         std::string msg;
-        g_parl.swap_coalition_demand(slot_idx, g_bridge, msg);
+        g_parl.swap_coalition_demand(party_idx, slot_idx, g_bridge, msg);
         g_ui.mark_dirty();
     };
     cb.on_gov_briefing = [](int slot_idx) {

@@ -8,6 +8,8 @@
 
 namespace d4gse::econ {
 
+constexpr int kRevenueSourceCount = 8;
+
 enum class BusinessCycle {
     BOOM = 0,
     EXPANSION = 1,
@@ -34,6 +36,12 @@ enum class EconCrisisId {
     SUPPLY_CHAIN_BREAK = 7,
     LABOR_STRIKE_WAVE = 8,
     TECH_BRAIN_DRAIN = 9,
+};
+
+enum class FiscalStance {
+    NEUTRAL = 0,
+    STIMULUS = 1,
+    CONSOLIDATION = 2,
 };
 
 struct StrategicProject {
@@ -94,7 +102,24 @@ public:
     int tariff_level = 1; // 0=Otwarte, 1=Umiarkowane, 2=Ochronne
     int trade_deals_count = 0;
     bool embargo_active = false;
-
+    
+    // Polityka fiskalna
+    struct FiscalPolicy {
+        FiscalStance stance = FiscalStance::NEUTRAL;
+        int min_wage_index = 50;
+        int labour_regulation = 50;
+        int renewable_share = 30;
+        int energy_import_dependency = 20;
+        int fiscal_rule = 0;
+    };
+    FiscalPolicy policy;
+    
+    // Dochody i prognozy
+    float forecast_deficit_pct = 0.0f;
+    int fiscal_rule_cooldown = 0;
+    std::array<float, 8> revenue_rates = {15.0f, 23.0f, 10.0f, 8.0f, 19.0f, 6.0f, 3.0f, 2.0f};
+    std::array<float, 8> revenue_mld = {120.0f, 85.0f, 45.0f, 28.0f, 62.0f, 18.0f, 12.0f, 8.0f};
+    
     std::vector<StrategicProject> projects;
     std::vector<std::string> pending_completed_policies;
 
@@ -560,6 +585,59 @@ public:
         if (active_econ_crisis == EconCrisisId::LABOR_STRIKE_WAVE) wb.unemployment_delta += 0.018f;
         wb.unemployment_delta = std::clamp(wb.unemployment_delta, -0.04f, 0.04f);
         return wb;
+    }
+    
+    void apply_one_off_spend_pct(float pct) {
+        budget_balance_pct = std::clamp(budget_balance_pct - pct, -14.0f, 8.0f);
+    }
+    
+    bool adjust_revenue_rate(int idx, float delta) {
+        if (idx < 0 || idx >= 8) return false;
+        if (fiscal_rule_cooldown > 0) return false;
+        revenue_rates[idx] = std::clamp(revenue_rates[idx] + delta, 0.0f, 50.0f);
+        fiscal_rule_cooldown = 3;
+        recalc_revenues();
+        return true;
+    }
+    
+    void recalc_revenues() {
+        float total = 0.0f;
+        for (float r : revenue_mld) total += r;
+        forecast_deficit_pct = std::clamp((d4_debt * 100.0f) - (total * 0.01f), -15.0f, 25.0f);
+    }
+    void recompute_forecast() {
+        recalc_revenues();
+    }
+    void cycle_fiscal_stance() {
+        policy.stance = static_cast<FiscalStance>((static_cast<int>(policy.stance) + 1) % 3);
+    }
+    void cycle_fiscal_rule() {
+        policy.fiscal_rule = (policy.fiscal_rule + 1) % 4;
+    }
+    static std::string fiscal_rule_name_pl(int rule) {
+        static const char* names[] = {"Brak reguły", "Reguła wydatkowa", "Limit deficytu 3%", "Złoty standard"};
+        return names[std::clamp(rule, 0, 3)];
+    }
+    int fiscal_rule = 0;
+    void cycle_min_wage(int dir) {}
+    void cycle_labour_regulation(int dir) {}
+    void cycle_renewable_share(int dir) {}
+    void apply_regional_aggregates(float effective_output_avg, float avg_infra, const std::array<int, 4>& resource_avgs, float security_cost_pct) {}
+    float forecast_gdp_pct = 0.0f;
+    float forecast_inflation_pct = 0.0f;
+    bool fiscal_rule_breached = false;
+    
+    static const char* revenue_source_name(int idx) {
+        static const char* names[8] = {
+            "PIT", "CIT", "VAT", "Akcyza", "Skladki ZUS", "Opłaty celne", "Dochody majatkowe", "Inne"
+        };
+        return names[std::clamp(idx, 0, 7)];
+    }
+    
+    std::string revenue_total_label() const {
+        float total = 0.0f;
+        for (float r : revenue_mld) total += r;
+        return std::to_string(static_cast<int>(total)) + " mld PLN";
     }
 };
 

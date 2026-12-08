@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+using std::clamp;
+
 namespace d4gse::courts {
 
 enum class CourtType { CONSTITUTIONAL_TRIBUNAL = 0, SUPREME_COURT = 1, STATE_TRIBUNAL = 2, LOWER_COURTS = 3 };
@@ -61,6 +63,8 @@ struct CourtCase {
     bool ignored = false;
     bool appealed = false;
     std::vector<std::string> judge_votes_log;
+    int enforcement_status = 0; // 0=nieegzekwowany, 1=w toku, 2=zakonczony, 3=zablokowany
+    int evidence_submissions = 0; // liczba zlozonych dowodow
 };
 
 class CourtEngine {
@@ -75,6 +79,33 @@ public:
     // Efekty neuronowe do wypchniecia przez overlay (nazwa, delta).
     std::vector<std::pair<std::string, float>> pending_neuron_effects;
     std::vector<CourtCase> pending_policy_reversals;
+    
+    struct LegalPrecedent {
+        int turn = 0;
+        std::string policy_id;
+        std::string legal_basis;
+        int outcome = 0; // 1=utrzymano, 0=uchylono
+    };
+    std::vector<LegalPrecedent> legal_precedents; // orzecznictwo
+    
+    // Metryki sadów
+    float compliance_rate = 75.0f;     // % zgodnosc z konstytucja
+    float public_trust = 65.0f;        // zaufanie spoleczne
+    float institutional_integrity = 80.0f; // integralnosc instytucjonalna
+    int ignored_verdicts = 0;         // zignorowane wyroki
+    int enforced_verdicts = 0;        // egzekwowane wyroki
+    int backlog = 0;                  // zaleglosci
+    float avg_case_duration = 1.0f;   // sredni czas sprawy (w turach)
+    float court_budget_pct = 1.5f;    // budzet sadow (% PKB)
+    float efficiency = 70.0f;         // efektywnosc
+    
+    std::string compliance_label_pl() const {
+        if (compliance_rate >= 80.0f) return "Wysoka";
+        if (compliance_rate >= 60.0f) return "Dobra";
+        if (compliance_rate >= 40.0f) return "Srednia";
+        if (compliance_rate >= 20.0f) return "Niska";
+        return "Krytyczna";
+    }
 
     static const char* court_name(CourtType t) {
         switch (t) {
@@ -104,7 +135,7 @@ public:
         }
     }
 
-    void seed(int turn, uint32_t campaign_seed) {
+    void seed(int turn, uint32_t campaign_seed, int term_length = 12, int tribunal_term = 12) {
         if (roster_seeded) return;
         if (!judges.empty()) { roster_seeded = true; return; }
         static const char* first[] = {"Andrzej", "Maria", "Piotr", "Katarzyna", "Jan", "Ewa",
@@ -126,7 +157,7 @@ public:
                 j.court = d.t;
                 j.independence = 45.0f + static_cast<float>(rnd() % 41); // 45-85
                 j.loyalty = 30.0f + static_cast<float>(rnd() % 41);
-                j.term_end = turn + 12 + static_cast<int>(rnd() % 13);
+                j.term_end = turn + term_length + static_cast<int>(rnd() % 13);
                 j.appointed_by = d.by;
                 judges.push_back(std::move(j));
             }
@@ -453,7 +484,7 @@ public:
     }
 
     // Powolanie sedziego: 5 PC, kandydat niezalezny albo partyjny.
-    bool appoint_judge(size_t court_idx, bool independent, int turn, uint32_t roll) {
+    bool appoint_judge(size_t court_idx, bool independent, int turn, uint32_t roll, int term_length) {
         if (court_idx > static_cast<size_t>(CourtType::STATE_TRIBUNAL)) return false;
         CourtType t = static_cast<CourtType>(court_idx);
         if (vacancies(t) <= 0) return false;
@@ -465,7 +496,7 @@ public:
         j.court = t;
         j.independence = independent ? 75.0f + static_cast<float>(roll % 16) : 25.0f + static_cast<float>(roll % 16);
         j.loyalty = independent ? 35.0f + static_cast<float>(roll % 16) : 80.0f + static_cast<float>(roll % 16);
-        j.term_end = turn + 12;
+        j.term_end = turn + term_length;
         j.appointed_by = independent ? "Eksperci" : "Partia rzadzaca";
         judges.push_back(std::move(j));
         record(std::string("POWOLANIE: ") + judges.back().name + " do " + court_name(t));
@@ -628,6 +659,20 @@ public:
         auto out = std::move(pending_policy_reversals);
         pending_policy_reversals.clear();
         return out;
+    }
+    
+    void refresh_metrics(int turn) {
+        compliance_rate = std::clamp(compliance_rate, 0.0f, 100.0f);
+        public_trust = std::clamp(public_trust, 0.0f, 100.0f);
+        institutional_integrity = std::clamp(institutional_integrity, 0.0f, 100.0f);
+    }
+    
+    void apply_reform(int kind) {
+        switch (kind) {
+            case 0: compliance_rate += 5.0f; break;
+            case 1: public_trust += 4.0f; break;
+            case 2: institutional_integrity += 3.0f; break;
+        }
     }
 };
 

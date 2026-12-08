@@ -18,10 +18,10 @@
 #include <vector>
 
 #include "d4gse_parliament.hpp"
-#include "d4gse_world.hpp"
-#include "d4gse_focus.hpp"
 #include "d4gse_regime_tree.hpp" // P2 DRZEWKO USTROJOW: dane JSON + render/hit-test
 #include "d4gse_defence.hpp" // MIL-KON A1: gotowosc obronna (sekcja OBRONNOSC, GOSPOD.)
+#include "d4gse_world.hpp" // W5 map + world regions
+#include "d4gse_focus.hpp" // focus tree
 
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "opengl32.lib")
@@ -615,24 +615,24 @@ public:
     double map_render_us_last = 0.0;
     // W3a (2026-12-07): mapa pelnoekranowa - stan wylacznie prezentacyjny,
     // nie trafia do save'a (zero nowych linii zapisu).
-    // int map_fullscreen_active = 0;
-    // int map_fs_filter = 0;          // 0 WSZYSTKIE, 1 SOJUSZNICY, 2 WROGOWIE, 3 WPLYW
-    // int map_fs_page = 0;
-    // int map_fs_list_open = 1;
-    // int map_fs_inspector_open = 1;
-    // int map_fs_region_layer = 0;    // warstwa granic regionow (LOD) wl/wyl
-    // int map_fs_last_was_cached = 0; // 1 = klatka z bufora (diagnostyka opti)
-    // double map_fs_render_us_last = 0.0;
+    int map_fullscreen_active = 0;
+    int map_fs_filter = 0;          // 0 WSZYSTKIE, 1 SOJUSZNICY, 2 WROGOWIE, 3 WPLYW
+    int map_fs_page = 0;
+    int map_fs_list_open = 1;
+    int map_fs_inspector_open = 1;
+    int map_fs_region_layer = 0;    // warstwa granic regionow (LOD) wl/wyl
+    int map_fs_last_was_cached = 0; // 1 = klatka z bufora (diagnostyka opti)
+    double map_fs_render_us_last = 0.0;
     // Bufor warstwy mapy fullscreen: przebudowa tylko przy zmianie kamery/trybu.
-    // std::unique_ptr<Gdiplus::Bitmap> map_fs_layer_cache;
-    // int map_fs_cache_dw = 0, map_fs_cache_dh = 0;
-    // float map_fs_cache_zoom = -1.0f, map_fs_cache_px = 0.0f, map_fs_cache_py = 0.0f;
-    // int map_fs_cache_mode = -1, map_fs_cache_color = -1, map_fs_cache_gs = -2;
-    // int map_fs_cache_war = -1, map_fs_cache_selc = -1, map_fs_cache_selr = -1;
-    // int map_fs_cache_regions = -1;
-    // int map_fs_cache_turn = -1;     // fix opti W3a: bufor invaliduje sie przy zmianie tury
-    // std::string map_fs_cache_country;
-    // std::vector<Gdiplus::PointF> map_fs_pts_scratch; // scratch LOD (bez alokacji w petli)
+    std::unique_ptr<Gdiplus::Bitmap> map_fs_layer_cache;
+    int map_fs_cache_dw = 0, map_fs_cache_dh = 0;
+    float map_fs_cache_zoom = -1.0f, map_fs_cache_px = 0.0f, map_fs_cache_py = 0.0f;
+    int map_fs_cache_mode = -1, map_fs_cache_color = -1, map_fs_cache_gs = -2;
+    int map_fs_cache_war = -1, map_fs_cache_selc = -1, map_fs_cache_selr = -1;
+    int map_fs_cache_regions = -1;
+    int map_fs_cache_turn = -1;     // fix opti W3a: bufor invaliduje sie przy zmianie tury
+    std::string map_fs_cache_country;
+    std::vector<Gdiplus::PointF> map_fs_pts_scratch; // scratch LOD (bez alokacji w petli)
     float map_canvas_x = 180.0f;
     float map_canvas_y = 216.0f;
     float map_canvas_w = 540.0f;
@@ -1954,33 +1954,33 @@ public:
                                   map_canvas_y + map_canvas_h * 0.5f);
                     break;
                 // W3a (2026-12-07): mapa pelnoekranowa - wejscie/wyjscie i panele.
-                // case ACT_MAP_FULLSCREEN:
-                //     map_fullscreen_active = map_fullscreen_active ? 0 : 1;
-                //     reset_map_camera();
-                //     map_region_search.clear();
-                //     map_search_focused = false;
-                //     break;
-                // case ACT_MAP_FS_FILTER:
-                //     map_fs_filter = std::clamp(h.index, 0, 3);
-                //     map_fs_page = 0;
-                //     break;
-                // case ACT_MAP_FS_COUNTRY:
-                //     if (h.index >= 0 && h.index < static_cast<int>(parl.world.map_countries.size())) {
-                //         selected_map_country = h.index;
-                //         map_world_mode = true;
-                //         map_inspect_country.clear();
-                //     }
-                //     break;
-                // case ACT_MAP_FS_PAGE:
-                //     map_fs_page = std::max(0, map_fs_page + h.index);
-                //     break;
-                // case ACT_MAP_FS_TOGGLE:
-                //     if (h.index == 0) map_fs_list_open = map_fs_list_open ? 0 : 1;
-                //     else map_fs_inspector_open = map_fs_inspector_open ? 0 : 1;
-                //     break;
-                // case ACT_MAP_FS_REGION_LAYER:
-                //     map_fs_region_layer = map_fs_region_layer ? 0 : 1;
-                //     break;
+                case ACT_MAP_FULLSCREEN:
+                    map_fullscreen_active = map_fullscreen_active ? 0 : 1;
+                    reset_map_camera();
+                    map_region_search.clear();
+                    map_search_focused = false;
+                    break;
+                case ACT_MAP_FS_FILTER:
+                    map_fs_filter = std::clamp(h.index, 0, 3);
+                    map_fs_page = 0;
+                    break;
+                case ACT_MAP_FS_COUNTRY:
+                    if (h.index >= 0 && h.index < static_cast<int>(parl.world.map_countries.size())) {
+                        selected_map_country = h.index;
+                        map_world_mode = true;
+                        map_inspect_country.clear();
+                    }
+                    break;
+                case ACT_MAP_FS_PAGE:
+                    map_fs_page = std::max(0, map_fs_page + h.index);
+                    break;
+                case ACT_MAP_FS_TOGGLE:
+                    if (h.index == 0) map_fs_list_open = map_fs_list_open ? 0 : 1;
+                    else map_fs_inspector_open = map_fs_inspector_open ? 0 : 1;
+                    break;
+                case ACT_MAP_FS_REGION_LAYER:
+                    map_fs_region_layer = map_fs_region_layer ? 0 : 1;
+                    break;
                 case ACT_DIPLOMACY_ACTION:
                     if (cb.on_diplomacy_action && h.sub_index >= 0 &&
                         h.sub_index < static_cast<int>(parl.world.map_countries.size()))
@@ -2433,12 +2433,12 @@ private:
 
         // W3a: mapa pelnoekranowa zastepuje cala tresc panelu (jeden render na
         // klatke - karta MAPA nie jest rysowana pod spodem, budzet opti).
-        // if (map_fullscreen_active) {
-        //     render_map_fullscreen(g, parl, pc_in_game, f_h2, f_body, f_small,
-        //                           c_white, c_gold, c_muted, c_green, c_red);
-        //     if (had_hover) hovered_hitbox = -1;
-        //     return;
-        // }
+        if (map_fullscreen_active) {
+            render_map_fullscreen(g, parl, pc_in_game, f_h2, f_body, f_small,
+                                  c_white, c_gold, c_muted, c_green, c_red);
+            if (had_hover) hovered_hitbox = -1;
+            return;
+        }
 
         Gdiplus::StringFormat sf_c;
         sf_c.SetAlignment(Gdiplus::StringAlignmentCenter);
@@ -7015,7 +7015,7 @@ private:
                      ACT_ECON_POLICY, 2, false, true);
             const char* stance = ec.policy.stance == d4gse::econ::FiscalStance::STIMULUS ? "Stymulacja" :
                                  (ec.policy.stance == d4gse::econ::FiscalStance::CONSOLIDATION ? "Konsolidacja" : "Neutralna");
-            draw_btn(g, rx + 24 + (rw - 40.0f) * 0.5f, py, (rw - 40.0f) * 0.5f, 24,
+            draw_btn(g, rx + 24 + (rw - 40.0f) * 0.5f, py, (rw - 40.0f) * 0.5f, 24.0f,
                      utf8_w(std::string("Polityka: ") + stance), ACT_ECON_POLICY, 3, false, true);
             py += 30.0f;
             g.DrawString(L"Dochody i wydatki licz\u0105 si\u0119 z PKB, stawek i regulacji. Zmiana stawki ma cooldown 2 tury.",
@@ -7596,9 +7596,9 @@ private:
                      ACT_HEAD_PARDON, 0, false, parl.pardon_cooldown == 0 && pc_in_game >= 3.0f);
         }
         const float px3 = (rw - 44.0f) / 3.0f;
-        draw_btn(g, rx + 16, by + 436 + pres_card_shift, px3, 24, L"OR\u0118DZIE (-2 PC)", ACT_PRES_EXTRA, 0, false, pc_in_game >= 2.0f);
-        draw_btn(g, rx + 22 + px3, by + 436 + pres_card_shift, px3, 24, L"RADA GAB. (-2 PC)", ACT_PRES_EXTRA, 1, false, pc_in_game >= 2.0f);
-        draw_btn(g, rx + 28 + 2.0f * px3, by + 436 + pres_card_shift, px3, 24, L"PRE-TK (-2 PC)", ACT_PRES_EXTRA, 2, false, pc_in_game >= 2.0f && !parl.bills.empty());
+        draw_btn(g, rx + 16, by + bh - 320 + pres_card_shift, px3, 24, L"OR\u0118DZIE (-2 PC)", ACT_PRES_EXTRA, 0, false, pc_in_game >= 2.0f);
+        draw_btn(g, rx + 22 + px3, by + bh - 320 + pres_card_shift, px3, 24, L"RADA GAB. (-2 PC)", ACT_PRES_EXTRA, 1, false, pc_in_game >= 2.0f);
+        draw_btn(g, rx + 28 + 2.0f * px3, by + bh - 320 + pres_card_shift, px3, 24, L"PRE-TK (-2 PC)", ACT_PRES_EXTRA, 2, false, pc_in_game >= 2.0f && !parl.bills.empty());
         if (!monarchy) {
             const float hw2 = (rw - 40.0f) * 0.5f;
             draw_btn(g, rx + 16, by + bh - 112, hw2, 24, L"IMPEACH. PREMIERA (3/5)", ACT_IMPEACH_PM, 0, false,
@@ -7618,7 +7618,7 @@ private:
         std::snprintf(informal_status, sizeof(informal_status),
                       "WP\u0141YW NIEFORMALNY | cooldown %d tur | nie zmienia prawa",
                       parl.president_informal_cooldown);
-        draw_clipped(g, utf8_w(informal_status), f_small, c_gold, rx + 16, by + bh - 84, rw - 32, 16.0f);
+        draw_clipped(g, utf8_w(informal_status), f_small, c_gold, rx + 16, by + bh - 90, rw - 32, 16.0f);
         const float iw = (rw - 38.0f) * 0.5f;
         const bool informal_ready = parl.president_informal_cooldown == 0;
         draw_btn(g, rx + 16, by + bh - 66, iw, 26, L"POPRZYJ USTAW\u0118 (-1 PC)",
@@ -7648,7 +7648,7 @@ private:
             g.DrawString(L"METRYKI WYMIARU SPRAWIEDLIWO\u015aCI", -1, &f_h2,
                          Gdiplus::PointF(lx + 16, by + 44), &c_gold);
             struct MetricRow { const wchar_t* name; float value; };
-            const MetricRow rows[8] = {
+            MetricRow rows[8] = {
                 {L"Niezale\u017cno\u015b\u0107 s\u0119dzi\u00f3w", ce.avg_independence_all()},
                 {L"Zaufanie publiczne", ce.public_trust},
                 {L"Efektywno\u015b\u0107 s\u0105d\u00f3w", ce.efficiency},
@@ -7676,7 +7676,7 @@ private:
                           ce.vacancies(d4gse::courts::CourtType::SUPREME_COURT) +
                           ce.vacancies(d4gse::courts::CourtType::STATE_TRIBUNAL),
                           ce.ignored_verdicts + ce.enforced_verdicts, ce.ignored_verdicts,
-                          ce.compliance_label_pl());
+                          ce.compliance_label_pl().c_str());
             g.DrawString(utf8_w(ch).c_str(), -1, &f_small, Gdiplus::PointF(lx + 16, by + 310),
                          ce.compliance_rate < 50.0f ? &c_red : &c_green);
             g.DrawString(L"REFORMY WYMIARU SPRAWIEDLIWO\u015aCI", -1, &f_h2,
@@ -7841,9 +7841,9 @@ private:
             draw_btn(g, rx + 16, by + 332, 210, 28,
                      sc.appealed ? L"APELACJA WYKORZYSTANA" : L"APELACJA OD WYROKU (1x)",
                      ACT_COURT_APPEAL, raw_idx, false, can_appeal);
-            draw_btn(g, rx + 234, by + 332, 180, 28,
+            draw_btn(g, rx + 234.0f, by + 332.0f, 180.0f, 28.0f,
                      sc.evidence_submissions == 0 ? L"DO\u0141\u00d3\u017b DOWODY (+15%, RAZ)" : L"DOWODY Z\u0141O\u017bONE",
-                     ACT_COURT_EVIDENCE, raw_idx, true, is_open_c && sc.evidence_submissions == 0);
+                     ACT_COURT_EVIDENCE, raw_idx, false, true, is_open_c && sc.evidence_submissions == 0);
             if (!sc.judge_votes_log.empty()) {
                 std::string jlog = "Sklad: ";
                 for (size_t ji = 0; ji < sc.judge_votes_log.size() && ji < 3; ++ji) {
@@ -9378,7 +9378,7 @@ private:
                     const int readiness = d4gse::defence::DefenceEngine::instance().readiness_int();
                     const bool guaranteed = war_e.is_guaranteed(wc.id);
                     // Panel-overlay nad stopka (rysowany ostatni = hitboxy na wierzchu).
-                    const float px = rx + 8.0f, py = by + 296.0f, pw = rw - 16.0f, ph = 272.0f;
+                    const float px = rx + 8.0f, py = by + bh - 272, pw = rw - 16.0f, ph = 272.0f;
                     fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(250, 14, 22, 38)), px, py, pw, ph, 12.0f);
                     draw_round_rect(g, Gdiplus::Pen(Gdiplus::Color(255, 56, 189, 248), 2.0f), px, py, pw, ph, 12.0f);
                     g.DrawString(L"AKCJE DYPLOMATYCZNE", -1, &f_h2, Gdiplus::PointF(px + 12, py + 8), &c_gold);
@@ -9616,7 +9616,7 @@ private:
         draw_btn(g, lx + lw - 104.0f, by + 8.0f, 96.0f, 26.0f, L"PE\u0141NY EKRAN", ACT_MAP_FULLSCREEN, 0, false, true);
 
         // MAP-DIP: soczewki 6->9 (RELACJE / TRAKTATY / ORGANIZACJE na mapie swiata).
-        const wchar_t* lens_lbl[9] = {L"KONTROLA", L"PRODUKCJA", L"INFRASTR.", L"NIEPOKOJE", L"LOJAL.", L"POPULACJA", L"RELACJE", L"TRAKTATY", L"ORGANIZACJE"};
+        const wchar_t* lens_lbl[9] = {L"KONTROLA", L"PRODUKCJA", L"INFRA.", L"NIEPOKOJE", L"LOJAL.", L"POPULACJA", L"RELACJE", L"TRAKTATY", L"ORG."};
         const float lcw = (lw - 80.0f) / 9.0f;
         for (int li = 0; li < 9; ++li) {
             draw_btn(g, lx + 16 + li * (lcw + 6.0f), by + 42.0f, lcw, 24.0f, lens_lbl[li],
@@ -9630,7 +9630,7 @@ private:
         // LOKALIZACJE disabled z powodu w obu trybach (graf sasiedztwa
         // Fala B/D) — nie znikaja.
         {
-            const wchar_t* gs_lbl[4] = {L"WP\u0141YW", L"KONTROLA TER.", L"LOGISTYKA (Fala B)", L"LOKALIZACJE (Fala D)"};
+            const wchar_t* gs_lbl[4] = {L"WP\u0141YW", L"KONTROLA TER.", L"LOGISTYKA", L"LOKALIZACJE"};
             const float gcw = (lw - 80.0f) / 4.0f;
             for (int gi = 0; gi < 4; ++gi) {
                 const bool gs_enabled = (gi == 0) || (!map_world_mode && gi == 1);
@@ -9698,7 +9698,7 @@ private:
             const float items_x = list_x + (paged ? nav_w + gap : 0.0f);
             for (int i = 0; i < nshow; ++i) {
                 int ridx = reg_idxs[static_cast<size_t>(first + i)];
-                std::wstring plbl = utf8_w(parl.world.regions[static_cast<size_t>(ridx)].name_pl.substr(0, 9));
+                std::wstring plbl = utf8_w(shortened_utf8(parl.world.regions[static_cast<size_t>(ridx)].name_pl, 9));
                 draw_btn(g, items_x + i * (pw + gap), by + bh - 50.0f, pw, 30.0f, plbl,
                          ACT_MAP_SELECT_LIST, ridx, selected_map_region == ridx, true);
             }
@@ -9715,16 +9715,16 @@ private:
 public:
     // W3a: deklaracje metod zdefiniowanych w d4gse_map_fullscreen.hpp.
     // Publiczne: jedna z drzew renderu (dostep takze dla testu offline T-H8/EN-0).
-    // void render_map_fullscreen(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl, float pc_in_game,
-    //                            const Gdiplus::Font& f_h2, const Gdiplus::Font& f_body, const Gdiplus::Font& f_small,
-    //                            const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
-    //                            const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
-    //                            const Gdiplus::SolidBrush& c_red);
-    // void draw_map_region_layer(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl);
+    void render_map_fullscreen(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl, float pc_in_game,
+                               const Gdiplus::Font& f_h2, const Gdiplus::Font& f_body, const Gdiplus::Font& f_small,
+                               const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
+                               const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
+                               const Gdiplus::SolidBrush& c_red) {}
+    void draw_map_region_layer(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl) {}
 
 };
 
-// W3a: mapa pelnoekranowa (definicje metod NativeSejmUI).
+// W3a: mapa pelnoekranowa (definicje metod NativeSejmUI) - REGRESJA: plik zaginionty z OneDrive
 // #include "d4gse_map_fullscreen.hpp"
 
 } // namespace d4gse::ui
