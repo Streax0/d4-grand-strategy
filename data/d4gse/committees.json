@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "comment": "SP-0: komisje parlamentarne (S2, pod SP-2). committee_id 0-4 zgodne z policy_families.csv (kolumna committee_id). Profile: amendment_bias = sklonnosc do poprawek (-1..+1, minus = ciecie zakresu ustawy, plus = poszerzenie); spend_scrutiny = jak mocno komisja cieta wydatki (0..1); lobby_receptivity = sklonnosc do lobbingu (0..1); turnaround_turns = ile tur zajmuje etap COMMITTEE; amendment_budget = maks. poprawek na ustawe. Liczby wstepne — balans sensi przed SP-2.",
+  "committees": [
+    {
+      "committee_id": 0,
+      "name_pl": "Komisja Finansów Publicznych",
+      "short_pl": "Finanse",
+      "profile": {
+        "amendment_bias": -0.1,
+        "spend_scrutiny": 0.85,
+        "lobby_receptivity": 0.45,
+        "turnaround_turns": 2,
+        "amendment_budget": 2
+      },
+      "families": [
+        "fiscal_tax",
+        "monetary_rpp",
+        "digital_govtech"
+      ]
+    },
+    {
+      "committee_id": 1,
+      "name_pl": "Komisja Gospodarki i Infrastruktury",
+      "short_pl": "Gospodarka",
+      "profile": {
+        "amendment_bias": 0.05,
+        "spend_scrutiny": 0.55,
+        "lobby_receptivity": 0.75,
+        "turnaround_turns": 2,
+        "amendment_budget": 3
+      },
+      "families": [
+        "energy_climate",
+        "industry_trade",
+        "transport_infra",
+        "agriculture_food",
+        "environment_water",
+        "strategic_resources"
+      ]
+    },
+    {
+      "committee_id": 2,
+      "name_pl": "Komisja Ustrojowa i Prawna",
+      "short_pl": "Ustrojowa",
+      "profile": {
+        "amendment_bias": 0.0,
+        "spend_scrutiny": 0.3,
+        "lobby_receptivity": 0.25,
+        "turnaround_turns": 2,
+        "amendment_budget": 3
+      },
+      "families": [
+        "justice_rule_of_law",
+        "media_propaganda",
+        "elections_democracy",
+        "constitutional_regime",
+        "anticorruption_audit"
+      ]
+    },
+    {
+      "committee_id": 3,
+      "name_pl": "Komisja Polityki Społecznej",
+      "short_pl": "Społeczna",
+      "profile": {
+        "amendment_bias": 0.15,
+        "spend_scrutiny": 0.2,
+        "lobby_receptivity": 0.55,
+        "turnaround_turns": 1,
+        "amendment_budget": 4
+      },
+      "families": [
+        "welfare_social",
+        "healthcare",
+        "education_rd",
+        "labor_unions",
+        "housing_urban"
+      ]
+    },
+    {
+      "committee_id": 4,
+      "name_pl": "Komisja Obrony i Spraw Wewnętrznych",
+      "short_pl": "Obrony",
+      "profile": {
+        "amendment_bias": -0.05,
+        "spend_scrutiny": 0.6,
+        "lobby_receptivity": 0.35,
+        "turnaround_turns": 1,
+        "amendment_budget": 2
+      },
+      "families": [
+        "defense_security",
+        "migration_borders",
+        "foreign_sanctions"
+      ]
+    }
+  ]
+}

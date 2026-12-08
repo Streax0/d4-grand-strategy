@@ -1,0 +1,402 @@
+{
+  "meta": {
+    "version": 1,
+    "note": "Graf przejsc miedzy ustrojami (15 wezlow, 4 swiaty). Wymogi przejsc (reqs) odzwierciedlaja RegimeEngine::is_path_unlocked (warstwa 1) i check_regime_prerequisites (warstwa 2) — zrodlem prawdy w runtime jest silnik, drzewko pokazuje te dane. pc_cost: 10 PC dla ustrojow demokratycznych/hybrydowych/technokratycznych/korporacyjnych, 15 PC dla autorytarnych/totalitarnych/absolutnych/teokracji (balans sensi, zlecenie 2026-12-08). Kolumny wg mockupu designu 2026-12-08-1745 (widok 3)."
+  },
+  "columns": [
+    {
+      "id": "DEMOKRACJA",
+      "name_pl": "DEMOKRACJA"
+    },
+    {
+      "id": "HYBRYDOWA",
+      "name_pl": "HYBRYDOWA"
+    },
+    {
+      "id": "AUTORYTARNE",
+      "name_pl": "AUTORYTARNE"
+    },
+    {
+      "id": "TOTALITARNE",
+      "name_pl": "TOTALITARNE/INNE"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "PARLIAMENTARY_DEMOCRACY",
+      "name_pl": "Demokracja Parlamentarna",
+      "col": 0,
+      "row": 0
+    },
+    {
+      "id": "PRESIDENTIAL_DEMOCRACY",
+      "name_pl": "Demokracja Prezydencka",
+      "col": 0,
+      "row": 1
+    },
+    {
+      "id": "CONSTITUTIONAL_MONARCHY",
+      "name_pl": "Monarchia Konstytucyjna",
+      "col": 0,
+      "row": 2
+    },
+    {
+      "id": "HYBRID_REGIME",
+      "name_pl": "System Hybrydowy",
+      "col": 1,
+      "row": 0
+    },
+    {
+      "id": "AUTHORITARIAN_REPUBLIC",
+      "name_pl": "Republika Autorytarna",
+      "col": 2,
+      "row": 0
+    },
+    {
+      "id": "MILITARY_JUNTA",
+      "name_pl": "Junta Wojskowa",
+      "col": 2,
+      "row": 1
+    },
+    {
+      "id": "DICTATORSHIP",
+      "name_pl": "Dyktatura Cywilna",
+      "col": 2,
+      "row": 2
+    },
+    {
+      "id": "TECHNOCRATIC_STATE",
+      "name_pl": "Panstwo Technokratyczne",
+      "col": 2,
+      "row": 3
+    },
+    {
+      "id": "CORPORATIST_STATE",
+      "name_pl": "Panstwo Korporacyjne",
+      "col": 2,
+      "row": 4
+    },
+    {
+      "id": "ONE_PARTY_STATE",
+      "name_pl": "System Jednopartyjny",
+      "col": 3,
+      "row": 0
+    },
+    {
+      "id": "SOCIALIST_STATE",
+      "name_pl": "Panstwo Socjalistyczne",
+      "col": 3,
+      "row": 1
+    },
+    {
+      "id": "COMMUNIST_STATE",
+      "name_pl": "Komunizm (Marksistowsko-Leninowski)",
+      "col": 3,
+      "row": 2
+    },
+    {
+      "id": "FASCIST_STATE",
+      "name_pl": "Faszyzm / Nacjonalizm Totalitarny",
+      "col": 3,
+      "row": 3
+    },
+    {
+      "id": "ABSOLUTE_MONARCHY",
+      "name_pl": "Monarchia Absolutna",
+      "col": 3,
+      "row": 4
+    },
+    {
+      "id": "THEOCRATIC_STATE",
+      "name_pl": "Panstwo Teokratyczne",
+      "col": 3,
+      "row": 5
+    }
+  ],
+  "transitions": [
+    {
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "reqs": [
+        "Niezaleznosc Sadow >= 45%",
+        "Legitymizacja >= 40"
+      ]
+    },
+    {
+      "to": "PRESIDENTIAL_DEMOCRACY",
+      "pc_cost": 10,
+      "reqs": [
+        "Kontrola Sejmu >= 45%",
+        "Stabilnosc >= 35"
+      ]
+    },
+    {
+      "to": "CONSTITUTIONAL_MONARCHY",
+      "pc_cost": 10,
+      "reqs": [
+        "Legitymizacja >= 45%",
+        "Kontrola Glowy Panstwa >= 50%"
+      ]
+    },
+    {
+      "to": "HYBRID_REGIME",
+      "pc_cost": 10,
+      "reqs": [
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "AUTHORITARIAN_REPUBLIC",
+      "pc_cost": 15,
+      "reqs": [
+        "Kontrola Sil Zbrojnych >= 60%",
+        "Kontrola Sadow >= 55%",
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "MILITARY_JUNTA",
+      "pc_cost": 15,
+      "reqs": [
+        "Kontrola Sil Zbrojnych >= 60%",
+        "Kontrola Sadow >= 55%",
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "DICTATORSHIP",
+      "pc_cost": 15,
+      "reqs": [
+        "Kontrola Sil Zbrojnych >= 60%",
+        "Kontrola Sadow >= 55%",
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "TECHNOCRATIC_STATE",
+      "pc_cost": 10,
+      "reqs": [
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "CORPORATIST_STATE",
+      "pc_cost": 10,
+      "reqs": [
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "ONE_PARTY_STATE",
+      "pc_cost": 15,
+      "reqs": [
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "SOCIALIST_STATE",
+      "pc_cost": 15,
+      "reqs": [
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "COMMUNIST_STATE",
+      "pc_cost": 15,
+      "reqs": [
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "FASCIST_STATE",
+      "pc_cost": 15,
+      "reqs": [
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "ABSOLUTE_MONARCHY",
+      "pc_cost": 15,
+      "reqs": [
+        "Stabilnosc >= 40"
+      ]
+    },
+    {
+      "to": "THEOCRATIC_STATE",
+      "pc_cost": 15,
+      "reqs": [
+        "Stabilnosc >= 40"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "PARLIAMENTARY_DEMOCRACY",
+      "to": "PRESIDENTIAL_DEMOCRACY"
+    },
+    {
+      "from": "PARLIAMENTARY_DEMOCRACY",
+      "to": "CONSTITUTIONAL_MONARCHY"
+    },
+    {
+      "from": "PARLIAMENTARY_DEMOCRACY",
+      "to": "HYBRID_REGIME"
+    },
+    {
+      "from": "PRESIDENTIAL_DEMOCRACY",
+      "to": "PARLIAMENTARY_DEMOCRACY"
+    },
+    {
+      "from": "PRESIDENTIAL_DEMOCRACY",
+      "to": "CONSTITUTIONAL_MONARCHY"
+    },
+    {
+      "from": "PRESIDENTIAL_DEMOCRACY",
+      "to": "HYBRID_REGIME"
+    },
+    {
+      "from": "CONSTITUTIONAL_MONARCHY",
+      "to": "PARLIAMENTARY_DEMOCRACY"
+    },
+    {
+      "from": "CONSTITUTIONAL_MONARCHY",
+      "to": "ABSOLUTE_MONARCHY"
+    },
+    {
+      "from": "CONSTITUTIONAL_MONARCHY",
+      "to": "HYBRID_REGIME"
+    },
+    {
+      "from": "HYBRID_REGIME",
+      "to": "PARLIAMENTARY_DEMOCRACY"
+    },
+    {
+      "from": "HYBRID_REGIME",
+      "to": "PRESIDENTIAL_DEMOCRACY"
+    },
+    {
+      "from": "HYBRID_REGIME",
+      "to": "AUTHORITARIAN_REPUBLIC"
+    },
+    {
+      "from": "HYBRID_REGIME",
+      "to": "TECHNOCRATIC_STATE"
+    },
+    {
+      "from": "AUTHORITARIAN_REPUBLIC",
+      "to": "PARLIAMENTARY_DEMOCRACY"
+    },
+    {
+      "from": "AUTHORITARIAN_REPUBLIC",
+      "to": "MILITARY_JUNTA"
+    },
+    {
+      "from": "AUTHORITARIAN_REPUBLIC",
+      "to": "DICTATORSHIP"
+    },
+    {
+      "from": "AUTHORITARIAN_REPUBLIC",
+      "to": "ONE_PARTY_STATE"
+    },
+    {
+      "from": "AUTHORITARIAN_REPUBLIC",
+      "to": "CORPORATIST_STATE"
+    },
+    {
+      "from": "MILITARY_JUNTA",
+      "to": "AUTHORITARIAN_REPUBLIC"
+    },
+    {
+      "from": "MILITARY_JUNTA",
+      "to": "DICTATORSHIP"
+    },
+    {
+      "from": "MILITARY_JUNTA",
+      "to": "PARLIAMENTARY_DEMOCRACY"
+    },
+    {
+      "from": "DICTATORSHIP",
+      "to": "AUTHORITARIAN_REPUBLIC"
+    },
+    {
+      "from": "DICTATORSHIP",
+      "to": "ONE_PARTY_STATE"
+    },
+    {
+      "from": "DICTATORSHIP",
+      "to": "FASCIST_STATE"
+    },
+    {
+      "from": "TECHNOCRATIC_STATE",
+      "to": "CORPORATIST_STATE"
+    },
+    {
+      "from": "TECHNOCRATIC_STATE",
+      "to": "AUTHORITARIAN_REPUBLIC"
+    },
+    {
+      "from": "TECHNOCRATIC_STATE",
+      "to": "PARLIAMENTARY_DEMOCRACY"
+    },
+    {
+      "from": "CORPORATIST_STATE",
+      "to": "TECHNOCRATIC_STATE"
+    },
+    {
+      "from": "CORPORATIST_STATE",
+      "to": "FASCIST_STATE"
+    },
+    {
+      "from": "ONE_PARTY_STATE",
+      "to": "COMMUNIST_STATE"
+    },
+    {
+      "from": "ONE_PARTY_STATE",
+      "to": "SOCIALIST_STATE"
+    },
+    {
+      "from": "ONE_PARTY_STATE",
+      "to": "PARLIAMENTARY_DEMOCRACY"
+    },
+    {
+      "from": "SOCIALIST_STATE",
+      "to": "COMMUNIST_STATE"
+    },
+    {
+      "from": "SOCIALIST_STATE",
+      "to": "PARLIAMENTARY_DEMOCRACY"
+    },
+    {
+      "from": "COMMUNIST_STATE",
+      "to": "SOCIALIST_STATE"
+    },
+    {
+      "from": "COMMUNIST_STATE",
+      "to": "PARLIAMENTARY_DEMOCRACY"
+    },
+    {
+      "from": "FASCIST_STATE",
+      "to": "DICTATORSHIP"
+    },
+    {
+      "from": "FASCIST_STATE",
+      "to": "AUTHORITARIAN_REPUBLIC"
+    },
+    {
+      "from": "ABSOLUTE_MONARCHY",
+      "to": "CONSTITUTIONAL_MONARCHY"
+    },
+    {
+      "from": "ABSOLUTE_MONARCHY",
+      "to": "THEOCRATIC_STATE"
+    },
+    {
+      "from": "THEOCRATIC_STATE",
+      "to": "ABSOLUTE_MONARCHY"
+    },
+    {
+      "from": "THEOCRATIC_STATE",
+      "to": "AUTHORITARIAN_REPUBLIC"
+    }
+  ]
+}

@@ -1,0 +1,193 @@
+{
+  "version": 1,
+  "comment": "D4GSE PROG (fala B2): definicje programow narodowych. Program = ustawa (BillType NATIONAL_PROGRAM) -> po przeglosowaniu obiekt wieloletni: 3 fazy, kamienie milowe, linia budzetowa co ture, ryzyka (przekroczenie/afera/wotum o funding). Limit aktywnych: 3 (decyzja planera v2).",
+  "limit_active": 3,
+  "programs": [
+    {
+      "id": "prog_atom",
+      "name_pl": "Energetyka jądrowa",
+      "desc_pl": "Budowa pierwszego bloku jądrowego z budżetem wieloletnim.",
+      "pc_cost": 5,
+      "budget_per_turn": 0.9,
+      "phases": [
+        {
+          "name_pl": "Projekt i lokalizacja",
+          "turns": 12
+        },
+        {
+          "name_pl": "Budowa",
+          "turns": 28
+        },
+        {
+          "name_pl": "Odbiór i rozruch",
+          "turns": 12
+        }
+      ],
+      "risk_overrun_pct": 8,
+      "risk_scandal_pct": 3,
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "prog_rail",
+      "name_pl": "Narodowy program kolejowy",
+      "desc_pl": "Modernizacja magistrali kolejowych i taboru.",
+      "pc_cost": 4,
+      "budget_per_turn": 0.6,
+      "phases": [
+        {
+          "name_pl": "Projekt korytarzy",
+          "turns": 8
+        },
+        {
+          "name_pl": "Modernizacja linii",
+          "turns": 20
+        },
+        {
+          "name_pl": "Nowy tabor",
+          "turns": 12
+        }
+      ],
+      "risk_overrun_pct": 10,
+      "risk_scandal_pct": 4,
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        },
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "prog_digital",
+      "name_pl": "Cyfryzacja państwa",
+      "desc_pl": "E-usługi, chmura rządowa i cyberbezpieczeństwo.",
+      "pc_cost": 3,
+      "budget_per_turn": 0.4,
+      "phases": [
+        {
+          "name_pl": "Architektura",
+          "turns": 8
+        },
+        {
+          "name_pl": "Wdrożenie e-usług",
+          "turns": 16
+        },
+        {
+          "name_pl": "Cyberodporność",
+          "turns": 10
+        }
+      ],
+      "risk_overrun_pct": 6,
+      "risk_scandal_pct": 5,
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "prog_health",
+      "name_pl": "Program szpitali powiatowych",
+      "desc_pl": "Remonty i wyposażenie szpitali w regionach.",
+      "pc_cost": 4,
+      "budget_per_turn": 0.5,
+      "phases": [
+        {
+          "name_pl": "Audyt sieci",
+          "turns": 8
+        },
+        {
+          "name_pl": "Remonty",
+          "turns": 18
+        },
+        {
+          "name_pl": "Wyposażenie",
+          "turns": 12
+        }
+      ],
+      "risk_overrun_pct": 9,
+      "risk_scandal_pct": 5,
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.02
+        },
+        {
+          "neuron": "_winning_",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "prog_defense",
+      "name_pl": "Program zbrojeniowy",
+      "desc_pl": "Modernizacja sprzętu i amunicji w Cooperation z przemysłem.",
+      "pc_cost": 5,
+      "budget_per_turn": 0.8,
+      "phases": [
+        {
+          "name_pl": "Zamówienia",
+          "turns": 10
+        },
+        {
+          "name_pl": "Dostawy",
+          "turns": 20
+        },
+        {
+          "name_pl": "Integracja",
+          "turns": 12
+        }
+      ],
+      "risk_overrun_pct": 11,
+      "risk_scandal_pct": 3,
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "prog_water",
+      "name_pl": "Retencja i gospodarka wodna",
+      "desc_pl": "Zbiorniki, wały i modernizacja ujęć wody.",
+      "pc_cost": 3,
+      "budget_per_turn": 0.3,
+      "phases": [
+        {
+          "name_pl": "Planowanie",
+          "turns": 8
+        },
+        {
+          "name_pl": "Budowa zbiorników",
+          "turns": 16
+        },
+        {
+          "name_pl": "Wały i ujęcia",
+          "turns": 12
+        }
+      ],
+      "risk_overrun_pct": 7,
+      "risk_scandal_pct": 2,
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.02
+        },
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    }
+  ]
+}

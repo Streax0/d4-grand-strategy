@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "comment": "D4GSE W2 (plan 1745): konferencja pokojowa — SZKIC DANYCH. Wszystkie liczby to WARTOSCI ROBOCZE (estymacje) dla review opti; finalne strojenie po zywej grze. War score 0-100: punktacja zdobyczy (regiony rdzenne, tury okupacji, kapitulacja). Punkty konferencji kupuja zydania; ceny w punktach; Democracy = koszt moralny (most M7 przez kolejke, cap per epizod w integration.ini). Marionetka = ten sam stan co satelizacja (sensi H1 war. 2).",
+  "war_score_weights": {
+    "per_core_region_controlled": 10,
+    "per_occupied_region": 6,
+    "capitulation_bonus": 40,
+    "per_turn_stalemate_decay": 1,
+    "max_score": 100
+  },
+  "demands": {
+    "annex_regions": {
+      "cost_per_region_points": 25,
+      "max_regions": 3,
+      "democracy_cost": -0.03,
+      "comment": "aneksja przez istniejaca sciezke INTEGRACJA (transfer_region_control, bez okupacji)"
+    },
+    "puppet": {
+      "cost_points": 30,
+      "democracy_cost": -0.01,
+      "comment": "marionetka = stan satelizacji nadany sciezka wojenna; tansza od aneksji wg sensi H1 war. 2"
+    },
+    "white_peace": {
+      "cost_points": 0,
+      "democracy_cost": 0.0
+    }
+  },
+  "refuse_penalty": {
+    "comment": "odrzucenie ultimatum zwieksza war score zwyciezcy (przesuniecie kolejnych zydan)",
+    "winner_score_bonus": 15
+  },
+  "guarantee": {
+    "pc_cost": 2,
+    "comment": "gwarancja niepodleglosci (W4 AI reaguje wg ai_strategies.json); ForeignRelations +0.03 = most M9, stala w integration.ini po fazie W4"
+  },
+  "compliance": {
+    "comment": "W2: okupacja — compliance 0-100/region; wzrost z garnizonem, decay unrest; prog integracji (sensi H1 war. 4: zintegrowany region wychodzi z occupied_pop_m mostu M6)",
+    "per_garrison_turn": 2,
+    "integrate_threshold": 80,
+    "garrison_pc_cost_per_turn": 1,
+    "unrest_decay_per_turn": 3
+  }
+}

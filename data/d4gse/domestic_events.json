@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "comment": "D4GSE WAI-KON: zdarzenia wewnetrzne panstw (plan v2 A2). full_countries = kryterium krajow pelnych (top-N po base_pop_m, lista byla otwarta w szkicu 1124 — decyzja wpisana w dane). cadence_turns = limit spamu planu: 1 zdarzenie/kraj/12 tur (~1/rok gry przy kwartale V6-v2). Delty relacji w skali istniejacej dyplomacji (improve/aid ~+2, sankcje -35 — zdarzenia wewnetrzne sa tlem, nie cisnieniem). Etykiety ida do diplo_log i inspektora RELACJE.",
+  "full_countries": 12,
+  "cadence_turns": 12,
+  "event_types": [
+    {
+      "id": "gov_change",
+      "label_pl": "Zmiana rządu",
+      "weight": 30,
+      "rel_min": -4,
+      "rel_max": 2,
+      "d_stability": -4,
+      "d_popularity": -2,
+      "d_reform": 2,
+      "personalities": []
+    },
+    {
+      "id": "crisis",
+      "label_pl": "Kryzys",
+      "weight": 25,
+      "rel_min": -6,
+      "rel_max": -1,
+      "d_stability": -8,
+      "d_popularity": -5,
+      "d_reform": -2,
+      "personalities": []
+    },
+    {
+      "id": "reform",
+      "label_pl": "Reforma",
+      "weight": 30,
+      "rel_min": 0,
+      "rel_max": 4,
+      "d_stability": 3,
+      "d_popularity": 2,
+      "d_reform": 8,
+      "personalities": []
+    },
+    {
+      "id": "election",
+      "label_pl": "Wybory",
+      "weight": 15,
+      "rel_min": -2,
+      "rel_max": 3,
+      "d_stability": 1,
+      "d_popularity": 3,
+      "d_reform": 0,
+      "personalities": []
+    },
+    {
+      "id": "crisis_aggressive",
+      "label_pl": "Kryzys polityczny",
+      "weight": 20,
+      "rel_min": -7,
+      "rel_max": -2,
+      "d_stability": -10,
+      "d_popularity": -6,
+      "d_reform": -4,
+      "personalities": ["aggressive"]
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "comment": "SP-0: strategie debaty plenarnej (S1, pod SP-3). Wzorzec WYB-4: stala w danych, trzy strategie, koszt PC, modyfikatory, ryzyko. Roznica wobec WYB-4: te strategie modyfikuja WYNIK GLOSOWANIA ustawy (DivisionResult), nie impet kampanii. SEMANTYKA MODYFIKATOROW (MUST przed SP-3, w przeciwnym razie koder zaimplementuje dowolnie): wszystkie wartosci sa PUNKTAMI PROCENTOWYMI dodawanymi do BAZOWYCH SZANS wyliczonych w silniku glosowania (nie mnoznikami, nie prawdopodobienstwami bezposrednimi): gov_rebel_chance = przesuniecie w p.p. szansy buntu wlasnego klubu (s_rebel w DivisionResult; wartosc ujemna = mniejszy bunt, dodatnia = wiekszy); opp_defection_chance = przesuniecie w p.p. szansy przelotow z opozycji; absent_chance = przesuniecie w p.p. korekty absencji klubu; pass_margin_bonus = dodane punkty procentowe do marzy przeglosowania; amendment_accept_bonus = przesuniecie w p.p. szansy przyjecia poprawek komisji bez glosowania (SP-2). Bazowe szanse liczy silnik; strategia tylko je przesuwa o podane p.p. Ryzyko: scandal_chance -> scandal_active posla/ministra jak w WYB-4 (to JEST prawdopodobienstwo 0..1); relation_hit -> uszczerbek w relacjach z partia wskazana przez target. Wartości wstepne — sensi balansuje przed SP-3 (granice balansu: pass_margin_bonus w [-0.05,+0.05], scandal_chance w [0,0.35], pc_cost w [5..15]).",
+  "defaults": {
+    "pc_cost": 8,
+    "uses_per_session": 1,
+    "applies_to_bill_turn": 0
+  },
+  "strategies": [
+    {
+      "id": "DISCIPLINE",
+      "name_pl": "Dyscyplina klubowa",
+      "desc_pl": "Zamkniety klub, wspolne wejscie na sale. Mniejszy bunt wlasnych, drobny zysk marzy. Bez ryzyka.",
+      "pc_cost": 6,
+      "modifiers": {
+        "gov_rebel_chance": -0.15,
+        "opp_defection_chance": 0.0,
+        "absent_chance": -0.10,
+        "pass_margin_bonus": 0.0,
+        "amendment_accept_bonus": 0.0
+      },
+      "risk": {
+        "scandal_chance": 0.0,
+        "relation_hit": 0
+      }
+    },
+    {
+      "id": "OFFENSIVE",
+      "name_pl": "Ofensywa sejmowa",
+      "desc_pl": "Agresywna retoryka celuje w posłów opozycji. Wyższa szansa przelotów i marzy, ale ryzyko wpadki i uszczerbku w relacjach.",
+      "pc_cost": 12,
+      "modifiers": {
+        "gov_rebel_chance": 0.0,
+        "opp_defection_chance": 0.06,
+        "absent_chance": 0.02,
+        "pass_margin_bonus": 0.03,
+        "amendment_accept_bonus": -0.05
+      },
+      "risk": {
+        "scandal_chance": 0.15,
+        "relation_hit": 8
+      }
+    },
+    {
+      "id": "CONSENSUS",
+      "name_pl": "Poszukiwanie konsensusu",
+      "desc_pl": "Rozmowy korytarzowe przed głosowaniem. Umiarkowane przeloty, poprawki przyjmowane bez głosowania, niskie ryzyko.",
+      "pc_cost": 9,
+      "modifiers": {
+        "gov_rebel_chance": -0.10,
+        "opp_defection_chance": 0.02,
+        "absent_chance": -0.05,
+        "pass_margin_bonus": 0.0,
+        "amendment_accept_bonus": 0.15
+      },
+      "risk": {
+        "scandal_chance": 0.05,
+        "relation_hit": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,1371 @@
+{
+  "version": 2,
+  "comment": "D4GSE FOCUS-AMB (fala B1): pelne drzewo ambicji — 54 wezly, 5 sciezek (energetyka/infrastruktura/dyplomacja/gospodarka/praworzadnosc; F-G1), poziomy 0-6. Wymogi 'relations' czytaja relations_with_player z WorldEngine (FOCUS-AMB: pierwszy fokus reagujacy na swiat). Koszty 3-6 PC, czasy 14-40 tur (tura = kwartal). Galezie exclusive walidowane silnikiem.",
+  "paths": [
+    {
+      "id": "energy",
+      "name_pl": "Modernizacja energetyki",
+      "desc_pl": "Projekty regionalne i modyfikatory energetyczne",
+      "milestone_turns": 10
+    },
+    {
+      "id": "infra",
+      "name_pl": "Infrastruktura i transport",
+      "desc_pl": "Sieci drogowe, kolej i logistyka regionalna",
+      "milestone_turns": 8
+    },
+    {
+      "id": "diplo",
+      "name_pl": "Doktryna dyplomatyczna",
+      "desc_pl": "Nowe opcje dyplomatyczne i umowy",
+      "milestone_turns": 12
+    },
+    {
+      "id": "econ",
+      "name_pl": "Ambicja: Gospodarka",
+      "desc_pl": "Rada fiskalna, kotwica długu, rating kredytowy i projekty strategiczne",
+      "milestone_turns": 10
+    },
+    {
+      "id": "law",
+      "name_pl": "Ambicja: Praworządność",
+      "desc_pl": "Niezależność sądów, baza precedensów, lustracja i ściganie korupcji",
+      "milestone_turns": 10
+    }
+  ],
+  "nodes": [
+    {
+      "id": "energy_grid",
+      "path_id": "energy",
+      "level": 0,
+      "row": 0,
+      "name_pl": "Modernizacja sieci przesyłowych",
+      "desc_pl": "Program modernizacji krajowej sieci energetycznej.",
+      "cost_pc": 4,
+      "duration_turns": 16,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 55
+        }
+      ],
+      "unlocks_pl": [
+        "Projekty regionalne typu: sieć energetyczna",
+        "Modyfikator infrastruktury: energetyka +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "energy_storage",
+      "path_id": "energy",
+      "level": 1,
+      "row": 0,
+      "name_pl": "Magazyny energii",
+      "desc_pl": "Regionalne magazyny buforowe stabilizujące sieć.",
+      "cost_pc": 3,
+      "duration_turns": 14,
+      "requires": [],
+      "unlocks_pl": [
+        "Projekty regionalne typu: magazyn energii"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "energy_renew",
+      "path_id": "energy",
+      "level": 1,
+      "row": 1,
+      "name_pl": "Farma wiatrowa i fotowoltaika",
+      "desc_pl": "Kampania odnawialnych źródeł w trzech regionach.",
+      "cost_pc": 5,
+      "duration_turns": 20,
+      "requires": [],
+      "unlocks_pl": [
+        "Projekty regionalne typu: OZE",
+        "Modyfikator środowiskowy +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "energy_smart",
+      "path_id": "energy",
+      "level": 2,
+      "row": 0,
+      "name_pl": "Liczniki i smart-grid",
+      "desc_pl": "Cyfrowy balans obciążenia krajowej sieci.",
+      "cost_pc": 4,
+      "duration_turns": 18,
+      "requires": [
+        {
+          "kind": "stability",
+          "value": 50
+        }
+      ],
+      "unlocks_pl": [
+        "Modyfikator efektywności energetycznej +",
+        "Projekty regionalne typu: smart-grid"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "energy_nuclear",
+      "path_id": "energy",
+      "level": 3,
+      "row": 0,
+      "name_pl": "Program atomowy",
+      "desc_pl": "Pierwszy blok jądrowy — decyzja na dekady.",
+      "cost_pc": 6,
+      "duration_turns": 40,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 70
+        },
+        {
+          "kind": "stability",
+          "value": 60
+        }
+      ],
+      "excludes": [
+        "energy_coal"
+      ],
+      "unlocks_pl": [
+        "Projekt programu narodowego: energetyka jądrowa",
+        "Modyfikator energetyki ++"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "energy_coal",
+      "path_id": "energy",
+      "level": 3,
+      "row": 1,
+      "name_pl": "Retrofit węglowy",
+      "desc_pl": "Wspólne przedłużenie życia bloków węglowych.",
+      "cost_pc": 4,
+      "duration_turns": 24,
+      "requires": [
+        {
+          "kind": "stability",
+          "value": 45
+        }
+      ],
+      "excludes": [
+        "energy_nuclear"
+      ],
+      "unlocks_pl": [
+        "Projekty regionalne typu: retrofit węglowy",
+        "Modyfikator zatrudnienia przemysłu +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "energy_export",
+      "path_id": "energy",
+      "level": 4,
+      "row": 0,
+      "name_pl": "Eksport energii",
+      "desc_pl": "Interkonektory i umowy eksportowe z sąsiadami.",
+      "cost_pc": 5,
+      "duration_turns": 24,
+      "requires": [
+        {
+          "kind": "relations",
+          "param": "ukraina",
+          "value": 20
+        }
+      ],
+      "unlocks_pl": [
+        "Opcja dyplomatyczna: umowa energetyczna",
+        "Modyfikator budżetu: eksport energii +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        },
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "energy_efficiency",
+      "path_id": "energy",
+      "level": 5,
+      "row": 0,
+      "name_pl": "Narodowa efektywność",
+      "desc_pl": "Program termomodernizacji budynków publicznych.",
+      "cost_pc": 4,
+      "duration_turns": 20,
+      "requires": [],
+      "unlocks_pl": [
+        "Projekty regionalne typu: termomodernizacja"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "energy_security",
+      "path_id": "energy",
+      "level": 6,
+      "row": 0,
+      "name_pl": "Bezpieczeństwo energetyczne",
+      "desc_pl": "Rezerwy paliwowe i dywersyfikacja dostaw.",
+      "cost_pc": 5,
+      "duration_turns": 28,
+      "requires": [
+        {
+          "kind": "stability",
+          "value": 55
+        }
+      ],
+      "unlocks_pl": [
+        "Modyfikator stabilności +",
+        "Odporność na kryzysy paliwowe"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "energy_capstone",
+      "path_id": "energy",
+      "level": 6,
+      "row": 1,
+      "name_pl": "Miks energetyczny 2040",
+      "desc_pl": "Zwieńczenie ścieżki: zbalansowany miks krajowy.",
+      "cost_pc": 6,
+      "duration_turns": 36,
+      "requires": [],
+      "unlocks_pl": [
+        "Trwały modyfikator gospodarczy: energetyka",
+        "Odblokowanie programu narodowego: Miks 2040"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        },
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "infra_roads",
+      "path_id": "infra",
+      "level": 0,
+      "row": 0,
+      "name_pl": "Sieć drogowa",
+      "desc_pl": "Modernizacja dróg krajowych i obwodnic.",
+      "cost_pc": 3,
+      "duration_turns": 14,
+      "unlocks_pl": [
+        "Projekty regionalne typu: drogi"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "infra_rail",
+      "path_id": "infra",
+      "level": 1,
+      "row": 0,
+      "name_pl": "Kolej regionalna",
+      "desc_pl": "Rewitalizacja linii kolejowych wojewódzkich.",
+      "cost_pc": 4,
+      "duration_turns": 18,
+      "requires": [],
+      "unlocks_pl": [
+        "Projekty regionalne typu: kolej"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "infra_broadband",
+      "path_id": "infra",
+      "level": 1,
+      "row": 1,
+      "name_pl": "Szerokopasmowy wschód",
+      "desc_pl": "Światłowody w regionach o niskim pokryciu.",
+      "cost_pc": 3,
+      "duration_turns": 16,
+      "requires": [],
+      "unlocks_pl": [
+        "Projekty regionalne typu: światłowody",
+        "Modyfikator gospodarki cyfrowej +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "infra_logistics",
+      "path_id": "infra",
+      "level": 2,
+      "row": 0,
+      "name_pl": "Huby logistyczne",
+      "desc_pl": "Centra przeładunkowe przy korytarzach transportowych.",
+      "cost_pc": 5,
+      "duration_turns": 22,
+      "requires": [
+        {
+          "kind": "stability",
+          "value": 50
+        }
+      ],
+      "unlocks_pl": [
+        "Projekty regionalne typu: hub logistyczny"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        },
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "infra_water",
+      "path_id": "infra",
+      "level": 2,
+      "row": 1,
+      "name_pl": "Gospodarka wodna",
+      "desc_pl": "Zbiorniki retencyjne i modernizacja ujęć.",
+      "cost_pc": 4,
+      "duration_turns": 20,
+      "requires": [],
+      "unlocks_pl": [
+        "Projekty regionalne typu: retencja",
+        "Odporność na susze"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "infra_air",
+      "path_id": "infra",
+      "level": 3,
+      "row": 0,
+      "name_pl": "Port lotniczy centralny",
+      "desc_pl": "Wielki projekt transportowy rządu.",
+      "cost_pc": 6,
+      "duration_turns": 40,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 70
+        }
+      ],
+      "excludes": [
+        "infra_metro"
+      ],
+      "unlocks_pl": [
+        "Program narodowy: transport lotniczy",
+        "Modyfikator infrastruktury ++"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "infra_metro",
+      "path_id": "infra",
+      "level": 3,
+      "row": 1,
+      "name_pl": "Metro w miastach",
+      "desc_pl": "Rozbudowa szybkiego transportu miejskiego.",
+      "cost_pc": 5,
+      "duration_turns": 32,
+      "requires": [],
+      "excludes": [
+        "infra_air"
+      ],
+      "unlocks_pl": [
+        "Program narodowy: transport miejski",
+        "Modyfikator jakości życia +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "infra_energy_corr",
+      "path_id": "infra",
+      "level": 4,
+      "row": 0,
+      "name_pl": "Korytarze przesyłowe",
+      "desc_pl": "Rezerwy terenu pod sieci przesyłu i paliwa.",
+      "cost_pc": 4,
+      "duration_turns": 18,
+      "requires": [],
+      "unlocks_pl": [
+        "Synergia ze ścieżką energetyczną",
+        "Projekty regionalne typu: korytarz"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "infra_border",
+      "path_id": "infra",
+      "level": 5,
+      "row": 0,
+      "name_pl": "Przejścia graniczne",
+      "desc_pl": "Modernizacja przejść i kontroli granicznej.",
+      "cost_pc": 3,
+      "duration_turns": 16,
+      "requires": [
+        {
+          "kind": "relations",
+          "param": "ukraina",
+          "value": 10
+        }
+      ],
+      "unlocks_pl": [
+        "Opcja dyplomatyczna: ruch bezwizowy +",
+        "Modyfikator handlu +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        },
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "infra_capstone",
+      "path_id": "infra",
+      "level": 6,
+      "row": 0,
+      "name_pl": "Narodowy plan transportowy",
+      "desc_pl": "Zwieńczenie ścieżki: 10-letni plan inwestycji.",
+      "cost_pc": 6,
+      "duration_turns": 36,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 75
+        }
+      ],
+      "unlocks_pl": [
+        "Trwały modyfikator wzrostu: infrastruktura",
+        "Odblokowanie programu narodowego: Plan 10-letni"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.03
+        },
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "diplo_strategy",
+      "path_id": "diplo",
+      "level": 0,
+      "row": 0,
+      "name_pl": "Szkoła służby zagranicznej",
+      "desc_pl": "Rozbudowa korpusu dyplomatycznego i analityki.",
+      "cost_pc": 3,
+      "duration_turns": 14,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 55
+        }
+      ],
+      "unlocks_pl": [
+        "Opcja dyplomatyczna: misje gospodarcze"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "diplo_east",
+      "path_id": "diplo",
+      "level": 1,
+      "row": 0,
+      "name_pl": "Doktryna wschodnia",
+      "desc_pl": "Priorytet relacji z wschodnimi sąsiadami.",
+      "cost_pc": 4,
+      "duration_turns": 20,
+      "requires": [
+        {
+          "kind": "relations",
+          "param": "ukraina",
+          "value": 15
+        }
+      ],
+      "excludes": [
+        "diplo_atlantic"
+      ],
+      "unlocks_pl": [
+        "Opcje dyplomatyczne: pakiet wschodni"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "diplo_atlantic",
+      "path_id": "diplo",
+      "level": 1,
+      "row": 1,
+      "name_pl": "Doktryna atlantycka",
+      "desc_pl": "Zacieśnienie relacji z Zachodem i USA.",
+      "cost_pc": 4,
+      "duration_turns": 20,
+      "requires": [
+        {
+          "kind": "relations",
+          "param": "usa",
+          "value": 25
+        }
+      ],
+      "excludes": [
+        "diplo_east"
+      ],
+      "unlocks_pl": [
+        "Opcje dyplomatyczne: pakiet atlantycki"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "diplo_treaties",
+      "path_id": "diplo",
+      "level": 2,
+      "row": 0,
+      "name_pl": "Sieć umów dwustronnych",
+      "desc_pl": "Nowa generacja traktatów gospodarczych.",
+      "cost_pc": 4,
+      "duration_turns": 22,
+      "requires": [
+        {
+          "kind": "relations",
+          "param": "germany",
+          "value": 20
+        }
+      ],
+      "unlocks_pl": [
+        "Opcja dyplomatyczna: umowa handlowa +",
+        "Modyfikator eksportu +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        },
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "diplo_orgs",
+      "path_id": "diplo",
+      "level": 2,
+      "row": 1,
+      "name_pl": "Aktywność w organizacjach",
+      "desc_pl": "Kandydatura do wiodących ról w organizacjach.",
+      "cost_pc": 4,
+      "duration_turns": 24,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 65
+        }
+      ],
+      "unlocks_pl": [
+        "Opcja dyplomatyczna: przewodnictwo w organizacji",
+        "Modyfikator międzynarodowego prestiżu +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "diplo_aid",
+      "path_id": "diplo",
+      "level": 3,
+      "row": 0,
+      "name_pl": "Fundusz pomocy rozwojowej",
+      "desc_pl": "Wizerunkowa pomoc dla partnerów z Południa.",
+      "cost_pc": 4,
+      "duration_turns": 24,
+      "requires": [
+        {
+          "kind": "stability",
+          "value": 55
+        }
+      ],
+      "unlocks_pl": [
+        "Opcja dyplomatyczna: pomoc rozwojowa",
+        "Modyfikator relacji globalnych +"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "diplo_energy_alliance",
+      "path_id": "diplo",
+      "level": 3,
+      "row": 1,
+      "name_pl": "Sojusz energetyczny",
+      "desc_pl": "Wspólne projekty energetyczne z partnerami.",
+      "cost_pc": 5,
+      "duration_turns": 26,
+      "requires": [],
+      "unlocks_pl": [
+        "Opcja dyplomatyczna: sojusz energetyczny",
+        "Synergia: eksport energii ++"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        },
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "diplo_defense",
+      "path_id": "diplo",
+      "level": 4,
+      "row": 0,
+      "name_pl": "Współpraca obronna",
+      "desc_pl": "Wspólne zakupy i ćwiczenia z partnerami.",
+      "cost_pc": 5,
+      "duration_turns": 28,
+      "requires": [
+        {
+          "kind": "relations",
+          "param": "usa",
+          "value": 40
+        }
+      ],
+      "excludes": [
+        "diplo_neutral"
+      ],
+      "unlocks_pl": [
+        "Opcja dyplomatyczna: porozumienie obronne",
+        "Synergia z OBRONNOŚCIĄ (gotowość +)"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.02
+        },
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "diplo_neutral",
+      "path_id": "diplo",
+      "level": 4,
+      "row": 1,
+      "name_pl": "Aktywna niezaangażowanie",
+      "desc_pl": "Polityka neutralności i mediacji.",
+      "cost_pc": 4,
+      "duration_turns": 24,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 70
+        }
+      ],
+      "excludes": [
+        "diplo_defense"
+      ],
+      "unlocks_pl": [
+        "Opcja dyplomatyczna: status mediatora",
+        "Modyfikator ryzyka konfliktu -"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "diplo_capstone",
+      "path_id": "diplo",
+      "level": 5,
+      "row": 0,
+      "name_pl": "Polityka zagraniczna państwa",
+      "desc_pl": "Zwieńczenie ścieżki: spójna doktryna krajowa.",
+      "cost_pc": 6,
+      "duration_turns": 36,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 75
+        }
+      ],
+      "unlocks_pl": [
+        "Trwały modyfikator dyplomacji: wszystkie relacje +",
+        "Odblokowanie programu narodowego: Doktryna"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "ForeignRelations",
+          "delta": 0.04
+        }
+      ]
+    },
+    {
+      "id": "econ_fiscal_council",
+      "path_id": "econ",
+      "level": 0,
+      "row": 0,
+      "name_pl": "Niezależna rada fiskalna",
+      "desc_pl": "Ustawowa rada fiskalna ocenia projekt budżetu przed głosowaniem.",
+      "cost_pc": 4,
+      "duration_turns": 16,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 55
+        }
+      ],
+      "unlocks_pl": [
+        "Analiza fiskalna projektu budżetu (SP)",
+        "Reguły fiskalne widoczne na panelu gospodarki"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "econ_debt_anchor",
+      "path_id": "econ",
+      "level": 1,
+      "row": 0,
+      "name_pl": "Kotwica zadłużenia",
+      "desc_pl": "Konstytucyjna kotwica długu publicznego wiążąca rząd przy budżecie.",
+      "cost_pc": 4,
+      "duration_turns": 18,
+      "requires": [
+        {
+          "kind": "stability",
+          "value": 50
+        }
+      ],
+      "unlocks_pl": [
+        "Ostrzeżenie o breachu reguły fiskalnej przed głosowaniem"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "econ_capital_market",
+      "path_id": "econ",
+      "level": 1,
+      "row": 1,
+      "name_pl": "Pogłębienie rynku kapitałowego",
+      "desc_pl": "Reforma fonduszy i obligacji skarbowych dla inwestorów krajowych.",
+      "cost_pc": 5,
+      "duration_turns": 20,
+      "requires": [],
+      "unlocks_pl": [
+        "Tańsze finansowanie projektów strategicznych"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "ForeignInvestment",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "econ_rating_program",
+      "path_id": "econ",
+      "level": 2,
+      "row": 0,
+      "name_pl": "Program ratingowy AAA",
+      "desc_pl": "Pakiet wiarygodności kredytowej celujący w najwyższą notę.",
+      "cost_pc": 5,
+      "duration_turns": 24,
+      "requires": [],
+      "unlocks_pl": [
+        "Progresja ratingu przyspieszona przy dyscyplinie fiskalnej"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "CurrencyStrength",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "econ_export_champions",
+      "path_id": "econ",
+      "level": 2,
+      "row": 1,
+      "name_pl": "Krajowi czempioni eksportu",
+      "desc_pl": "Kredyty eksportowe i kluby eksporterów dla sektorów strategicznych.",
+      "cost_pc": 5,
+      "duration_turns": 22,
+      "requires": [],
+      "unlocks_pl": [
+        "Premia eksportowa dla projektów strategicznych"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "econ_sovereign_fund",
+      "path_id": "econ",
+      "level": 3,
+      "row": 0,
+      "name_pl": "Rozbudowa fondu suwerennego",
+      "desc_pl": "Docelowy kapitał fondu podnosi się o wpływy z nadwyżek ratingowych.",
+      "cost_pc": 6,
+      "duration_turns": 32,
+      "requires": [],
+      "unlocks_pl": [
+        "Fond suwerenny: większy wkład własny projektów"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "econ_innovation_fund",
+      "path_id": "econ",
+      "level": 3,
+      "row": 1,
+      "name_pl": "Fundusz innowacji gospodarczych",
+      "desc_pl": "Dotacje B+R dla firm z sektorów WIP gospodarki.",
+      "cost_pc": 5,
+      "duration_turns": 24,
+      "requires": [],
+      "unlocks_pl": [
+        "Projekty strategiczne typu: innowacja"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "BusinessConfidence",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "econ_industrial_autonomy",
+      "path_id": "econ",
+      "level": 4,
+      "row": 0,
+      "name_pl": "Autonomia przemysłowa",
+      "desc_pl": "Krajowe łańcuchy dostaw dla sektorów krytycznych.",
+      "cost_pc": 6,
+      "duration_turns": 36,
+      "requires": [
+        {
+          "kind": "stability",
+          "value": 55
+        }
+      ],
+      "unlocks_pl": [
+        "Odporność projektów strategicznych na sankcje i embarga"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.03
+        },
+        {
+          "neuron": "InternationalTrade",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "econ_regional_investment",
+      "path_id": "econ",
+      "level": 4,
+      "row": 1,
+      "name_pl": "Konwergencja regionalna",
+      "desc_pl": "Program wyrównawczy dla regionów peryferyjnych.",
+      "cost_pc": 5,
+      "duration_turns": 28,
+      "requires": [],
+      "unlocks_pl": [
+        "Projekty regionalne tańsze o stawkę konwergencji"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.02
+        },
+        {
+          "neuron": "Equality",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "econ_monetary_credibility",
+      "path_id": "econ",
+      "level": 5,
+      "row": 0,
+      "name_pl": "Wiarygodność monetarna",
+      "desc_pl": "Pakt z bankiem centralnym o celach inflacyjnych przy szokach zewnętrznych.",
+      "cost_pc": 6,
+      "duration_turns": 30,
+      "requires": [],
+      "unlocks_pl": [
+        "Łagodniejszy przebieg szoków stopy procentowej"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "CurrencyStrength",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "econ_economic_miracle",
+      "path_id": "econ",
+      "level": 6,
+      "row": 0,
+      "name_pl": "Cud gospodarczy",
+      "desc_pl": "Punkt szczytowy gospodarczej gałęzi ambicji.",
+      "cost_pc": 6,
+      "duration_turns": 40,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 65
+        }
+      ],
+      "unlocks_pl": [
+        "Trwała premia do projektów strategicznych",
+        "Modyfikator reputacji gospodarczej na arenie międzynarodowej"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "GDP",
+          "delta": 0.04
+        }
+      ]
+    },
+    {
+      "id": "econ_convergence_end",
+      "path_id": "econ",
+      "level": 6,
+      "row": 1,
+      "name_pl": "Spójność społeczno-gospodarcza",
+      "desc_pl": "Domknięcie konwergencji regionów; premia równości bez kosztu wzrostu.",
+      "cost_pc": 6,
+      "duration_turns": 36,
+      "requires": [],
+      "unlocks_pl": [
+        "Modyfikator równości przy projektach gospodarczych"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Equality",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "law_judicial_appointments",
+      "path_id": "law",
+      "level": 0,
+      "row": 0,
+      "name_pl": "Jawne konkursy sędziowskie",
+      "desc_pl": "Przejrzyste konkursy na stanowiska sędziowskie z udziałem senatu.",
+      "cost_pc": 4,
+      "duration_turns": 16,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 55
+        }
+      ],
+      "unlocks_pl": [
+        "Nominacje sędziów z historią konkursu"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Democracy",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "law_tk_independence",
+      "path_id": "law",
+      "level": 1,
+      "row": 0,
+      "name_pl": "Niezależność Trybunału Konstytucyjnego",
+      "desc_pl": "Kadencyjna ochrona sędziów TK i jawny tryb wyboru.",
+      "cost_pc": 5,
+      "duration_turns": 20,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 60
+        }
+      ],
+      "unlocks_pl": [
+        "Wyrok TK z pełnym autorytetem (bez presji rządu)"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Democracy",
+          "delta": 0.03
+        }
+      ]
+    },
+    {
+      "id": "law_precedent_database",
+      "path_id": "law",
+      "level": 1,
+      "row": 1,
+      "name_pl": "Baza precedensów",
+      "desc_pl": "Cyfrowa baza orzeczeń dostępna dla wszystkich sądów.",
+      "cost_pc": 3,
+      "duration_turns": 14,
+      "requires": [],
+      "unlocks_pl": [
+        "Szybsze werdykty w systemie sądów"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Corruption",
+          "delta": -0.02
+        }
+      ]
+    },
+    {
+      "id": "law_judicial_training",
+      "path_id": "law",
+      "level": 2,
+      "row": 0,
+      "name_pl": "Krajowa szkoła sędziowska",
+      "desc_pl": "Obowiązkowe szkolenia i egzaminy sędziowskie.",
+      "cost_pc": 4,
+      "duration_turns": 18,
+      "requires": [],
+      "unlocks_pl": [
+        "Mniejsza pomyłkowość werdyktów"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "law_court_transparency",
+      "path_id": "law",
+      "level": 2,
+      "row": 1,
+      "name_pl": "Przejrzystość sądów",
+      "desc_pl": "Jawne rozprawy i publikowane uzasadnienia werdyktów.",
+      "cost_pc": 3,
+      "duration_turns": 16,
+      "requires": [],
+      "unlocks_pl": [
+        "Widoczne zaufanie do sądów na panelu sprawiedliwości"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Corruption",
+          "delta": -0.02
+        }
+      ]
+    },
+    {
+      "id": "law_lustration",
+      "path_id": "law",
+      "level": 3,
+      "row": 0,
+      "name_pl": "Lustracja stanowisk publicznych",
+      "desc_pl": "Weryfikacja oświadczeń lustracyjnych osób pełniących funkcje publiczne.",
+      "cost_pc": 6,
+      "duration_turns": 32,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 65
+        }
+      ],
+      "unlocks_pl": [
+        "Dostęp do archiwów lustracyjnych (SP)",
+        "Premia antykorupcyjna w sądach"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Corruption",
+          "delta": -0.03
+        },
+        {
+          "neuron": "Stability",
+          "delta": -0.02
+        }
+      ],
+      "excludes": [
+        "law_reconciliation"
+      ]
+    },
+    {
+      "id": "law_reconciliation",
+      "path_id": "law",
+      "level": 3,
+      "row": 1,
+      "name_pl": "Polityka pojednania",
+      "desc_pl": "Zamykanie sporów historycznych bez rozliczeń indywidualnych.",
+      "cost_pc": 4,
+      "duration_turns": 24,
+      "requires": [],
+      "unlocks_pl": [
+        "Ciche zamykanie starych spraw sądowych"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.03
+        }
+      ],
+      "excludes": [
+        "law_lustration"
+      ]
+    },
+    {
+      "id": "law_anti_corruption_prosecution",
+      "path_id": "law",
+      "level": 4,
+      "row": 0,
+      "name_pl": "Prokuratura korupcyjna",
+      "desc_pl": "Wyspecjalizowana prokuratura ds. przestępczości korupcyjnej.",
+      "cost_pc": 5,
+      "duration_turns": 26,
+      "requires": [],
+      "unlocks_pl": [
+        "Sprawy korupcyjne szybciej trafiają do sądów"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Corruption",
+          "delta": -0.04
+        }
+      ]
+    },
+    {
+      "id": "law_digital_courts",
+      "path_id": "law",
+      "level": 4,
+      "row": 1,
+      "name_pl": "Cyfryzacja sądownictwa",
+      "desc_pl": "E-dossier, wideorozprawy i elektroniczne doręczenia.",
+      "cost_pc": 5,
+      "duration_turns": 22,
+      "requires": [],
+      "unlocks_pl": [
+        "Krótszy cykl sprawy w systemie sądów"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "BusinessConfidence",
+          "delta": 0.02
+        }
+      ]
+    },
+    {
+      "id": "law_prosecutor_independence",
+      "path_id": "law",
+      "level": 5,
+      "row": 0,
+      "name_pl": "Niezależność prokuratury",
+      "desc_pl": "Wyłączenie prokuratury spod kontroli wykonawczej.",
+      "cost_pc": 6,
+      "duration_turns": 28,
+      "requires": [
+        {
+          "kind": "stability",
+          "value": 55
+        }
+      ],
+      "unlocks_pl": [
+        "Śledztwa odporne na naciski polityczne"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Democracy",
+          "delta": 0.03
+        },
+        {
+          "neuron": "Corruption",
+          "delta": -0.02
+        }
+      ]
+    },
+    {
+      "id": "law_supreme_court_independence",
+      "path_id": "law",
+      "level": 6,
+      "row": 0,
+      "name_pl": "Niezależny Sąd Najwyższy",
+      "desc_pl": "Kamień węgielny gałęzi praworządności.",
+      "cost_pc": 6,
+      "duration_turns": 40,
+      "requires": [
+        {
+          "kind": "legitimacy",
+          "value": 70
+        }
+      ],
+      "unlocks_pl": [
+        "Trwała premia do uczciwości instytucji",
+        "Izolacja sądów od stanów nadzwyczajnych"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Democracy",
+          "delta": 0.04
+        }
+      ]
+    },
+    {
+      "id": "law_compliance_index",
+      "path_id": "law",
+      "level": 6,
+      "row": 1,
+      "name_pl": "Indeks przestrzegania prawa",
+      "desc_pl": "Krajowy indeks compliance publikowany co kwartał.",
+      "cost_pc": 5,
+      "duration_turns": 30,
+      "requires": [],
+      "unlocks_pl": [
+        "Premia wykonawcza ustaw w systemie sądów"
+      ],
+      "neuron_deltas": [
+        {
+          "neuron": "Stability",
+          "delta": 0.03
+        }
+      ]
+    }
+  ]
+}

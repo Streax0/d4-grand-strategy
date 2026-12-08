@@ -1,0 +1,18 @@
+{
+  "_comment": "T7 KON: redystrybucja glosow nieglosujacych i malych partii na partie nie-gracza. Wagi = % udzialu w puli (suma na pule 100; silnik normalizuje). Spektrum partii rozpoznawane po slowach kluczowych w znormalizowanym id partii. ESTIMATED: wagi i progi do kalibracji przez sensi.",
+  "election_redistribution": {
+    "minor_party_max_pct": 4,
+    "low_support_threshold": 15,
+    "low_support_boost": 0.35,
+    "default_spectrum": "center",
+    "pools": {
+      "nonvoters": { "left": 45, "center": 35, "right": 20 },
+      "minor_parties": { "left": 40, "center": 30, "right": 30 }
+    },
+    "spectrum_keywords": {
+      "left": ["lab", "soc", "social", "green", "grn", "worker", "progress", "lew", "prac", "ziel"],
+      "center": ["lib", "dem", "centr", "reform", "regional", "lud", "roln"],
+      "right": ["con", "conserv", "nat", "repub", "patri", "christ", "free", "praw", "konserw", "narod", "chrz"]
+    }
+  }
+}

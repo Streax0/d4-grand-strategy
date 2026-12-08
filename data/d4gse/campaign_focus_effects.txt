@@ -1,0 +1,21 @@
+[effects]
+; D4GSE DANE-NAT (K1): campaign focus effects.
+; Loaded by the game ONLY from <game-dir>/votingsystems/data/simulation/campaign_focus_effects.txt
+; (SIM_VoterHistory FUN_00411c00 @ 0x411c00: fixed path, section "effects",
+; lines split on ','). Missing file is tolerated (log-only), so the vanilla
+; install ships without it and the campaign-focus neural effect is inert.
+; Row format: <SimValueName>,<EffectTarget> -- first field must match a
+; GUI_FocusMetric campaign metric (GUI_FocusMetric.cpp:833-860, hard names),
+; second field is the effect target; Democracy 4 Voting Systems DLC semantics
+; (positech.co.uk/cliffsblog 2022-05-11): "a new effect will run from that
+; metric, to all the voters" -> target "Voter".
+; Deployed by tools/apply_native_data.py; file absent in vanilla = no rows to
+; merge, so this is a NEW game-dir file, not an edit of vanilla data.
+ViolentCrimeRate,Voter
+CrimeRate,Voter
+Wages,Voter
+Education,Voter
+Health,Voter
+Unemployment,Voter
+Equality,Voter
+Poverty Rate,Voter
