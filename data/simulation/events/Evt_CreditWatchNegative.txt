@@ -1,0 +1,11 @@
+[config]
+Name = Evt_CreditWatchNegative
+Texture = event33.png
+GUISound = DM4_News.wav
+MinimunTurn = 12
+OnImplement = CreateGrudge(Evt_CreditWatchNegative,-0.9,0.85);CreateGrudge(CurrencyStrength,-0.04,0.9);CreateGrudge(BusinessConfidence,-0.03,0.9);
+
+[influences]
+0 = _default_,-0.3
+1 = _random_,0,0.2
+2 = DebtCrisis,0.15+(0.35*x)

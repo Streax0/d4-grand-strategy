@@ -1,0 +1,15 @@
+[dilemma]
+name = Dil_LustrationFiles
+
+[influences]
+0 = _random_,0.06,0.3
+1 = Democracy,0.1+(0.3*x)
+
+[option0]
+OnImplement = CreateGrudge(Democracy,0.06,0.9);CreateGrudge(Stability,-0.05,0.85);CreateGrudge(Liberal,0.04,0.85);
+
+[option1]
+OnImplement = CreateGrudge(Stability,0.04,0.9);CreateGrudge(Democracy,-0.04,0.9);CreateGrudge(Liberal,-0.03,0.85);
+
+[option2]
+OnImplement = CreateGrudge(Democracy,0.03,0.9);CreateGrudge(Stability,-0.01,0.9);CreateGrudge(Liberal,0.02,0.85);

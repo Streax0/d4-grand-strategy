@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "comment": "P2 AMB: pula tematow inicjatywy obywatelskich. Spawn 0-3/tura (spawn_per_turn_max), max 3 aktywne (max_active), zakaz duplikatu aktywnego tematu (powrot w nowej kadencji dozwolony). Licznik: signatures_per_turn = base_signatures_per_turn + legitimacy * legitimacy_multiplier, gdy STALL==0 - inaczej 0 przyrostu; STALL wg legitymizacji (sensi: zrodlo = legitymizacja, per-temat grupy wyborcow NIE teraz). Deadline losowy z [min_deadline_turns, max_deadline_turns]. Po civic_initiative_threshold (konstytucja, default 100k - UWAGA skala per base_pop_m: sprawdzic wzorzec WAI top-12 przy stosowaniu) projekt on_success_bill_type trafia do Sejmu poza kolejka rzadowa. Efekty gracza wg sensi (2026-12-08): WESPRZYJ = +bonus_signatures natychmiast + znosi STALL; ZWALCZ = -signatures_pct_loss podpisow + forced_stall_turns tury STALL + grudge (grudge_neuron, grudge_delta); oba uses_limit_per_initiative razy (UI disabled z powodem).",
+  "spawn_per_turn_max": 3,
+  "max_active": 3,
+  "support_cost_pc": 4,
+  "defeat_cost_pc": 6,
+  "stall_reason_pl": "temat nie przekracza progu poparcia przy obecnej legitymizacji",
+  "support_effect": {
+    "bonus_signatures": 8000,
+    "clears_stall": true,
+    "uses_limit_per_initiative": 1
+  },
+  "defeat_effect": {
+    "signatures_pct_loss": 0.40,
+    "forced_stall_turns": 3,
+    "grudge_neuron": "Democracy",
+    "grudge_delta": -0.03,
+    "uses_limit_per_initiative": 1
+  },
+  "initiatives": [
+    {
+      "id": "anti_corruption",
+      "label_pl": "Przeciw korupcji",
+      "desc_pl": "Wzmocnienie transparentnosci i kontroli majatku urzednikow.",
+      "base_signatures_per_turn": 6000,
+      "legitimacy_multiplier": 40,
+      "support_threshold": 50,
+      "min_deadline_turns": 8,
+      "max_deadline_turns": 16,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa antykorupcyjna (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa antykorupcyjna upadla — brak podpisow."
+    },
+    {
+      "id": "ecology",
+      "label_pl": "Ochrona srodowiska",
+      "desc_pl": "Zakaz plastiku jednorazowego i inwestycje w OZE.",
+      "base_signatures_per_turn": 5000,
+      "legitimacy_multiplier": 50,
+      "support_threshold": 45,
+      "min_deadline_turns": 10,
+      "max_deadline_turns": 18,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa ekologiczna (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa ekologiczna upadla."
+    },
+    {
+      "id": "healthcare_access",
+      "label_pl": "Dostep do ochrony zdrowia",
+      "desc_pl": "Gwarantowane terminy wizyt i budowa przychodni na wsiach.",
+      "base_signatures_per_turn": 7000,
+      "legitimacy_multiplier": 45,
+      "support_threshold": 55,
+      "min_deadline_turns": 8,
+      "max_deadline_turns": 14,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa o dostepie do ochrony zdrowia (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa o ochronie zdrowia upadla — deadline."
+    },
+    {
+      "id": "public_transport",
+      "label_pl": "Tansza komunikacja publiczna",
+      "desc_pl": "Bilety metropolitalne i dofinansowanie polaczen regionalnych.",
+      "base_signatures_per_turn": 5500,
+      "legitimacy_multiplier": 40,
+      "support_threshold": 50,
+      "min_deadline_turns": 10,
+      "max_deadline_turns": 16,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa o komunikacji publicznej (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa transportowa upadla."
+    },
+    {
+      "id": "small_business",
+      "label_pl": "Ratunek dla malych firm",
+      "desc_pl": "Ulgi ZUS i uproszczenie kontroli dla mikroprzedsiebiorcow.",
+      "base_signatures_per_turn": 4500,
+      "legitimacy_multiplier": 40,
+      "support_threshold": 55,
+      "min_deadline_turns": 12,
+      "max_deadline_turns": 18,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa o wsparciu malych firm (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa dla malych firm upadla."
+    },
+    {
+      "id": "digital_rights",
+      "label_pl": "Prawa cyfrowe",
+      "desc_pl": "Ograniczenie sledzenia obywateli i prawo do offline.",
+      "base_signatures_per_turn": 4000,
+      "legitimacy_multiplier": 55,
+      "support_threshold": 40,
+      "min_deadline_turns": 10,
+      "max_deadline_turns": 18,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa o prawach cyfrowych (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa praw cyfrowych upadla."
+    },
+    {
+      "id": "farmers_support",
+      "label_pl": "Wsparcie dla rolnikow",
+      "desc_pl": "Doplaty bezposrednie i obrona rynku przed tanim importem.",
+      "base_signatures_per_turn": 6500,
+      "legitimacy_multiplier": 35,
+      "support_threshold": 60,
+      "min_deadline_turns": 8,
+      "max_deadline_turns": 14,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa o wsparciu wsi (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa rolnicza upadla."
+    },
+    {
+      "id": "education_funding",
+      "label_pl": "Finansowanie szkol",
+      "desc_pl": "Podwyzka subwencji oswiatowych i wyposazenie pracowni.",
+      "base_signatures_per_turn": 5000,
+      "legitimacy_multiplier": 45,
+      "support_threshold": 50,
+      "min_deadline_turns": 10,
+      "max_deadline_turns": 16,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa o finansowaniu edukacji (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa edukacyjna upadla."
+    },
+    {
+      "id": "housing_affordable",
+      "label_pl": "Mieszkania dostepne",
+      "desc_pl": "Publiczne budownictwo mieszkaniowe i limity najmu.",
+      "base_signatures_per_turn": 6000,
+      "legitimacy_multiplier": 40,
+      "support_threshold": 50,
+      "min_deadline_turns": 10,
+      "max_deadline_turns": 16,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa o budownictwie mieszkaniowym (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa mieszkaniowa upadla."
+    },
+    {
+      "id": "senior_care",
+      "label_pl": "Opieka nad seniorami",
+      "desc_pl": "Domy pomocy spolecznej i opiekunowie dla niezamoznych.",
+      "base_signatures_per_turn": 5000,
+      "legitimacy_multiplier": 50,
+      "support_threshold": 45,
+      "min_deadline_turns": 10,
+      "max_deadline_turns": 18,
+      "on_success_bill_type": "OPPOSITION",
+      "on_success_title_pl": "Ustawa o opiece senioralnej (inicjatywa obywatelska)",
+      "on_failure_message_pl": "Inicjatywa senioralna upadla."
+    }
+  ]
+}

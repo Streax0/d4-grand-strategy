@@ -1,0 +1,11 @@
+[config]
+Name = Evt_CourtBacklogSpiral
+Texture = event18.png
+GUISound = DM4_News.wav
+MinimunTurn = 12
+OnImplement = CreateGrudge(Evt_CourtBacklogSpiral,-0.9,0.85);CreateGrudge(CrimeRate,0.03,0.9);CreateGrudge(BusinessConfidence,-0.03,0.9);CreateGrudge(ForeignInvestment,-0.02,0.9);
+
+[influences]
+0 = _default_,-0.3
+1 = _random_,0,0.2
+2 = CrimeRate,0.1+(0.3*x)

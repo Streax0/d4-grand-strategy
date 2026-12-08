@@ -126,17 +126,42 @@ class TestK1Data(unittest.TestCase):
             if "tags" in v:
                 self.assertTrue(v["tags"], f"{k}: puste tags")
 
-    # D-4: spójność z annexem
+    # D-4: spojnosc z annexem + finalne decyzje sensi (review 2026-12-07).
+    # Reguly matchuja po lp.name (policies.csv gry/moda) — w JSON tylko nazwy
+    # gry: StateAtheismCampaign (nie annexowe state_atheism). ABSURD-klasa:
+    # 11 deny_all (annex ABSURD) + StateAtheismCampaign deny_tags "monarchy"
+    # = 12 pozycji. ABSURD? (aliensearch, freetaxpreparationclasses) bez reguly:
+    # AlienSearchProgram ma byc dostepny wszedzie, a freetaxpreparationclasses
+    # nie istnieje w policies.csv (regula byliby martwa; D-2 pilnuje ID przy
+    # przyszlym dodaniu).
     def test_absurd_all_have_deny_all(self):
         absurd = {p for p, k in self.annex.items() if k == "ABSURD"}
         denied = {r.get("policy") for r in self.rules if r["mode"] == "deny_all"}
         self.assertLessEqual(absurd, denied,
                              f"ABSURD bez deny_all: {sorted(absurd - denied)}")
 
+    def test_absurd_class_covers_12_entries(self):
+        absurd = {p for p, k in self.annex.items() if k == "ABSURD"}
+        covered = {r.get("policy") for r in self.rules
+                   if r.get("policy") in absurd
+                   or r.get("policy") == "StateAtheismCampaign"}
+        self.assertEqual(len(covered), 12,
+                         f"ABSURD-klasa ma byc 12 pozycji: {sorted(covered)}")
+
+    def test_state_atheism_campaign_deny_tags_monarchy(self):
+        rules = [r for r in self.rules if r.get("policy") == "StateAtheismCampaign"]
+        self.assertEqual(len(rules), 1, "dokladnie jedna regula StateAtheismCampaign")
+        self.assertEqual(rules[0]["mode"], "deny_tags")
+        self.assertIn("monarchy", rules[0]["tags"])
+        # annexowe id nie jest lp.name — w JSON tylko nazwy gry:
+        self.assertNotIn("state_atheism", self._policy_ids())
+
     def test_absurd_question_mark_excluded_pending_sensi(self):
         absurd_q = {p for p, k in self.annex.items() if k == "ABSURD?"}
         self.assertFalse(absurd_q & self._policy_ids(),
-                         "ABSURD? w JSON przed decyzja sensi")
+                         "ABSURD? w JSON po decyzji sensi (bez reguly)")
+        self.assertNotIn("AlienSearchProgram", self._policy_ids(),
+                         "AlienSearchProgram: brak reguly (allow wszedzie)")
 
     def test_integration_and_regim_are_allow_only_tags(self):
         wanted = {p for p, k in self.annex.items()

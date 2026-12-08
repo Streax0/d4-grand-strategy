@@ -71,7 +71,7 @@ int main() {
 
     // PGT-3: allow_only_tags prefix + kanonizacja poza gate (test dostaje kanoniczny).
     {
-        PolicyGate g; g.load(tmp, "");
+        PolicyGate g; g.load(tmp, ""); g.load_country_tags(tmp, "", nullptr);
         check(g.allow("balkans_integration_1", "serbia"), "PGT-3a: prefix widoczny dla serbia[balkans]");
         check(!g.allow("balkans_integration_1", "poland"), "PGT-3b: prefix niewidoczny dla poland");
         check(!g.allow("balkans_integration_1", "usa"), "PGT-3c: prefix niewidoczny dla usa");
@@ -79,14 +79,14 @@ int main() {
 
     // PGT-4: deny_tags.
     {
-        PolicyGate g; g.load(tmp, "");
+        PolicyGate g; g.load(tmp, ""); g.load_country_tags(tmp, "", nullptr);
         check(g.allow("state_atheism", "poland"), "PGT-4a: state_atheism widoczny dla poland");
         check(!g.allow("state_atheism", "uk"), "PGT-4b: state_atheism niewidoczny dla uk[monarchy]");
     }
 
     // PGT-5: OR wielu tagow.
     {
-        PolicyGate g; g.load(tmp, "");
+        PolicyGate g; g.load(tmp, ""); g.load_country_tags(tmp, "", nullptr);
         check(g.allow("carbon_border_tax", "poland"), "PGT-5a: OR - poland ma eu");
         // estonia ma tylko baltic, nie eu/eea -> deny
         check(!g.allow("carbon_border_tax", "estonia"), "PGT-5b: OR - estonia bez eu/eea");
@@ -94,7 +94,7 @@ int main() {
 
     // PGT-6: priorytet - exact wygrywa z prefix; pierwsza pasujaca prefix wygrywa.
     {
-        PolicyGate g; g.load(tmp, "");
+        PolicyGate g; g.load(tmp, ""); g.load_country_tags(tmp, "", nullptr);
         check(!g.allow("first_match", "estonia"),
               "PGT-6a: exact first_match (deny_all) wygrywa z prefix first (baltic)");
         check(g.allow("first_other", "estonia"),
@@ -102,21 +102,22 @@ int main() {
     }
 
     // PGT-7: fail-open - brak pliku, uszkodzony JSON, regula bez mode.
+    // (loaded = proba wykonana; load_ok = wynik. Fail-open: allow() = true.)
     {
         PolicyGate g;
         g.load("tests/pgt_nie_ma_tego_katalogu", "");
-        check(!g.loaded && g.allow("human_sacrifice", "poland"),
+        check(!g.load_ok && g.allow("human_sacrifice", "poland"),
               "PGT-7a: brak pliku -> fail-open (wszystko przepuszcza)");
         PolicyGate g2;
         write_file(tmp + "/d4gse/policy_availability.json", "{ zepsuty json ][");
         g2.load(tmp, "");
-        check(!g2.loaded && g2.allow("human_sacrifice", "poland"),
+        check(!g2.load_ok && g2.allow("human_sacrifice", "poland"),
               "PGT-7b: uszkodzony JSON -> fail-open");
         write_file(tmp + "/d4gse/policy_availability.json",
                    "[{ \"policy\": \"x\", \"mode\": \"brak_znanego\" }]");
         PolicyGate g3;
         g3.load(tmp, "");
-        check(!g3.loaded && g3.allow("x", "poland"),
+        check(!g3.load_ok && g3.allow("x", "poland"),
               "PGT-7c: regula bez znanego mode -> skip, fail-open");
         write_file(tmp + "/d4gse/policy_availability.json", kAvailability);
     }
@@ -129,7 +130,7 @@ int main() {
 
     // PGT-9: hot path determinizm (10k wywolan, wyniki stabilne).
     {
-        PolicyGate g; g.load(tmp, "");
+        PolicyGate g; g.load(tmp, ""); g.load_country_tags(tmp, "", nullptr);
         bool stable = true;
         const bool ref = g.allow("balkans_integration_1", "serbia");
         for (int i = 0; i < 10000; ++i) {

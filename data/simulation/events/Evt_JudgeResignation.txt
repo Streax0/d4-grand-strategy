@@ -1,0 +1,11 @@
+[config]
+Name = Evt_JudgeResignation
+Texture = event12.png
+GUISound = DM4_News.wav
+MinimunTurn = 10
+OnImplement = CreateGrudge(Evt_JudgeResignation,-0.9,0.85);CreateGrudge(Democracy,-0.03,0.9);CreateGrudge(Stability,-0.02,0.9);CreateGrudge(Liberal,0.02,0.85);
+
+[influences]
+0 = _default_,-0.3
+1 = _random_,0,0.2
+2 = Corruption,0.1+(0.3*x)

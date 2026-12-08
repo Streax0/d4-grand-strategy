@@ -162,7 +162,7 @@ def test_p2_t2_engine_layer2_covers_hard_cases():
     fallback true."""
     with open(REGIME_HPP, encoding="utf-8") as f:
         src = f.read()
-    start = src.index("check_regime_prerequisites")
+    start = src.index("bool check_regime_prerequisites")
     body = src[start:src.index("bool check_action_prerequisites", start)]
     for rid in ("FASCIST_STATE", "COMMUNIST_STATE", "SOCIALIST_STATE",
                 "ABSOLUTE_MONARCHY", "MILITARY_JUNTA", "DICTATORSHIP"):

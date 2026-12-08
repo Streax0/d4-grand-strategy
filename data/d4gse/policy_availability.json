@@ -51,5 +51,6 @@
   { "policy": "secret_police", "mode": "allow_only_tags", "tags": "regim" },
   { "policy": "SecretPoliceAuthority", "mode": "allow_only_tags", "tags": "regim" },
   { "policy": "sharia", "mode": "allow_only_tags", "tags": "regim" },
-  { "policy": "ThoughtPoliceAuthority", "mode": "allow_only_tags", "tags": "regim" }
+  { "policy": "ThoughtPoliceAuthority", "mode": "allow_only_tags", "tags": "regim" },
+  { "policy": "StateAtheismCampaign", "mode": "deny_tags", "tags": "monarchy" }
 ]
