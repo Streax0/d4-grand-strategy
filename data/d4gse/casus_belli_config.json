@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "comment": "P3 AMB: Fabrykowany casus belli (wybor gracza, koszt moralny). Uzywany gdy gracz chce wypowiedziec wojne bez istniejacego kryzysu.",
+  "fabricated_casus": {
+    "id": "fabricated",
+    "label_pl": "Sfabrykowany casus belli",
+    "desc_pl": "Sluzy bezpieczenstwu narodowemu... (koszt moralny).",
+    "justify_pc_cost": 10,
+    "justify_turns": 16,
+    "relations_delta": -0.20,
+    "org_reaction": {
+      "UN": -0.15,
+      "NATO": -0.10,
+      "Amnesty_International": -0.20
+    },
+    "m8_risk": 0.08
+  }
+}

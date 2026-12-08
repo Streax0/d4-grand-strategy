@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "comment": "D4GSE MAP-GS fala B: kryzysy regionalne (design 1245 sekcja 1.3). Dane, nie logika: wagi/progi do strojenia. Spawn: max 1 aktywny kryzys globalnie, 35% szans na ture, regiony kontrolowane przez kraj gracza (waga regionu = unrest + 4x strategic_value, typ wg weight). Czas trwania losowany min_turns..max_turns (kwartaly; tura=kwartal). Rozstrzygniecie uplywem czasu: unrest += unrest_on_resolve. readiness_req = prog gotowosci obronnej dla przyszlej interwencji (fala C+; inspektor pokazuje prog juz teraz). P3: per-casus konsekwencje dyplomatyczne.",
+  "crises": [
+    {
+      "id": "separatism",
+      "label_pl": "Separatyzm",
+      "desc_pl": "Nastroje oddecentralizacyjne i napor na sluzby porzadkowe.",
+      "weight": 30,
+      "min_turns": 2,
+      "max_turns": 5,
+      "readiness_req": 35,
+      "unrest_on_resolve": 8,
+      "casus_justify_pc_cost": 4,
+      "casus_justify_turns": 8,
+      "casus_relations_delta": -0.10,
+      "casus_org_reaction": {
+        "UN": -0.05,
+        "NATO": -0.03
+      },
+      "casus_m8_risk": 0.04
+    },
+    {
+      "id": "ethnic_tension",
+      "label_pl": "Napiecia etniczne",
+      "desc_pl": "Konflikty spolecznosci lokalnych, ryzyko eskalacji ulicznej.",
+      "weight": 25,
+      "min_turns": 2,
+      "max_turns": 4,
+      "readiness_req": 30,
+      "unrest_on_resolve": 6,
+      "casus_justify_pc_cost": 4,
+      "casus_justify_turns": 8,
+      "casus_relations_delta": -0.08,
+      "casus_org_reaction": {
+        "UN": -0.07,
+        "Amnesty_International": -0.10
+      },
+      "casus_m8_risk": 0.05
+    },
+    {
+      "id": "border_incident",
+      "label_pl": "Incydent graniczny",
+      "desc_pl": "Prowokacja na granicy; wladze regionalne wola o wzmocnienie.",
+      "weight": 20,
+      "min_turns": 1,
+      "max_turns": 3,
+      "readiness_req": 25,
+      "unrest_on_resolve": 5,
+      "casus_justify_pc_cost": 5,
+      "casus_justify_turns": 6,
+      "casus_relations_delta": -0.15,
+      "casus_org_reaction": {
+        "UN": -0.10,
+        "NATO": -0.05
+      },
+      "casus_m8_risk": 0.03
+    },
+    {
+      "id": "insurgency",
+      "label_pl": "Powstanie",
+      "desc_pl": "Uzbrojone grupy przejely czesc terenu; konieczna operacja.",
+      "weight": 15,
+      "min_turns": 3,
+      "max_turns": 6,
+      "readiness_req": 55,
+      "unrest_on_resolve": 12,
+      "casus_justify_pc_cost": 6,
+      "casus_justify_turns": 10,
+      "casus_relations_delta": -0.20,
+      "casus_org_reaction": {
+        "UN": -0.15,
+        "NATO": -0.10,
+        "Amnesty_International": -0.20
+      },
+      "casus_m8_risk": 0.08
+    },
+    {
+      "id": "organized_crime",
+      "label_pl": "Przestepczosc zorganizowana",
+      "desc_pl": "Kartely kontroluja szara strefe i szlaki przemytu.",
+      "weight": 10,
+      "min_turns": 2,
+      "max_turns": 4,
+      "readiness_req": 30,
+      "unrest_on_resolve": 6,
+      "casus_justify_pc_cost": 5,
+      "casus_justify_turns": 7,
+      "casus_relations_delta": -0.12,
+      "casus_org_reaction": {
+        "Interpol": -0.08,
+        "UN": -0.05
+      },
+      "casus_m8_risk": 0.04
+    }
+  ]
+}
