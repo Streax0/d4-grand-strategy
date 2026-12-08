@@ -36,21 +36,6 @@ enum class CrisisStage {
     COUP_OR_REVOLUTION = 3,
 };
 
-// P3H.2: progi legitymizacji (>70 silna, 40-70 normalna, 20-40 slaba, <20 kryzys).
-enum class LegitimacyLevel {
-    LEGIT_CRISIS = 0,
-    LEGIT_WEAK = 1,
-    LEGIT_NORMAL = 2,
-    LEGIT_STRONG = 3,
-};
-
-// P3H.2: wpis z ewidencji legitymizacji (explicite czynniki, najnowsze na przodzie).
-struct LegitimacyEvent {
-    int delta = 0;
-    std::string kind;    // np. WYBORY_WYGRANE, WYBORY_PRZEGRANE, KRYZYS_KONSTYTUCYJNY, PRZEWROT
-    std::string note_pl;
-};
-
 enum class InstitutionId {
     PARLIAMENT = 0,
     JUDICIARY = 1,
@@ -263,25 +248,6 @@ enum class HeadSelectionKind {
     COUP_OR_FORCE = 4,
 };
 
-// Faza 3/4: model ustrojowy steruje realnymi kompetencjami, nie tylko opisem.
-enum class PresidentialModel {
-    PARLIAMENTARY = 0,
-    PRESIDENTIAL = 1,
-    SEMI_PRESIDENTIAL = 2,
-};
-
-// PREZ-2: macierz kompetencji glowy panstwa. Status: 0=ZABLOKOWANE,
-// 1=DOSTEPNE, 2=WARUNKOWE (wymaga zgody Sejmu/kontroli). Tabela liczy sie
-// z profilu ustrojowego — UI renderuje, nigdy nie hardcoduje.
-struct PresidentialPower {
-    std::string id;
-    std::string label_pl;
-    std::string basis_pl;
-    bool formal = true;          // false = wplyw nieformalny (nie zmienia praw)
-    int status = 0;
-    std::string status_reason;   // powod blokady/warunku — jedno zrodlo dla macierzy i DZIALANIA
-};
-
 struct RegimeProfile {
     std::string profile_id = "PARLIAMENTARY_REPUBLIC";
     std::string display_name_pl = "Republika Parlamentarna";
@@ -323,7 +289,6 @@ public:
     int debt_limit_mode = 1;        // 0=Brak, 1=60% PKB, 2=45% PKB
     int media_freedom_mode = 0;     // 0=Wolne, 1=Rada Mediow, 2=Cenzura
     int term_length_turns = 16;     // 12/16/20/0
-    int presidential_term_turns = 0; // PREZ-1: kadencja glowy; 0 = auto per profil (16, polprezydencka 12)
     int max_terms = 3;              // 0 = bez limitu; z artykulu konstytucji
     float veto_threshold = 0.60f;   // prog odrzucenia weta (3/5 lub 2/3)
     int referendum_threshold_pct = 30; // minimalna frekwencja waznosci referendum
@@ -356,7 +321,6 @@ public:
 
     ConstitutionDraft const_draft;
     int regime_legitimacy = 76;
-    std::vector<LegitimacyEvent> legitimacy_events; // P3H.2: explicite czynniki, najnowsze na przodzie, cap 16
     int regime_stability = 75;
     int coup_risk = 8;
     int revolution_risk = 10;
@@ -371,8 +335,6 @@ public:
     int crisis_cooldown_turns = 0;
     bool crisis_is_coup = false;
     bool pending_crisis_modal = false;
-    bool pending_interinstitutional_crisis_modal = false;
-    int interinstitutional_crisis_cooldown = 0;
     bool pending_gameover_confirm = false;
     int purge_shock = 0;
     std::string prime_minister_name = "Premier (Rzad Parlamentarny)";
@@ -459,7 +421,32 @@ public:
             if (regime_stability < 40) { out_missing = "Stabilnosc >= 40"; return false; }
             return true;
         }
-        if (regime_stability < 40) { out_missing = "Stabilnosc >= 40"; return false; }
+        if (target_id == "HYBRID_REGIME" || target_id == "SOCIALIST_STATE" ||
+            target_id == "COMMUNIST_STATE" || target_id == "FASCIST_STATE" ||
+            target_id == "ABSOLUTE_MONARCHY" || target_id == "THEOCRATIC_STATE" ||
+            target_id == "TECHNOCRATIC_STATE" || target_id == "CORPORATIST_STATE") {
+            // Warstwa 1 wspolna dla ustrojow bez wlasnej galzi: samo stabilne
+            // panstwo; reszta wymogow po stronie warstwy 2 (prerekwizyty).
+            if (regime_stability < 40) { out_missing = "Stabilnosc >= 40"; return false; }
+            return true;
+        }
+        // Nieznane id (brak sciezki reformy w silniku) — fix dead-endu
+        // TECHNOCRATIC/CORPORATIST/THEOCRATIC (bug hunter 2026-12-08, HIGH#2).
+        out_missing = "Brak sciezki reformy do tego ustroju";
+        return false;
+    }
+
+    // SCIEZKA USTROJU dla UI: warstwa 1 (is_path_unlocked) + prerekwizyty
+    // ustrojowe (check_regime_prerequisites, aktywne polityki gracza).
+    bool is_constitution_path_unlocked(const std::string& target_id,
+                                       const std::vector<std::string>& active_policies,
+                                       std::string& out_missing) const {
+        if (!is_path_unlocked(target_id, out_missing)) return false;
+        std::string layer2;
+        if (!check_regime_prerequisites(target_id, active_policies, layer2)) {
+            out_missing = layer2;
+            return false;
+        }
         return true;
     }
 
@@ -599,17 +586,6 @@ public:
         return registry.at("PARLIAMENTARY_DEMOCRACY");
     }
 
-    // Kompromis sensi (c): election_threshold_pct z regimes.ini jest MINIMUM ustroju
-    // (TECHNOCRATIC 4, THEOCRATIC 8, CORPORATIST 6; 0 = pelna swoboda gracza).
-    int min_electoral_threshold_pct() const {
-        return std::clamp(static_cast<int>(std::lround(current_def().election_threshold_pct)), 0, 10);
-    }
-    int min_electoral_threshold_pct_for(const std::string& regime_id) const {
-        auto it = registry.find(regime_id);
-        if (it == registry.end()) return min_electoral_threshold_pct();
-        return std::clamp(static_cast<int>(std::lround(it->second.election_threshold_pct)), 0, 10);
-    }
-
     RegimeModifiers current_modifiers() const {
         const auto& d = current_def();
         RegimeModifiers m;
@@ -621,32 +597,6 @@ public:
         m.decree_limit = d.decree_limit;
         m.opposition_suppression = d.opposition_suppression;
         return m;
-    }
-
-    PresidentialModel presidential_model() const {
-        const auto p = active_profile();
-        if (p.head_kind == HeadOfStateKind::MONARCH || p.head_kind == HeadOfStateKind::COLLEGIAL) {
-            return PresidentialModel::PARLIAMENTARY;
-        }
-        if (p.head_kind != HeadOfStateKind::PRESIDENT) {
-            return PresidentialModel::PARLIAMENTARY;
-        }
-        if (p.executive_power >= 65 && !p.pm_depends_on_parliament) {
-            return PresidentialModel::PRESIDENTIAL;
-        }
-        if (p.executive_power >= 55 || (p.executive_power >= 40 && p.has_legislative_initiative &&
-                                        p.can_declare_emergency)) {
-            return PresidentialModel::SEMI_PRESIDENTIAL;
-        }
-        return PresidentialModel::PARLIAMENTARY;
-    }
-
-    const char* presidential_model_name_pl() const {
-        switch (presidential_model()) {
-            case PresidentialModel::PRESIDENTIAL: return "Republika prezydencka";
-            case PresidentialModel::SEMI_PRESIDENTIAL: return "Republika polprezydencka";
-            default: return "Republika parlamentarna";
-        }
     }
 
     RegimeProfile active_profile(int president_selection_override = -1) const {
@@ -824,97 +774,6 @@ public:
         return p;
     }
 
-    // PREZ-2: wspolny walidator statusu kompetencji — macierz i przyciski
-    // DZIALANIA czytaja to samo zrodlo powodow (zero drugiego wordingu).
-    int power_status(const std::string& power_id, std::string* reason_out) const {
-        const RegimeProfile prof = active_profile();
-        const auto& def = current_def();
-        const auto decree = def.decree_mode;
-        const auto model = presidential_model();
-        int st = 0;
-        std::string why;
-        if (power_id == "veto_suspensive") {
-            if (veto_power == 1) { st = 2; why = "Wymaga 3/5 Sejmu (zawieszajace)"; }
-            else { why = "Brak prawa weta zawieszajacego"; }
-        } else if (power_id == "veto_absolute") {
-            if (veto_power == 2) { st = 1; }
-            else if (veto_power == 1) { why = "Ustroj daje tylko weto zawieszajace"; }
-            else { why = "Brak prawa weta"; }
-        } else if (power_id == "legislative_initiative") {
-            if (prof.has_legislative_initiative) { st = 1; }
-            else { why = "Ustroj nie daje inicjatywy ustawodawczej"; }
-        } else if (power_id == "dissolve_parliament") {
-            if (prof.can_dissolve_parliament) { st = 2; why = "Warunki ustrojowe (kolizja z Sejmem)"; }
-            else { why = "Konstytucja nie daje tego prawa"; }
-        } else if (power_id == "emergency_state") {
-            if (prof.can_declare_emergency) {
-                if (emergency_approval >= 2) { st = 1; }
-                else { st = 2; why = emergency_approval == 0 ? "Wymaga uchwaly Sejmu" : "Dekret z kontrola Sejmu"; }
-            } else { why = "Wymaga uchwaly Sejmu"; }
-        } else if (power_id == "pardon") {
-            if (prof.can_pardon) { st = 1; }
-            else { why = "Brak tej kompetencji"; }
-        } else if (power_id == "decrees") {
-            if (decree == DecreeMode::DECREE_FULL) { st = 1; }
-            else if (decree == DecreeMode::DECREE_EMERGENCY) { st = 2; why = "Tylko w stanie kryzysowym"; }
-            else { why = "Ustroj nie przewiduje dekretow"; }
-        } else if (power_id == "cabinet_appointments") {
-            if (model == PresidentialModel::PRESIDENTIAL) { st = 1; }
-            else if (model == PresidentialModel::SEMI_PRESIDENTIAL) { st = 2; why = "Wspolnie z premierem"; }
-            else { why = "Formalnie przez Sejm"; }
-        } else if (power_id == "pm_impeachment") {
-            if (prof.has_pm && prof.pm_depends_on_parliament) { st = 2; why = "Wniosek o wotum nieufności — Sejm"; }
-            else if (prof.has_pm) { st = 2; why = "Odwołanie na wniosek premiera/zwolennikow"; }
-            else { why = "Brak parlamentarnego rzadu"; }
-        } else if (power_id == "constitutional_tribunal") {
-            if (court_review_pct >= 40) { st = 2; why = "Orzeczenie Trybunalu Konstytucyjnego"; }
-            else { why = "Brak wplywu na sadownictwo"; }
-        } else if (power_id == "rbn") {
-            if (prof.can_declare_emergency || decree != DecreeMode::DECREE_NONE) { st = 2; why = "Zwolanie przy zagrozeniu (3 PC)"; }
-            else { why = "Brak podstawy ustrojowej"; }
-        } else if (power_id == "ceremonies") {
-            st = 1; // nieformalny wplyw: mediacja/oredzia — efekt przez relacje
-        }
-        if (reason_out) *reason_out = why;
-        return st;
-    }
-
-    // PREZ-2: pelna macierz per profil — wiersze w kolejnosci designu.
-    std::vector<PresidentialPower> presidential_power_matrix() const {
-        static const char* ids[] = {
-            "veto_suspensive", "veto_absolute", "legislative_initiative",
-            "dissolve_parliament", "emergency_state", "pardon", "decrees",
-            "cabinet_appointments", "pm_impeachment", "constitutional_tribunal",
-            "rbn", "ceremonies"
-        };
-        static const char* labels[] = {
-            "Weto zawieszajace", "Weto bezwzgledne", "Inicjatywa ustawodawcza",
-            "Rozwiazanie parlamentu", "Stan wyjatkowy", "Prawo laski", "Dekrety",
-            "Nominacje gabinetu", "Impeachment premiera", "Wniosek do TK",
-            "Rada Bezpieczenstwa Nar.", "Obrzedy i mediacja"
-        };
-        static const char* bases[] = {
-            "Rewizja ustawy — 3/5 Sejmu", "Odrzucenie ustawy bez rewizji",
-            "Konstytucja i limit zgloszen", "Konstytucja, warunki ustrojowe",
-            "Uchwala/kontrola Sejmu", "Indywidualna decyzja glowy",
-            "Pelne / ograniczone / brak", "Model ustrojowy powolywania",
-            "Wotum nieufnosci dla premiera", "Kontrola normy prawnej",
-            "Posiedzenie przy zagrozeniu", "Wplyw nieformalny (relacje)"
-        };
-        std::vector<PresidentialPower> rows;
-        rows.reserve(12);
-        for (int i = 0; i < 12; ++i) {
-            PresidentialPower pw;
-            pw.id = ids[i];
-            pw.label_pl = labels[i];
-            pw.basis_pl = bases[i];
-            pw.formal = (pw.id != "ceremonies");
-            pw.status = power_status(pw.id, &pw.status_reason);
-            rows.push_back(std::move(pw));
-        }
-        return rows;
-    }
-
     void reset_institutions_for_regime(const std::string& rid) {
         current_regime_id = registry.count(rid) ? rid : "PARLIAMENTARY_DEMOCRACY";
         const auto& def = current_def();
@@ -957,14 +816,8 @@ public:
         } else {
             successor_title_pl = "Marszalek Sejmu (Wybory)";
         }
-        if (def.election_mode == ElectionMode::ELECTIONS_SUSPENDED) {
+        if (def.election_mode == ElectionMode::ELECTIONS_SUSPENDED)
             presidential_election_turns_left = 0;
-        } else if (presidential_election_turns_left <= 0) {
-            // Powrot do ustroju z wyborami (demokratyzacja itp.) musi ponownie
-            // uzbroic licznik - inaczej wybory glowy panstwa juz nigdy nie nastapia.
-            presidential_election_turns_left =
-                std::clamp(term_length_turns > 0 ? term_length_turns : 16, 4, 24);
-        }
         if (veto_power == 0)
             executive_veto_active = false;
         else
@@ -987,21 +840,6 @@ public:
             prime_minister_name = "Premier Wykonawczy";
     }
 
-    static bool is_monarchy_id(const std::string& rid) {
-        return rid == "CONSTITUTIONAL_MONARCHY" || rid == "PARLIAMENTARY_MONARCHY" ||
-               rid == "ABSOLUTE_MONARCHY" || rid == "EXECUTIVE_MONARCHY";
-    }
-
-    // Pola pochodne ustroju (izba wyzsza Korony, neutralnosc Korony) sa wazne
-    // tylko przy monarchii — przy zmianie ustroju wracaja do domyslnych.
-    void normalize_regime_derived_fields() {
-        const bool monarchy = is_monarchy_id(current_regime_id);
-        if (!monarchy) {
-            if (upper_chamber_mode == 2) upper_chamber_mode = 1; // Rada Koronna -> Senat
-            if (crown_neutrality != 78) crown_neutrality = 78;
-        }
-    }
-
     void init_for_country(const std::string& /*country*/, const std::string& preset_regime = "", bool has_upper = true) {
         std::string rid = "PARLIAMENTARY_DEMOCRACY";
         if (preset_regime == "PRESIDENTIAL_REPUBLIC" || preset_regime == "PRESIDENTIAL_DEMOCRACY")
@@ -1018,8 +856,6 @@ public:
         crisis_stage = CrisisStage::CALM;
         crisis_cooldown_turns = 0;
         pending_crisis_modal = false;
-        pending_interinstitutional_crisis_modal = false;
-        interinstitutional_crisis_cooldown = 0;
         pending_gameover_confirm = false;
         purge_shock = 0;
         pm_approval = 68;
@@ -1178,7 +1014,6 @@ public:
             {"FAS_PURITY", "Prawa Czystosci Narodowej",       "Radykalne ustawy nacjonalistyczne (+Napiecia).",      "Wymaga: Sluzby >= 55% lub Gwardia Panstwowa.", ActionCategory::IDEOLOGY, InstitutionId::SECURITY,   +18, +8, -16, 9, 0.60f, "", "UltranationalistPurityLaws", 0.85f},
             {"LIB_DEREG",  "Deregulacja Wolnorynkowa",        "Nurt Liberalny: prywatyzacja i redukcja barier.",     "Wymaga: Brak (wzmacnia wzrost PKB i kapitalizm).", ActionCategory::IDEOLOGY, InstitutionId::PARLIAMENT, -8, 0, +6, 6, 0.50f, "", "FreeMarketDeregulation", 0.85f},
             {"SOC_NET",    "Siec Zabezpieczenia Spolecznego", "Nurt Socjaldemokratyczny: szerokie wsparcie spoleczne.", "Wymaga: Brak (zmniejsza ubostwo i nierownosci).", ActionCategory::IDEOLOGY, InstitutionId::PARLIAMENT, -4, +4, +8, 6, 0.50f, "", "SocialWelfareSafetyNet", 0.85f},
-            {"SOC_CUT",    "Zniesienie Sieci Socjalnej",      "Ustawia transfery z tej polityki na zero.",             "Wymaga: Aktywna Siec Zabezpieczenia Spolecznego.", ActionCategory::IDEOLOGY, InstitutionId::PARLIAMENT, +4, -4, -6, 6, 0.50f, "", "SocialWelfareSafetyNet", 0.0f},
 
             // Dodatkowe akcje w 6 kategoriach
             {"TO_DICT",    "Ustroj: Dyktatura Cywilna",       "Pelna wladza dekretowa i zawieszenie wyborow.",     "Wymaga: Pelnomocnictwa lub Sluzby >= 65% / Armia >= 50%.", ActionCategory::REGIME, InstitutionId::SECURITY, +32, -8, -22, 13, 0.66f, "DICTATORSHIP", "EnablingActEmergency", 1.0f},
@@ -1215,7 +1050,6 @@ public:
             {"SEC_CONSC",  "Powszechny Pobor Wojskowy",       "Obowiazkowa sluzba wojskowa i rezerwy.",          "Wymaga: Brak (+lojalnosc Armii, -Liberalowie).", ActionCategory::SECURITY_LAW, InstitutionId::MILITARY, +10, +10, -6, 7, 0.50f, "", "UniversalConscription", 0.85f},
             {"SEC_CIVIL",  "Krajowa Siec Obrony Cywilnej",    "Schrony, logistyka kryzysowa i rezerwy.",         "Wymaga: Brak (+stabilnosc, +bezpieczenstwo).", ActionCategory::SECURITY_LAW, InstitutionId::MILITARY, +4, +6, +6, 6, 0.50f, "", "CivilDefenseNetwork", 0.85f},
             {"SEC_BORD",   "Scisla Kontrola Granic",          "Wzmacnia kontrole graniczna i bezpieczenstwo.",     "Wymaga: Brak (-imigracja, +Patriot).", ActionCategory::SECURITY_LAW, InstitutionId::SECURITY, +8, +6, 0, 6, 0.50f, "", "BorderControls", 0.85f},
-            {"SEC_POL_MAX","Zwiekszenie Kontroli Policji",    "Podnosi aktywna polityke Tajnej Policji do maksimum.", "Wymaga: Aktywna Tajna Policja Polityczna.", ActionCategory::SECURITY_LAW, InstitutionId::SECURITY, +8, +4, -8, 5, 0.50f, "", "SecretPoliceApparatus", 1.0f},
             {"SEC_CYBER",  "Dowodztwo Cyberobrony",           "Ochrona sieci energetycznych, bankow i rzadu.",     "Wymaga: Brak (+stabilnosc, +technologia).", ActionCategory::SECURITY_LAW, InstitutionId::MILITARY, +6, +8, +6, 6, 0.50f, "", "CyberDefenseCommand", 0.85f},
 
             // 5: IDEOLOGY (dodatkowe spoleczno-ideologiczne)
@@ -1326,14 +1160,11 @@ public:
             out_reason = "Dyktatura/Junta wymaga: Sady Wojskowe/Pelnomocnictwa, Lojalnosc Armii >= 50% lub Sluzby >= 65%.";
             return false;
         }
-        return true;
-    }
-
-    bool is_constitution_path_unlocked(const std::string& target_regime_id,
-                                       const std::vector<std::string>& active_policies,
-                                       std::string& out_missing) const {
-        if (!is_path_unlocked(target_regime_id, out_missing)) return false;
-        return check_regime_prerequisites(target_regime_id, active_policies, out_missing);
+        // Nieznane id (TECHNOCRATIC/CORPORATIST/THEOCRATIC i przyszle) — brak
+        // akcji reformy w available_actions, wiec zielony wezel = dead-end
+        // (bug hunter 2026-12-08, HIGH#2).
+        out_reason = "Brak sciezki reformy do tego ustroju";
+        return false;
     }
 
     // 11.3: kazda akcja (nie tylko zmiana ustroju) ma realne wymagania.
@@ -1389,36 +1220,7 @@ public:
             out_reason = "Trybunal Stanu wymaga niezaleznosci sadu >= 50%.";
             return false;
         }
-        if (action_id == "SOC_CUT") {
-            if (has_pol("SocialWelfareSafetyNet")) return true;
-            out_reason = "Ciecia swiadczen wymagaja aktywnej Sieci Zabezpieczenia Spolecznego.";
-            return false;
-        }
-        if (action_id == "SEC_POL_MAX") {
-            if (has_pol("SecretPoliceApparatus")) return true;
-            out_reason = "Maksymalna kontrola policji wymaga aktywnej Tajnej Policji Politycznej.";
-            return false;
-        }
         return true;
-    }
-
-    // P3H.2: explicite czynniki legitymizacji (wybory, kryzysy, przewrot, reformy).
-    void apply_legitimacy_delta(int delta, const std::string& kind, const std::string& note_pl) {
-        if (delta == 0) return;
-        regime_legitimacy = std::clamp(regime_legitimacy + delta, 0, 100);
-        LegitimacyEvent ev;
-        ev.delta = delta;
-        ev.kind = kind;
-        ev.note_pl = note_pl;
-        legitimacy_events.insert(legitimacy_events.begin(), std::move(ev));
-        if (legitimacy_events.size() > 16) legitimacy_events.resize(16);
-    }
-
-    LegitimacyLevel legitimacy_level() const {
-        if (regime_legitimacy > 70) return LegitimacyLevel::LEGIT_STRONG;
-        if (regime_legitimacy >= 40) return LegitimacyLevel::LEGIT_NORMAL;
-        if (regime_legitimacy >= 20) return LegitimacyLevel::LEGIT_WEAK;
-        return LegitimacyLevel::LEGIT_CRISIS;
     }
 
     RegimeSnapshot capture_snapshot() const {
@@ -1475,7 +1277,7 @@ public:
         }
 
         int avg_legit = 0;
-        for (int i = 0; i < 5; ++i) avg_legit += institutions[i].legitimacy; // the 5 institutions evolved above
+        for (const auto& inst : institutions) avg_legit += inst.legitimacy;
         avg_legit /= 5;
         int emer_pen = (emergency_state == EmergencyState::MARTIAL_LAW) ? 14 : (emergency_state == EmergencyState::STATE_OF_EMERGENCY ? 7 : 0);
         regime_legitimacy = std::clamp((regime_legitimacy * 2 + avg_legit + current_def().base_legitimacy) / 4 - emer_pen, 0, 100);
@@ -1499,22 +1301,6 @@ public:
 
         coup_risk = std::clamp(static_cast<int>(std::lround(cr)), 0, 100);
         revolution_risk = std::clamp(static_cast<int>(std::lround(rr)), 0, 100);
-
-        // P3H.2: progi legitymizacji modyfikuja stabilnosc i ryzyko przewrotu.
-        switch (legitimacy_level()) {
-            case LegitimacyLevel::LEGIT_STRONG:
-                regime_stability = std::clamp(regime_stability + 3, 0, 100);
-                break;
-            case LegitimacyLevel::LEGIT_WEAK:
-                regime_stability = std::clamp(regime_stability - 4, 0, 100);
-                break;
-            case LegitimacyLevel::LEGIT_CRISIS:
-                regime_stability = std::clamp(regime_stability - 8, 0, 100);
-                coup_risk = std::clamp(coup_risk + 12, 0, 100);
-                break;
-            default:
-                break;
-        }
 
         // Phase 3: Opor instytucji (0..100), Sankcje miedzynarodowe (0..100), Konflikty Wladz
         int target_res = (institutions[1].independence() / 3)
@@ -1559,14 +1345,6 @@ public:
             exec_conflict.last_conflict_note = "Relacje Glowa Panstwa - Premier - Sejm stabilne.";
         if (jud_ind > 65 && exec_conflict.head_vs_sejm > 55)
             institutional_resistance = std::clamp(institutional_resistance + 4, 0, 100);
-        const int peak_exec_conflict = std::max({
-            exec_conflict.head_vs_pm, exec_conflict.head_vs_sejm, exec_conflict.pm_vs_sejm
-        });
-        if (interinstitutional_crisis_cooldown > 0) {
-            --interinstitutional_crisis_cooldown;
-        } else if (!pending_interinstitutional_crisis_modal && peak_exec_conflict >= 70) {
-            pending_interinstitutional_crisis_modal = true;
-        }
 
         // Opór instytucjonalny -> konkretne zdarzenia sabotażu / strajków przy niskiej lojalności
         if (institutions[1].loyalty < 30 && institutional_resistance >= 50)
@@ -1595,17 +1373,12 @@ public:
             else if (peak >= 70) {
                 crisis_stage = CrisisStage::CRISIS;
                 pending_crisis_modal = true;
-                // P3H.2: kryzys konstytucyjny obniza legitymizacje.
-                apply_legitimacy_delta(-25, "KRYZYS_KONSTYTUCYJNY", "Kryzys konstytucyjny (-25 legitymizacji).");
             }
         } else if (crisis_stage == CrisisStage::CRISIS) {
             if (peak <= 62) crisis_stage = CrisisStage::WARNING;
             else if (peak >= 88) {
                 crisis_stage = CrisisStage::COUP_OR_REVOLUTION;
                 pending_crisis_modal = true;
-                // P3H.2: udany przewrot zabiera duzo legitymizacji.
-                if (crisis_is_coup)
-                    apply_legitimacy_delta(-50, "PRZEWROT", "Udany przewrot (-50 legitymizacji).");
             }
         }
     }
@@ -1699,8 +1472,7 @@ public:
         out.push_back("regime|" + current_regime_id + "|" + std::to_string(regime_legitimacy) + "|" +
                       std::to_string(regime_stability) + "|" + std::to_string(coup_risk) + "|" +
                       std::to_string(revolution_risk) + "|" + std::to_string(static_cast<int>(emergency_state)) + "|" +
-                      std::to_string(static_cast<int>(crisis_stage)) + "|" + std::to_string(crisis_cooldown_turns) + "|" +
-                      std::to_string(std::clamp(emergency_turns_active, 0, 24)));
+                      std::to_string(static_cast<int>(crisis_stage)) + "|" + std::to_string(crisis_cooldown_turns));
         for (const auto& inst : institutions) {
             out.push_back("inst|" + std::to_string(static_cast<int>(inst.id)) + "|" +
                           std::to_string(inst.control) + "|" + std::to_string(inst.loyalty) + "|" +
@@ -1722,9 +1494,6 @@ public:
                       std::to_string(region_loyalty[0]) + "," + std::to_string(region_loyalty[1]) + "," +
                       std::to_string(region_loyalty[2]) + "," + std::to_string(region_loyalty[3]) + "," +
                       std::to_string(region_loyalty[4]));
-        out.push_back("instcrisis|" + std::to_string(pending_interinstitutional_crisis_modal ? 1 : 0) + "|" +
-                      std::to_string(std::clamp(interinstitutional_crisis_cooldown, 0, 1000)) + "|" +
-                      std::to_string(pending_crisis_modal ? 1 : 0));
         out.push_back("president|" + head_of_state_party_id + "|" +
                       std::to_string(std::clamp(presidential_election_turns_left, 0, 1000)) + "|" +
                       std::to_string(std::clamp(presidential_election_cooldown_turns_left, 0, 1000)) + "|" +
@@ -1733,17 +1502,6 @@ public:
     }
 
     bool deserialize_line(const std::string& ln) {
-        if (ln.rfind("instcrisis|", 0) == 0) {
-            std::stringstream ss(ln);
-            std::string tag, pending, cooldown, crisis_modal;
-            std::getline(ss, tag, '|'); std::getline(ss, pending, '|'); std::getline(ss, cooldown, '|');
-            pending_interinstitutional_crisis_modal = !pending.empty() && std::atoi(pending.c_str()) != 0;
-            if (!cooldown.empty())
-                interinstitutional_crisis_cooldown = std::clamp(std::atoi(cooldown.c_str()), 0, 1000);
-            if (!crisis_modal.empty())
-                pending_crisis_modal = std::atoi(crisis_modal.c_str()) != 0; // pole opcjonalne
-            return true;
-        }
         if (ln.rfind("president|", 0) == 0) {
             std::stringstream ss(ln);
             std::string tag, party_id, turns, cooldown, neutral_s;
@@ -1758,7 +1516,7 @@ public:
         }
         if (ln.rfind("regime|", 0) == 0) {
             std::stringstream ss(ln);
-            std::string tag, rid, leg, stab, cr, rr, em, cs, cd, eta;
+            std::string tag, rid, leg, stab, cr, rr, em, cs, cd;
             std::getline(ss, tag, '|');
             std::getline(ss, rid, '|');
             std::getline(ss, leg, '|');
@@ -1768,7 +1526,6 @@ public:
             std::getline(ss, em, '|');
             std::getline(ss, cs, '|');
             std::getline(ss, cd, '|');
-            std::getline(ss, eta, '|'); // pole opcjonalne: starsze zapisy koncza sie wczesniej
             if (registry.count(rid)) current_regime_id = rid;
             if (!leg.empty()) regime_legitimacy = std::clamp(std::atoi(leg.c_str()), 0, 100);
             if (!stab.empty()) regime_stability = std::clamp(std::atoi(stab.c_str()), 0, 100);
@@ -1777,7 +1534,6 @@ public:
             if (!em.empty()) emergency_state = static_cast<EmergencyState>(std::clamp(std::atoi(em.c_str()), 0, 2));
             if (!cs.empty()) crisis_stage = static_cast<CrisisStage>(std::clamp(std::atoi(cs.c_str()), 0, 3));
             if (!cd.empty()) crisis_cooldown_turns = std::max(0, std::atoi(cd.c_str()));
-            if (!eta.empty()) emergency_turns_active = std::clamp(std::atoi(eta.c_str()), 0, 24);
             return true;
         }
         if (ln.rfind("inst|", 0) == 0) {

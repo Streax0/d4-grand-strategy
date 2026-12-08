@@ -99,12 +99,6 @@ public:
         add("A48", "Kadencja sedziow TK i SN: 12 tur", "tribunal_term_years", 12.0f, 1);
         add("A49", "Konstruktywne wotum nieufnosci obowiazkowe", "coalition_stability_clause", 1.0f, 1);
         add("A50", "Twardy prog frekwencji referendum: 50 proc.", "referendum_quorum_hard", 50.0f, 1);
-        // PREZ-1: tryb wyboru glowy panstwa (A23 = wybor bezposredni) + kadencja Prezydenta.
-        add("A51", "Tryb wyboru glowy: glos parlamentu", "president_selection", 1.0f, 0);
-        add("A52", "Tryb wyboru glowy: nominacja mieszana", "president_selection", 2.0f, 0);
-        add("A53", "Kadencja Prezydenta: 12 tur", "presidential_term_turns", 12.0f, 0);
-        add("A54", "Kadencja Prezydenta: 16 tur", "presidential_term_turns", 16.0f, 0);
-        add("A55", "Kadencja Prezydenta: 20 tur", "presidential_term_turns", 20.0f, 0);
         loaded = false;
         init_defaults();
     }
@@ -232,11 +226,9 @@ public:
         return true;
     }
 
-    // Zwraca -1 dla nieznanego article_id (brak cichego fallbacku: wywolujacy
-    // musi jawnie zdecydowac, jaki prog stosowac dla niezaklasyfikowanej ustawy).
     int sejm_threshold_pct(const std::string& article_id) const {
         int idx = index_of(article_id);
-        if (idx < 0) return -1;
+        if (idx < 0) return 67;
         return articles[static_cast<size_t>(idx)].entrenchment ? 80 : 67;
     }
 
