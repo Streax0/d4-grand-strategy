@@ -3,7 +3,15 @@
     "seats": 460,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_DEMOCRACY",
-    "senate_size": 100
+    "senate_size": 100,
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "visegrad",
+      "coast"
+    ]
   },
   "polska": {
     "seats": 460,
@@ -27,13 +35,29 @@
     "seats": 650,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_MONARCHY",
-    "senate_size": 800
+    "senate_size": 800,
+    "tags": [
+      "nato",
+      "un",
+      "wto",
+      "monarchy",
+      "coast",
+      "uk"
+    ]
   },
   "germany": {
     "seats": 630,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_DEMOCRACY",
-    "senate_size": 69
+    "senate_size": 69,
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "coast",
+      "ger_hist"
+    ]
   },
   "niemcy": {
     "seats": 630,
@@ -45,7 +69,14 @@
     "seats": 435,
     "has_upper_house": true,
     "regime": "PRESIDENTIAL_REPUBLIC",
-    "senate_size": 100
+    "senate_size": 100,
+    "tags": [
+      "nato",
+      "un",
+      "wto",
+      "coast",
+      "usa"
+    ]
   },
   "united_states": {
     "seats": 435,
@@ -57,25 +88,55 @@
     "seats": 577,
     "has_upper_house": true,
     "regime": "SEMI_PRESIDENTIAL_REPUBLIC",
-    "senate_size": 348
+    "senate_size": 348,
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "coast"
+    ]
   },
   "italy": {
     "seats": 400,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_REPUBLIC",
-    "senate_size": 200
+    "senate_size": 200,
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "coast",
+      "ita_hist"
+    ]
   },
   "spain": {
     "seats": 350,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_MONARCHY",
-    "senate_size": 265
+    "senate_size": 265,
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "monarchy",
+      "coast",
+      "esp_hist"
+    ]
   },
   "japan": {
     "seats": 465,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_MONARCHY",
-    "senate_size": 248
+    "senate_size": 248,
+    "tags": [
+      "un",
+      "wto",
+      "monarchy",
+      "coast"
+    ]
   },
   "south_korea": {
     "seats": 300,
@@ -91,13 +152,26 @@
     "seats": 343,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_MONARCHY",
-    "senate_size": 105
+    "senate_size": 105,
+    "tags": [
+      "nato",
+      "un",
+      "wto",
+      "monarchy",
+      "coast"
+    ]
   },
   "australia": {
     "seats": 150,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_MONARCHY",
-    "senate_size": 76
+    "senate_size": 76,
+    "tags": [
+      "un",
+      "wto",
+      "monarchy",
+      "coast"
+    ]
   },
   "default_parliamentary": {
     "seats": 460,
@@ -107,7 +181,14 @@
   "slovakia": {
     "seats": 150,
     "has_upper_house": true,
-    "regime": "PARLIAMENTARY_DEMOCRACY"
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "visegrad"
+    ]
   },
   "slowacja": {
     "seats": 150,
@@ -118,92 +199,215 @@
     "seats": 200,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_DEMOCRACY",
-    "senate_size": 81
+    "senate_size": 81,
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "visegrad"
+    ]
   },
   "wegry": {
     "seats": 199,
     "has_upper_house": true,
-    "regime": "HYBRID_REGIME"
+    "regime": "HYBRID_REGIME",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "visegrad"
+    ]
   },
   "ukraina": {
     "seats": 450,
     "has_upper_house": true,
-    "regime": "HYBRID_REGIME"
+    "regime": "HYBRID_REGIME",
+    "tags": [
+      "un",
+      "wto",
+      "coast"
+    ]
   },
   "szwecja": {
     "seats": 349,
     "has_upper_house": true,
-    "regime": "CONSTITUTIONAL_MONARCHY"
+    "regime": "CONSTITUTIONAL_MONARCHY",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "monarchy",
+      "nordic",
+      "coast"
+    ]
   },
   "norwegia": {
     "seats": 169,
     "has_upper_house": true,
-    "regime": "CONSTITUTIONAL_MONARCHY"
+    "regime": "CONSTITUTIONAL_MONARCHY",
+    "tags": [
+      "nato",
+      "un",
+      "wto",
+      "monarchy",
+      "nordic",
+      "coast",
+      "norway"
+    ]
   },
   "finlandia": {
     "seats": 200,
     "has_upper_house": true,
-    "regime": "PARLIAMENTARY_DEMOCRACY"
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "nordic",
+      "coast"
+    ]
   },
   "dania": {
     "seats": 179,
     "has_upper_house": true,
-    "regime": "CONSTITUTIONAL_MONARCHY"
+    "regime": "CONSTITUTIONAL_MONARCHY",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "monarchy",
+      "nordic",
+      "coast"
+    ]
   },
   "holandia": {
     "seats": 150,
     "has_upper_house": true,
     "regime": "CONSTITUTIONAL_MONARCHY",
-    "senate_size": 75
+    "senate_size": 75,
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "monarchy",
+      "coast"
+    ]
   },
   "belgia": {
     "seats": 150,
     "has_upper_house": true,
     "regime": "CONSTITUTIONAL_MONARCHY",
-    "senate_size": 60
+    "senate_size": 60,
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "monarchy",
+      "coast"
+    ]
   },
   "austria": {
     "seats": 183,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_DEMOCRACY",
-    "senate_size": 60
+    "senate_size": 60,
+    "tags": [
+      "eu",
+      "un",
+      "wto"
+    ]
   },
   "szwajcaria": {
     "seats": 200,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_DEMOCRACY",
-    "senate_size": 46
+    "senate_size": 46,
+    "tags": [
+      "un",
+      "wto",
+      "swiss"
+    ]
   },
   "portugalia": {
     "seats": 230,
     "has_upper_house": true,
-    "regime": "PARLIAMENTARY_DEMOCRACY"
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "coast"
+    ]
   },
   "grecja": {
     "seats": 300,
     "has_upper_house": true,
-    "regime": "PARLIAMENTARY_DEMOCRACY"
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "balkans",
+      "coast"
+    ]
   },
   "rumunia": {
     "seats": 330,
     "has_upper_house": true,
     "regime": "HYBRID_REGIME",
-    "senate_size": 136
+    "senate_size": 136,
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "balkans",
+      "coast"
+    ]
   },
   "bulgaria": {
     "seats": 240,
     "has_upper_house": true,
-    "regime": "PARLIAMENTARY_DEMOCRACY"
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "balkans",
+      "coast"
+    ]
   },
   "chorwacja": {
     "seats": 151,
     "has_upper_house": true,
-    "regime": "PARLIAMENTARY_DEMOCRACY"
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "balkans",
+      "coast"
+    ]
   },
   "serbia": {
     "seats": 250,
     "has_upper_house": true,
-    "regime": "HYBRID_REGIME"
+    "regime": "HYBRID_REGIME",
+    "tags": [
+      "un",
+      "balkans"
+    ]
   },
   "litwa": {
     "seats": 141,
@@ -218,35 +422,73 @@
   "estonia": {
     "seats": 101,
     "has_upper_house": true,
-    "regime": "PARLIAMENTARY_DEMOCRACY"
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "tags": [
+      "eu",
+      "nato",
+      "un",
+      "wto",
+      "baltic",
+      "coast"
+    ]
   },
   "irlandia": {
     "seats": 174,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_DEMOCRACY",
-    "senate_size": 60
+    "senate_size": 60,
+    "tags": [
+      "eu",
+      "un",
+      "wto",
+      "coast"
+    ]
   },
   "turcja": {
     "seats": 600,
     "has_upper_house": true,
-    "regime": "PRESIDENTIAL_DEMOCRACY"
+    "regime": "PRESIDENTIAL_DEMOCRACY",
+    "tags": [
+      "nato",
+      "un",
+      "wto",
+      "coast",
+      "turkey"
+    ]
   },
   "izrael": {
     "seats": 120,
     "has_upper_house": true,
-    "regime": "PARLIAMENTARY_DEMOCRACY"
+    "regime": "PARLIAMENTARY_DEMOCRACY",
+    "tags": [
+      "un",
+      "wto",
+      "coast"
+    ]
   },
   "brazylia": {
     "seats": 513,
     "has_upper_house": true,
     "regime": "PRESIDENTIAL_DEMOCRACY",
-    "senate_size": 81
+    "senate_size": 81,
+    "tags": [
+      "un",
+      "wto",
+      "coast",
+      "bra"
+    ]
   },
   "argentyna": {
     "seats": 257,
     "has_upper_house": true,
     "regime": "PRESIDENTIAL_DEMOCRACY",
-    "senate_size": 72
+    "senate_size": 72,
+    "tags": [
+      "un",
+      "wto",
+      "coast",
+      "arg"
+    ]
   },
   "meksyk": {
     "seats": 500,
@@ -258,22 +500,42 @@
     "seats": 543,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_DEMOCRACY",
-    "senate_size": 245
+    "senate_size": 245,
+    "tags": [
+      "un",
+      "wto",
+      "coast"
+    ]
   },
   "indonezja": {
     "seats": 580,
     "has_upper_house": true,
-    "regime": "PRESIDENTIAL_DEMOCRACY"
+    "regime": "PRESIDENTIAL_DEMOCRACY",
+    "tags": [
+      "un",
+      "wto",
+      "coast"
+    ]
   },
   "rpa": {
     "seats": 400,
     "has_upper_house": true,
     "regime": "PARLIAMENTARY_DEMOCRACY",
-    "senate_size": 90
+    "senate_size": 90,
+    "tags": [
+      "un",
+      "wto",
+      "coast"
+    ]
   },
   "egipt": {
     "seats": 596,
     "has_upper_house": true,
-    "regime": "AUTHORITARIAN_REPUBLIC"
+    "regime": "AUTHORITARIAN_REPUBLIC",
+    "tags": [
+      "un",
+      "wto",
+      "coast"
+    ]
   }
 }

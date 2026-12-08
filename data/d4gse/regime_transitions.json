@@ -1,7 +1,7 @@
 {
   "meta": {
-    "version": 1,
-    "note": "Graf przejsc miedzy ustrojami (15 wezlow, 4 swiaty). Wymogi przejsc (reqs) odzwierciedlaja RegimeEngine::is_path_unlocked (warstwa 1) i check_regime_prerequisites (warstwa 2) — zrodlem prawdy w runtime jest silnik, drzewko pokazuje te dane. pc_cost: 10 PC dla ustrojow demokratycznych/hybrydowych/technokratycznych/korporacyjnych, 15 PC dla autorytarnych/totalitarnych/absolutnych/teokracji (balans sensi, zlecenie 2026-12-08). Kolumny wg mockupu designu 2026-12-08-1745 (widok 3)."
+    "version": 2,
+    "note": "Graf przejsc miedzy ustrojami (15 wezlow, 4 swiaty). Zrodlem prawdy w runtime jest silnik (warstwa 1: is_path_unlocked; warstwa 2: check_regime_prerequisites). pc_cost i legit_delta sa NA KRAWEDZI (from->to): tier1=10 PC (demokracja/hybryda/techno/korporacja), tier2=15 PC (autorytarne/totalitarne/absolutna/teokracja); legit_delta = wplyw na legitymizacje przy przejsciu (krawedzie do SOCIALIST_STATE wg konsolidacji 2026-12-08; pozostale 0 = bez dodatkowego uderzenia). reqs pokazuja warstwe 2 (polityki/instytucje). Kolumny wg mockupu designu 2026-12-08-1745."
   },
   "columns": [
     {
@@ -116,287 +116,365 @@
   "transitions": [
     {
       "to": "PARLIAMENTARY_DEMOCRACY",
-      "pc_cost": 10,
       "reqs": [
-        "Niezaleznosc Sadow >= 45%",
-        "Legitymizacja >= 40"
+        "Niezaleznosc Sadow >= 45%, Legitymizacja >= 40"
       ]
     },
     {
       "to": "PRESIDENTIAL_DEMOCRACY",
-      "pc_cost": 10,
       "reqs": [
-        "Kontrola Sejmu >= 45%",
-        "Stabilnosc >= 35"
+        "Weto Prezydenckie LUB Kontrola Sejmu >= 35%"
       ]
     },
     {
       "to": "CONSTITUTIONAL_MONARCHY",
-      "pc_cost": 10,
       "reqs": [
-        "Legitymizacja >= 45%",
-        "Kontrola Glowy Panstwa >= 50%"
+        "Przywrocenie Korony, Referendum LUB Sejm >= 45%"
       ]
     },
     {
       "to": "HYBRID_REGIME",
-      "pc_cost": 10,
       "reqs": [
-        "Stabilnosc >= 40"
+        "Weto/Dekrety LUB Kontrola Sadow/Mediow >= 45%"
       ]
     },
     {
       "to": "AUTHORITARIAN_REPUBLIC",
-      "pc_cost": 15,
       "reqs": [
-        "Kontrola Sil Zbrojnych >= 60%",
-        "Kontrola Sadow >= 55%",
-        "Stabilnosc >= 40"
+        "Pelnomocnictwa (EnablingAct) LUB Kontrola Sluzb/Sejmu >= 55%"
       ]
     },
     {
       "to": "MILITARY_JUNTA",
-      "pc_cost": 15,
       "reqs": [
-        "Kontrola Sil Zbrojnych >= 60%",
-        "Kontrola Sadow >= 55%",
-        "Stabilnosc >= 40"
+        "Sady Wojskowe/Pelnomocnictwa, Lojalnosc Armii >= 50% LUB Sluzby >= 65%"
       ]
     },
     {
       "to": "DICTATORSHIP",
-      "pc_cost": 15,
       "reqs": [
-        "Kontrola Sil Zbrojnych >= 60%",
-        "Kontrola Sadow >= 55%",
-        "Stabilnosc >= 40"
+        "Sady Wojskowe/Pelnomocnictwa, Lojalnosc Armii >= 50% LUB Sluzby >= 65%"
       ]
     },
     {
       "to": "TECHNOCRATIC_STATE",
-      "pc_cost": 10,
       "reqs": [
-        "Stabilnosc >= 40"
+        "Brak sciezki reformy do tego ustroju"
       ]
     },
     {
       "to": "CORPORATIST_STATE",
-      "pc_cost": 10,
       "reqs": [
-        "Stabilnosc >= 40"
+        "Karta Pracy Korporacyjnej LUB Sejm >= 60% oraz Legitymizacja >= 50"
       ]
     },
     {
       "to": "ONE_PARTY_STATE",
-      "pc_cost": 15,
       "reqs": [
-        "Stabilnosc >= 40"
+        "Partia Awangardowa, Ban Opozycji LUB Sejm >= 60%"
       ]
     },
     {
       "to": "SOCIALIST_STATE",
-      "pc_cost": 15,
       "reqs": [
-        "Stabilnosc >= 40"
+        "Centralne Planowanie, Plan 5-letni LUB Siec Socjalna"
       ]
     },
     {
       "to": "COMMUNIST_STATE",
-      "pc_cost": 15,
       "reqs": [
-        "Stabilnosc >= 40"
+        "Sejm/Sluzby >= 60% LUB Planowanie/Nacjonalizacja/Biuro Polityczne"
       ]
     },
     {
       "to": "FASCIST_STATE",
-      "pc_cost": 15,
       "reqs": [
-        "Stabilnosc >= 40"
+        "Kontrola Sluzb/Mediow >= 60% LUB Bojowki/Wodzostwo/Pelnomocnictwa"
       ]
     },
     {
       "to": "ABSOLUTE_MONARCHY",
-      "pc_cost": 15,
       "reqs": [
-        "Stabilnosc >= 40"
+        "Korona + Rada Koronna (lub Prerogatywa) oraz Kontrola Sadow >= 55%"
       ]
     },
     {
       "to": "THEOCRATIC_STATE",
-      "pc_cost": 15,
       "reqs": [
-        "Stabilnosc >= 40"
+        "Brak sciezki reformy do tego ustroju"
       ]
     }
   ],
   "edges": [
     {
       "from": "PARLIAMENTARY_DEMOCRACY",
-      "to": "PRESIDENTIAL_DEMOCRACY"
+      "to": "PRESIDENTIAL_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "PARLIAMENTARY_DEMOCRACY",
-      "to": "CONSTITUTIONAL_MONARCHY"
+      "to": "CONSTITUTIONAL_MONARCHY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "PARLIAMENTARY_DEMOCRACY",
-      "to": "HYBRID_REGIME"
+      "to": "HYBRID_REGIME",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "PRESIDENTIAL_DEMOCRACY",
-      "to": "PARLIAMENTARY_DEMOCRACY"
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "PRESIDENTIAL_DEMOCRACY",
-      "to": "CONSTITUTIONAL_MONARCHY"
+      "to": "CONSTITUTIONAL_MONARCHY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "PRESIDENTIAL_DEMOCRACY",
-      "to": "HYBRID_REGIME"
+      "to": "HYBRID_REGIME",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "CONSTITUTIONAL_MONARCHY",
-      "to": "PARLIAMENTARY_DEMOCRACY"
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "CONSTITUTIONAL_MONARCHY",
-      "to": "ABSOLUTE_MONARCHY"
+      "to": "ABSOLUTE_MONARCHY",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "CONSTITUTIONAL_MONARCHY",
-      "to": "HYBRID_REGIME"
+      "to": "HYBRID_REGIME",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "HYBRID_REGIME",
-      "to": "PARLIAMENTARY_DEMOCRACY"
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "HYBRID_REGIME",
-      "to": "PRESIDENTIAL_DEMOCRACY"
+      "to": "PRESIDENTIAL_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "HYBRID_REGIME",
-      "to": "AUTHORITARIAN_REPUBLIC"
+      "to": "AUTHORITARIAN_REPUBLIC",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "HYBRID_REGIME",
-      "to": "TECHNOCRATIC_STATE"
+      "to": "TECHNOCRATIC_STATE",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "AUTHORITARIAN_REPUBLIC",
-      "to": "PARLIAMENTARY_DEMOCRACY"
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "AUTHORITARIAN_REPUBLIC",
-      "to": "MILITARY_JUNTA"
+      "to": "MILITARY_JUNTA",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "AUTHORITARIAN_REPUBLIC",
-      "to": "DICTATORSHIP"
+      "to": "DICTATORSHIP",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "AUTHORITARIAN_REPUBLIC",
-      "to": "ONE_PARTY_STATE"
+      "to": "ONE_PARTY_STATE",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "AUTHORITARIAN_REPUBLIC",
-      "to": "CORPORATIST_STATE"
+      "to": "CORPORATIST_STATE",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "MILITARY_JUNTA",
-      "to": "AUTHORITARIAN_REPUBLIC"
+      "to": "AUTHORITARIAN_REPUBLIC",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "MILITARY_JUNTA",
-      "to": "DICTATORSHIP"
+      "to": "DICTATORSHIP",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "MILITARY_JUNTA",
-      "to": "PARLIAMENTARY_DEMOCRACY"
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "DICTATORSHIP",
-      "to": "AUTHORITARIAN_REPUBLIC"
+      "to": "AUTHORITARIAN_REPUBLIC",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "DICTATORSHIP",
-      "to": "ONE_PARTY_STATE"
+      "to": "ONE_PARTY_STATE",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "DICTATORSHIP",
-      "to": "FASCIST_STATE"
+      "to": "FASCIST_STATE",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "TECHNOCRATIC_STATE",
-      "to": "CORPORATIST_STATE"
+      "to": "CORPORATIST_STATE",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "TECHNOCRATIC_STATE",
-      "to": "AUTHORITARIAN_REPUBLIC"
+      "to": "AUTHORITARIAN_REPUBLIC",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "TECHNOCRATIC_STATE",
-      "to": "PARLIAMENTARY_DEMOCRACY"
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "CORPORATIST_STATE",
-      "to": "TECHNOCRATIC_STATE"
+      "to": "TECHNOCRATIC_STATE",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "CORPORATIST_STATE",
-      "to": "FASCIST_STATE"
+      "to": "FASCIST_STATE",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "ONE_PARTY_STATE",
-      "to": "COMMUNIST_STATE"
+      "to": "COMMUNIST_STATE",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "ONE_PARTY_STATE",
-      "to": "SOCIALIST_STATE"
+      "to": "SOCIALIST_STATE",
+      "pc_cost": 10,
+      "legit_delta": -10
     },
     {
       "from": "ONE_PARTY_STATE",
-      "to": "PARLIAMENTARY_DEMOCRACY"
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "SOCIALIST_STATE",
-      "to": "COMMUNIST_STATE"
+      "to": "COMMUNIST_STATE",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "SOCIALIST_STATE",
-      "to": "PARLIAMENTARY_DEMOCRACY"
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "COMMUNIST_STATE",
-      "to": "SOCIALIST_STATE"
+      "to": "SOCIALIST_STATE",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "COMMUNIST_STATE",
-      "to": "PARLIAMENTARY_DEMOCRACY"
+      "to": "PARLIAMENTARY_DEMOCRACY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "FASCIST_STATE",
-      "to": "DICTATORSHIP"
+      "to": "DICTATORSHIP",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "FASCIST_STATE",
-      "to": "AUTHORITARIAN_REPUBLIC"
+      "to": "AUTHORITARIAN_REPUBLIC",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "ABSOLUTE_MONARCHY",
-      "to": "CONSTITUTIONAL_MONARCHY"
+      "to": "CONSTITUTIONAL_MONARCHY",
+      "pc_cost": 10,
+      "legit_delta": 0
     },
     {
       "from": "ABSOLUTE_MONARCHY",
-      "to": "THEOCRATIC_STATE"
+      "to": "THEOCRATIC_STATE",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "THEOCRATIC_STATE",
-      "to": "ABSOLUTE_MONARCHY"
+      "to": "ABSOLUTE_MONARCHY",
+      "pc_cost": 15,
+      "legit_delta": 0
     },
     {
       "from": "THEOCRATIC_STATE",
-      "to": "AUTHORITARIAN_REPUBLIC"
+      "to": "AUTHORITARIAN_REPUBLIC",
+      "pc_cost": 15,
+      "legit_delta": 0
+    },
+    {
+      "from": "PARLIAMENTARY_DEMOCRACY",
+      "to": "SOCIALIST_STATE",
+      "pc_cost": 15,
+      "legit_delta": -16
+    },
+    {
+      "from": "PRESIDENTIAL_DEMOCRACY",
+      "to": "SOCIALIST_STATE",
+      "pc_cost": 15,
+      "legit_delta": -16
+    },
+    {
+      "from": "CONSTITUTIONAL_MONARCHY",
+      "to": "SOCIALIST_STATE",
+      "pc_cost": 15,
+      "legit_delta": -16
     }
   ]
 }

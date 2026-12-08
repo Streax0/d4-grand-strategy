@@ -6,10 +6,14 @@
 #include <cstdint>
 #include <fstream>
 #include <map>
+#include <random>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
+
+#include "d4gse_json.hpp"
 
 namespace d4gse::world {
 
@@ -30,12 +34,19 @@ struct Region {
     std::string owner_country_id;
     std::string controller_country_id;
     bool is_occupied = false;
+    // W2 (sensi H1 war. 4): region okupowany ZINTEGROWANY (compliance >= prog)
+    // nie liczy sie do occupied_pop_m (most M6) ani do oporu okupacji.
+    bool occupied_integrated = false;
     int senate_zone = 0; // 0=C, 1=N, 2=S, 3=E, 4=W
 
     float population_m = 5.0f;
     int base_output = 55;     // 0..100
     int current_output = 55;  // computed with infra/occupation/unrest
     int unrest = 8;           // 0..100
+    // MAP-GS fala B: aktywny kryzys regionalny (typ = id z crises.json).
+    // Puste pole + 0 tur = brak kryzysu; serializacja osobnymi liniami "crisis|".
+    std::string crisis_type;
+    int crisis_turns_left = 0;
     int autonomy = 15;        // 0..100
     int strategic_value = 5;  // 1..10
 
@@ -71,6 +82,43 @@ struct Region {
     }
 };
 
+// MAP-GS fala B (design 1245 sekcja 1.3): definicja kryzysu regionalnego
+// z data\d4gse\crises.json. Dane, nie logika: wagi/progi do strojenia.
+struct CrisisDef {
+    std::string id;
+    std::string label_pl;
+    std::string desc_pl;
+    int weight = 10;            // waga losowania typu
+    int min_turns = 2;          // czas trwania w kwartalach
+    int max_turns = 5;
+    int readiness_req = 35;     // prog gotowosci dla przyszlej interwencji (fala C+)
+    int unrest_on_resolve = 8;  // unrest po rozstrzygnieciu uplywem czasu
+};
+
+// EN-1 (B17): krawedz grafu sasiedztwa regionow (region_adjacency.json,
+// generator offline tools/generate_region_adjacency.py). Nieskierowana;
+// type land|sea czytany z danych; front_multiplier rowniez z danych
+// (edge_types.sea.front_multiplier) — zero stalych liczbowych w kodzie.
+struct RegionEdge {
+    std::string a;           // id regionu (kanoniczne id z world_regions.json)
+    std::string b;
+    bool sea = false;        // land = false
+    float gap_km = 0.0f;     // szczelina edge-to-edge (0 = wspolna granica)
+    float front_multiplier = 1.0f; // waga frontu dla EN-2 (sea = 0.5 z danych)
+};
+
+// WOJ-1 KON (plan 2010 T2.2): MINIMALNY KONTRAKT UI — kotwica dla silnika
+// wojny (vappi, ACT 230-234, d4gse_war.hpp). UI (kappi, ACT 225) czyta tylko
+// ten struct: baner na mapie, fronty, status w inspektorze. Silnik wypelnia
+// wars w stepie i czysci stan przy koncu wojny; save = linie "war|" (append).
+struct WarState {
+    std::string a;           // id kanoniczne strony A
+    std::string b;           // id kanoniczne strony B
+    int start_turn = 0;      // tura wypowiedzenia (tura=kwartal)
+    std::string casus_id;    // id casus belli (crises.json / war_rules.json)
+    uint8_t state = 0;       // 0 = aktywna; UI pomija != 0
+};
+
 // Wave 6.1: typy traktatow i zdarzenia cyklu zycia (wygasniecie/odnowienie).
 enum class TreatyType : int {
     NONE = 0,
@@ -94,6 +142,16 @@ struct DiplomaticRelation {
     int influence_a_on_b = 0;     // 0..100
     int influence_b_on_a = 0;     // 0..100
     uint64_t last_interaction_turn = 0;
+};
+
+// Wave 6.4: odpowiedz AI na oferte traktatu (macierz decyzyjna z planu 6.7.3).
+enum class AIResponse { REJECT = 0, COUNTER = 1, ACCEPT = 2 };
+
+struct DiplomaticDecision {
+    int turn = 0;
+    std::string target_id;
+    std::string action;   // poprawa/sankcje/sojusz/zerwanie/utrzymanie
+    int score = 0;        // 0..100 z macierzy decyzyjnej
 };
 
 struct WorldCountry {
@@ -123,15 +181,38 @@ struct WorldCountry {
     uint8_t alliance_auto_renew = 0;
     uint8_t defensive_pact_auto_renew = 0;
     int negotiation_stage = 0; // 0=none, 1=counteroffer pending
-    int negotiation_treaty = 0; // 1=trade, 2=non-aggression, 3=alliance
+    int negotiation_treaty = 0; // 1=trade, 2=non-aggression, 3=alliance, 4=defensive pact
     int negotiation_duration = 0;
     int negotiation_aid_cost = 0;
     bool campaign_available = true;
+    // Wave 6.4: profil dyplomatyczny AI (Aggressive/Cooperative/Isolationist/Opportunist).
+    std::string personality;
+    int ai_last_decision_turn = 0;
+    std::vector<DiplomaticDecision> decision_history;
     float local_aspect = 1.35f;
     std::vector<std::pair<float, float>> world_poly;
     std::vector<std::vector<std::pair<float, float>>> world_poly_parts;
     float cx = 0.5f;
     float cy = 0.5f;
+
+    // MAP-DIP F-B: probki trendu relacji per kraj (ring 40). Buduje sie w
+    // sesji; NIE jest serializowane — stary save dziala bez zmian.
+    std::vector<int> relation_trend;
+
+    // MAP-GS A4 (fala A): score wplywu gracza 0-100 i rozbicie na skladniki.
+    // Liczone raz na ture w WorldEngine::step_influence_scores (nigdy przy
+    // rysowaniu); -1 = jeszcze nie policzony w tej sesji. Tylko score trafia
+    // do save'a (dopisek na koncu linii wcountry|); breakdown odtwarzany.
+    int infl_score = -1;
+    int infl_rel = 0;
+    int infl_treaties = 0;
+    int infl_aid = 0;
+    int infl_orgs = 0;
+
+    void record_relation_sample() {
+        relation_trend.push_back(std::clamp(relations_with_player, -100, 100));
+        if (relation_trend.size() > 40) relation_trend.erase(relation_trend.begin());
+    }
 
     void compute_centroid() {
         if (world_poly.empty()) { cx = 0.5f; cy = 0.5f; return; }
@@ -151,6 +232,10 @@ struct RegionalEconomyDelta {
     float unrest_avg = 0.0f;
     int owned_regions = 0;
     int occupied_regions = 0;
+    // Przeglad sensi: opor okupacji mierzony ludnoscia, nie instytucjami —
+    // srednia unrest okupowanych regionow wazona populacja (0..100).
+    float occupied_resistance = 0.0f;
+    float occupied_pop_m = 0.0f;
     std::array<float, 5> senate_zone_weights = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
 };
 
@@ -161,12 +246,143 @@ struct RegionProjectEvent {
     int project_type = -1; // RegionProjectType
 };
 
+// Plan 6.4.3: samodzielne pakiety pomocy z budzetu (przeglad sensi: wczesniej
+// aid istnial tylko jako koszt kontroferty). Efekty co ture w advance_aid_packages.
+enum class AidType { HUMANITARIAN = 0, ECONOMIC = 1, MILITARY = 2 };
+
+struct AidPackage {
+    AidType type = AidType::HUMANITARIAN;
+    std::string donor;
+    std::string recipient;
+    float amount_b = 0.0f;   // mld, skala wartosci pakietu
+    int duration_turns = 1;
+    int turns_remaining = 0;
+    std::string purpose;
+};
+
 class WorldEngine {
 public:
     bool diplomacy_seeded = false;
 
+    // Wave 6.4: dedykowany most neuronowy dyplomacji (zamiast courts.pending_neuron_effects).
+    std::vector<std::pair<std::string, float>> pending_diplomacy_neuron_effects;
+
+    std::vector<std::pair<std::string, float>> drain_diplomacy_neuron_effects() {
+        std::vector<std::pair<std::string, float>> out;
+        out.swap(pending_diplomacy_neuron_effects);
+        return out;
+    }
+
     // P4H.2: kolejka zakonczonych projektow regionalnych (odbiornik: natywny overlay).
     std::vector<RegionProjectEvent> pending_project_events;
+
+    // Plan 6.4.3: aktywne pakiety pomocy (kopia na save w liniach "aid|").
+    std::vector<AidPackage> aid_packages;
+
+    // Plan 6.4.3: dobór typu pomocy z kontekstu relacji — sojusznik dostaje
+    // wsparcie wojskowe, partner handlowy gospodarcze, reszta humanitarne.
+    static AidType choose_aid_type(const WorldCountry& c) {
+        if (c.alliance || c.defensive_pact) return AidType::MILITARY;
+        if (c.trade_agreement) return AidType::ECONOMIC;
+        return AidType::HUMANITARIAN;
+    }
+
+    static const char* aid_type_name(AidType t) {
+        switch (t) {
+            case AidType::ECONOMIC: return "gospodarczy";
+            case AidType::MILITARY: return "wojskowy";
+            default: return "humanitarny";
+        }
+    }
+
+    // Skala pakietu: relacje i wplywy celu okreslaja wartosc (mld). Budzet placi
+    // wlasny procent (wywolujacy: economy.apply_one_off_spend_pct).
+    static float aid_amount_b(const WorldCountry& c, AidType t) {
+        const float base = 2.0f + static_cast<float>(std::clamp(c.relations_with_player, 0, 100)) * 0.06f
+                         + static_cast<float>(c.influence_with_player) * 0.02f;
+        const float mult = t == AidType::MILITARY ? 1.4f : (t == AidType::ECONOMIC ? 1.2f : 1.0f);
+        return std::clamp(base * mult, 1.0f, 20.0f);
+    }
+
+    // Jednorazowe obciazenie budzetu w pkt bilansu za pakiet (1.0 pkt ~ 1% PKB scale modu).
+    static float aid_budget_cost_pct(AidType t) {
+        switch (t) {
+            case AidType::ECONOMIC: return 1.0f;
+            case AidType::MILITARY: return 1.2f;
+            default: return 0.6f;
+        }
+    }
+
+    bool has_active_aid(const std::string& raw_id) const {
+        const std::string id = canonical_country_id(raw_id);
+        for (const auto& ap : aid_packages)
+            if (ap.recipient == id && ap.turns_remaining > 0) return true;
+        return false;
+    }
+
+    bool launch_aid_package(const std::string& raw_id, std::string& out_msg, AidType* out_type = nullptr) {
+        const std::string id = canonical_country_id(raw_id);
+        for (const auto& ap : aid_packages) {
+            if (ap.recipient == id && ap.turns_remaining > 0) {
+                out_msg = "Pakiet pomocy dla tego kraju juz jest w drodze.";
+                return false;
+            }
+        }
+        WorldCountry* target = find_country_state(id);
+        if (!target) {
+            out_msg = "Nieznany kraj.";
+            return false;
+        }
+        AidPackage ap;
+        ap.type = choose_aid_type(*target);
+        if (out_type) *out_type = ap.type;
+        ap.donor = active_country_id.empty() ? "gracz" : active_country_id;
+        ap.recipient = id;
+        ap.amount_b = aid_amount_b(*target, ap.type);
+        ap.duration_turns = ap.type == AidType::HUMANITARIAN ? 3 : 4;
+        ap.turns_remaining = ap.duration_turns;
+        ap.purpose = std::string("pakiet ") + aid_type_name(ap.type);
+        aid_packages.push_back(ap);
+        out_msg = "Wyslano pakiet pomocy (" + std::string(aid_type_name(ap.type)) + ", " +
+                  std::to_string(ap.amount_b).substr(0, 4) + " mld) do " + target->name_pl +
+                  "; budzet -" + std::to_string(aid_budget_cost_pct(ap.type)).substr(0, 3) +
+                  " pkt bilansu, relacje rosna co ture.";
+        return true;
+    }
+
+    // Co ture: relacje +2 od aktywnych pakietow, premia koncowa wg typu
+    // (humanitarny +2, gospodarczy +4, wojskowy +6 — plan 6.4.3).
+    std::vector<std::string> advance_aid_packages() {
+        std::vector<std::string> events;
+        for (auto& ap : aid_packages) {
+            if (ap.turns_remaining <= 0) continue;
+            int final_bonus = 0;
+            switch (ap.type) {
+                case AidType::ECONOMIC: final_bonus = 4; break;
+                case AidType::MILITARY: final_bonus = 6; break;
+                default: final_bonus = 2; break;
+            }
+            auto apply = [&](std::vector<WorldCountry>& list) {
+                for (auto& c : list) {
+                    if (c.id != ap.recipient) continue;
+                    c.relations_with_player = std::clamp(c.relations_with_player + 2, -100, 100);
+                    if (ap.turns_remaining == 1)
+                        c.relations_with_player = std::clamp(c.relations_with_player + final_bonus, -100, 100);
+                    c.record_relation_sample();
+                }
+            };
+            apply(countries);
+            apply(map_countries);
+            --ap.turns_remaining;
+            if (ap.turns_remaining == 0)
+                events.push_back("Pakiet pomocy (" + ap.purpose + ") wypelnil sie dla " + ap.recipient +
+                                 "; relacje +" + std::to_string(2 * ap.duration_turns + final_bonus) + " lacznie.");
+        }
+        aid_packages.erase(std::remove_if(aid_packages.begin(), aid_packages.end(),
+                              [](const AidPackage& ap) { return ap.turns_remaining <= 0; }),
+                           aid_packages.end());
+        return events;
+    }
 
     std::vector<RegionProjectEvent> drain_completed_project_events() {
         std::vector<RegionProjectEvent> out;
@@ -204,7 +420,7 @@ public:
     }
 
     // P5H.1: periodyczne efekty neuronowe agregatow mapy. Nazwy neuronow
-    // zweryfikowane w data/simulation/simulation.csv â€” nie ma neuronow
+    // zweryfikowane w data/simulation/simulation.csv — nie ma neuronow
     // "PublicOrder"/"Infrastructure", dlatego:
     //   produkcja regionalna -> GDP,
     //   niepokoje regionalne -> CrimeRate (+) i Stability (-),
@@ -232,6 +448,7 @@ public:
         for (auto& wc : *list) {
             if (wc.relations_with_player == 15)
                 wc.relations_with_player = std::clamp(base + static_cast<int>(wc.id.size() % 7) - 3, -100, 100);
+            wc.record_relation_sample();
         }
     }
 
@@ -240,8 +457,19 @@ public:
     std::vector<WorldCountry> countries;
     std::vector<WorldCountry> map_countries;
     std::vector<Region> regions;
+    // P3 (perf): indeks id->indeks regionu na czas deserializacji save'a.
+    // Budowany leniwie w deserialize_line; uniewazniany przy przebudowie
+    // struktury regions (clear / load_world_json).
+    std::unordered_map<std::string, size_t> region_index_by_id;
+    bool region_index_valid = false;
     std::string last_territorial_log;
+    std::string last_crisis_log; // MAP-GS fala B: ostatnie zdarzenie kryzysowe (log MAPA)
     bool loaded_from_json = false;
+    // MAP-GS fala B: definicje kryzysow regionalnych (crises.json, load raz).
+    std::vector<CrisisDef> crisis_defs;
+    bool crises_loaded = false;
+    // WOJ-1 KON: aktywne wojny (kontrakt WarState; silnik wojny wypelnia).
+    std::vector<WarState> wars;
 
     // Wave 6.2: log dzialan dyplomatycznych gracza (cap 12, najnowsze na przodzie)
     // i probek srednich relacji na ture (cap 40) dla zakladki DYPLOMACJA.
@@ -270,6 +498,246 @@ public:
             return; // plaska linia i pelny bufor: nie dokladaj kolejnej identycznej probki
         relations_trend.push_back(std::clamp(average_relations, -100, 100));
         if (relations_trend.size() > 40) relations_trend.erase(relations_trend.begin());
+    }
+
+    // MAP-GS A4 (fala A): score wplywu gracza per kraj — agregacja istniejacych
+    // pol (relacje, traktaty, aktywne pakiety pomocy, wspolne organizacje).
+    // Wagi: stalowe (plan v2 A4 — wagi niesprecyzowane; inspektor pokazuje
+    // wartosci skladnikow, nie wzoru). Liczone RAZ na ture z hooka tury;
+    // rysowanie czyta gotowe liczby (design MAP-GS pkt 0.4).
+    // org_member_lists: listy czlonkow organizacji z OrgEngine; player_id:
+    // kraj gracza (kanonizowany wewnatrz).
+    static constexpr float kInflWRel = 0.40f;
+    static constexpr float kInflWTreaty = 0.25f;
+    static constexpr float kInflWAid = 0.15f;
+    static constexpr float kInflWOrg = 0.20f;
+
+    void step_influence_scores(const std::vector<std::vector<std::string>>& org_member_lists,
+                               const std::string& player_id) {
+        const std::string own = canonical_country_id(player_id);
+        for (auto* list : {&map_countries, &countries}) {
+            for (auto& wc : *list) {
+                // Relacje -100..+100 -> 0..100.
+                wc.infl_rel = (std::clamp(wc.relations_with_player, -100, 100) + 100) / 2;
+                // Traktaty: T/N/S/O — wagi stale, suma ograniczona do 100.
+                const int treaty_pts = (wc.trade_agreement ? 12 : 0) +
+                                       (wc.non_aggression_pact ? 14 : 0) +
+                                       (wc.alliance ? 24 : 0) +
+                                       (wc.defensive_pact ? 28 : 0);
+                wc.infl_treaties = std::min(100, treaty_pts);
+                // Pomoc: aktywne pakiety do tego kraju (odbiorca po id kanonicznym).
+                const std::string nid = canonical_country_id(wc.id);
+                int aid_pkgs = 0;
+                for (const auto& ap : aid_packages)
+                    if (ap.turns_remaining > 0 && canonical_country_id(ap.recipient) == nid) ++aid_pkgs;
+                wc.infl_aid = std::min(100, 30 * aid_pkgs);
+                // Organizacje: wspolne czlonkostwa z krajem gracza.
+                if (nid == own) {
+                    wc.infl_orgs = 0;
+                    wc.infl_rel = 100; // wlasny kraj: pelne relacje (wzor nie mial celu)
+                    wc.infl_treaties = 100;
+                    wc.infl_aid = 100;
+                } else {
+                    int shared = 0;
+                    for (const auto& members : org_member_lists) {
+                        const bool a = std::find(members.begin(), members.end(), nid) != members.end();
+                        const bool b = std::find(members.begin(), members.end(), own) != members.end();
+                        if (a && b) ++shared;
+                    }
+                    wc.infl_orgs = std::min(100, 25 * shared);
+                }
+                const float total = kInflWRel * wc.infl_rel + kInflWTreaty * wc.infl_treaties +
+                                    kInflWAid * wc.infl_aid + kInflWOrg * wc.infl_orgs;
+                wc.infl_score = std::clamp(static_cast<int>(std::lround(total)), 0, 100);
+            }
+        }
+    }
+
+    // MAP-GS fala B (design 1245 sekcja 1.3): kryzysy regionalne.
+    // Konfiguracja z data\d4gse\crises.json wczytywana raz przy starcie sesji
+    // (hook tury); runtime czyta struktury C++ — zero re-parse w petli tury.
+    bool load_crises(const std::string& path) {
+        crisis_defs.clear();
+        std::string txt;
+        if (!jsonutil::read_file(path, txt)) { crises_loaded = false; return false; }
+        for (const auto& obj : jsonutil::extract_obj_arr(txt, "crises")) {
+            CrisisDef d;
+            d.id = jsonutil::extract_str(obj, "id");
+            if (d.id.empty()) continue;
+            d.label_pl = jsonutil::extract_str(obj, "label_pl", d.id);
+            d.desc_pl = jsonutil::extract_str(obj, "desc_pl");
+            d.weight = std::clamp(static_cast<int>(jsonutil::extract_num(obj, "weight", 10)), 1, 100);
+            d.min_turns = std::clamp(static_cast<int>(jsonutil::extract_num(obj, "min_turns", 2)), 1, 24);
+            d.max_turns = std::clamp(static_cast<int>(jsonutil::extract_num(obj, "max_turns", 5)), d.min_turns, 24);
+            d.readiness_req = std::clamp(static_cast<int>(jsonutil::extract_num(obj, "readiness_req", 35)), 0, 100);
+            d.unrest_on_resolve = std::clamp(static_cast<int>(jsonutil::extract_num(obj, "unrest_on_resolve", 8)), 0, 50);
+            crisis_defs.push_back(std::move(d));
+        }
+        crises_loaded = !crisis_defs.empty();
+        return crises_loaded;
+    }
+
+    const CrisisDef* find_crisis_def(const std::string& id) const {
+        for (const auto& d : crisis_defs)
+            if (d.id == id) return &d;
+        return nullptr;
+    }
+
+    // EN-1 (B17): graf sasiedztwa regionow — region_adjacency.json wczytywany
+    // raz na sesje (obok crises.json); runtime czyta indeks C++ (O(stopien)).
+    // Graf jest nieskierowany: plik trzyma kazda krawedz raz (a<b), indeks
+    // prowadzi w obie strony. Walidacja: para (a,b) musi istniec tylko raz;
+    // brak pliku = dzialamy bez grafu (zachowanie jak przed EN-1).
+    std::vector<RegionEdge> region_edges;
+    std::map<std::string, std::vector<int>> region_edge_index;
+    std::map<std::string, bool> adjacency_seen; // roboczy: dedup przy load
+    bool adjacency_loaded = false;
+    int adjacency_edge_count = 0;
+
+    bool load_region_adjacency(const std::string& path) {
+        region_edges.clear();
+        region_edge_index.clear();
+        adjacency_loaded = false;
+        adjacency_edge_count = 0;
+        std::string txt;
+        if (!jsonutil::read_file(path, txt)) return false;
+        // front_multiplier dla morza z danych (edge_types.sea.front_multiplier)
+        float sea_mult = 0.5f;
+        {
+            const std::string et = jsonutil::find_array_slice(txt, "edge_types");
+            if (!et.empty()) {
+                const size_t sea_pos = et.find("\"sea\"");
+                if (sea_pos != std::string::npos)
+                    sea_mult = jsonutil::extract_num(et.substr(sea_pos), "front_multiplier", 0.5f);
+            }
+        }
+        for (const auto& obj : jsonutil::extract_obj_arr(txt, "edges")) {
+            RegionEdge e;
+            e.a = jsonutil::extract_str(obj, "a");
+            e.b = jsonutil::extract_str(obj, "b");
+            if (e.a.empty() || e.b.empty() || e.a == e.b) continue;
+            e.sea = jsonutil::extract_str(obj, "t", "land") == "sea";
+            e.gap_km = jsonutil::extract_num(obj, "gap_km", 0.0f);
+            e.front_multiplier = e.sea ? sea_mult : 1.0f;
+            const std::string key = e.a < e.b ? (e.a + "|" + e.b) : (e.b + "|" + e.a);
+            if (adjacency_seen.count(key)) continue; // duplikat — pomin
+            adjacency_seen.insert({key, true});
+            const int idx = static_cast<int>(region_edges.size());
+            region_edges.push_back(e);
+            region_edge_index[e.a].push_back(idx);
+            region_edge_index[e.b].push_back(idx);
+        }
+        adjacency_seen.clear();
+        adjacency_edge_count = static_cast<int>(region_edges.size());
+        adjacency_loaded = adjacency_edge_count > 0;
+        return adjacency_loaded;
+    }
+
+    // Sasiadzi regionu (id krawedzi w region_edges; nieskierowane).
+    const std::vector<int>* edges_of(const std::string& region_id) const {
+        const auto it = region_edge_index.find(region_id);
+        return it == region_edge_index.end() ? nullptr : &it->second;
+    }
+
+    // Czy region ma jakakolwiek krawedz (gate G-EN1: 2365/2365).
+    bool region_connected(const std::string& region_id) const {
+        return region_edge_index.count(region_id) != 0;
+    }
+
+    // Krawedz miedzy dwoma regionami (kolejnosc dowolna) lub nullptr.
+    const RegionEdge* edge_between(const std::string& ra, const std::string& rb) const {
+        const auto* v = edges_of(ra);
+        if (!v) return nullptr;
+        for (const int idx : *v) {
+            const auto& e = region_edges[static_cast<size_t>(idx)];
+            if (e.a == rb || e.b == rb) return &e;
+        }
+        return nullptr;
+    }
+
+    // WOJ-1 KON: wojna miedzy dwoma krajami (kolejnosc stron dowolna).
+    const WarState* find_war(const std::string& raw_a, const std::string& raw_b) const {
+        const std::string a = canonical_country_id(raw_a);
+        const std::string b = canonical_country_id(raw_b);
+        for (const auto& w : wars) {
+            if (w.state != 0) continue;
+            if ((w.a == a && w.b == b) || (w.a == b && w.b == a)) return &w;
+        }
+        return nullptr;
+    }
+
+    // Krok co ture (hook tury, obok step_influence_scores): tick aktywnych
+    // kryzysow; max 1 aktywny globalnie; nowy spawn z prawdopodobienstwem 35%
+    // na ture, region wazon unrest + 4x strategic_value, typ waga z danych.
+    void step_regional_crises() {
+        if (crisis_defs.empty() || regions.empty()) return;
+        bool any_active = false;
+        for (auto& r : regions) {
+            if (r.crisis_type.empty() || r.crisis_turns_left <= 0) continue;
+            any_active = true;
+            if (--r.crisis_turns_left > 0) continue;
+            const CrisisDef* cd = find_crisis_def(r.crisis_type);
+            r.unrest = std::clamp(r.unrest + (cd ? cd->unrest_on_resolve : 8), 0, 100);
+            last_crisis_log = "Kryzys rozstrzygniety: " + r.name_pl + " [" + r.crisis_type + "]";
+            r.crisis_type.clear();
+            r.crisis_turns_left = 0;
+        }
+        if (any_active) return;
+        static std::mt19937 rng{std::random_device{}()};
+        std::uniform_real_distribution<float> uni(0.0f, 1.0f);
+        if (uni(rng) >= 0.35f) return;
+        // Kandydaci: regiony kontrolowane przez kraj gracza.
+        std::vector<size_t> pool;
+        std::vector<int> weights;
+        int region_total = 0;
+        for (size_t i = 0; i < regions.size(); ++i) {
+            const auto& r = regions[i];
+            if (canonical_country_id(r.controller_country_id) != active_country_id) continue;
+            const int w = std::max(1, r.unrest + r.strategic_value * 4);
+            pool.push_back(i);
+            weights.push_back(w);
+            region_total += w;
+        }
+        if (pool.empty()) return;
+        int pick = std::uniform_int_distribution<int>(1, region_total)(rng);
+        size_t region_idx = pool.back();
+        for (size_t k = 0; k < pool.size(); ++k) {
+            pick -= weights[k];
+            if (pick <= 0) { region_idx = pool[k]; break; }
+        }
+        int type_total = 0;
+        for (const auto& d : crisis_defs) type_total += d.weight;
+        int tpick = std::uniform_int_distribution<int>(1, type_total)(rng);
+        const CrisisDef* chosen = &crisis_defs.back();
+        for (const auto& d : crisis_defs) {
+            tpick -= d.weight;
+            if (tpick <= 0) { chosen = &d; break; }
+        }
+        Region& r = regions[region_idx];
+        r.crisis_type = chosen->id;
+        r.crisis_turns_left = std::uniform_int_distribution<int>(
+            std::min(chosen->min_turns, chosen->max_turns),
+            std::max(chosen->min_turns, chosen->max_turns))(rng);
+        last_crisis_log = "Nowy kryzys: " + r.name_pl + " [" + chosen->label_pl + "]";
+    }
+
+    // MAP-GS fala B: klasyfikacja kontrolera regionu dla soczewki KONTROLA TER.
+    // 0 = wlasny kraj (zielony), 1 = sojusznik (cyjan),
+    // 2 = rywal/wrog (czerwony), 3 = neutralny (szary).
+    int controller_bucket(const std::string& controller_id) const {
+        const std::string cid = canonical_country_id(controller_id);
+        if (cid.empty()) return 3;
+        if (cid == active_country_id) return 0;
+        const WorldCountry* wc = nullptr;
+        for (const auto& c : map_countries)
+            if (canonical_country_id(c.id) == cid) { wc = &c; break; }
+        if (!wc)
+            for (const auto& c : countries)
+                if (canonical_country_id(c.id) == cid) { wc = &c; break; }
+        if (!wc) return 3;
+        if (wc->alliance || wc->defensive_pact) return 1;
+        if (wc->relations_with_player < -50 || wc->sanctioned_by_player) return 2;
+        return 3;
     }
 
     int average_relations() const {
@@ -325,6 +793,7 @@ public:
                 if (!non_aggression) country.non_aggression_auto_renew = 0;
                 if (!allied) country.alliance_auto_renew = 0;
                 if (!defensive) country.defensive_pact_auto_renew = 0;
+                country.record_relation_sample();
                 found = true;
             }
         };
@@ -340,8 +809,8 @@ public:
         auto update = [&](std::vector<WorldCountry>& list) {
             for (auto& country : list) {
                 if (country.id != id) continue;
-                country.negotiation_stage = std::clamp(stage, 0, 1);
-                country.negotiation_treaty = std::clamp(treaty, 0, 3);
+                country.negotiation_stage = std::clamp(stage, 0, 2);
+                country.negotiation_treaty = std::clamp(treaty, 0, 4);
                 country.negotiation_duration = std::max(0, duration);
                 country.negotiation_aid_cost = std::clamp(aid_cost, 0, 20);
                 found = true;
@@ -381,6 +850,30 @@ public:
         }
     }
 
+    // Wave 6.4: efekty dzialan dyplomatycznych (dla UI DOMESTIC IMPACT).
+    struct DiplomaticActionEffect {
+        int relation_delta = 0;
+        int influence_delta = 0;
+        int pc_cost = 0;
+        int treaty_tier = 0; // 0=none, 1=trade, 2=non-aggression, 3=alliance, 4=defensive
+        bool breaks_trade = false;
+    };
+    static DiplomaticActionEffect get_diplomatic_action_effect(int action) {
+        switch (action) {
+            case 0: return {12, 10, 2, 0, false}; // RELACJE
+            case 1: return {5, 8, 4, 1, false};   // HANDEL
+            case 2: return {7, 5, 5, 2, false};   // NIEAGRESJA
+            case 3: return {5, 5, 8, 3, false};   // SOJUSZ
+            case 4: return {-15, -5, 35, 0, true}; // SANKCJE
+            case 5: return {0, 0, 2, 0, false};   // ROKOWANIA
+            case 8: return {8, 5, 2, 0, false};   // POMOC
+            case 9: return {-8, 0, 1, 0, false};  // POTEPIENIE
+            case 10: return {5, 0, 1, 0, false};  // POCHWALA
+            case 11: return {4, 3, 4, 4, false};  // PAKT OBRONNY
+            default: return {0, 0, 0, 0, false};
+        }
+    }
+
     static bool treaty_active(const WorldCountry& c, int type) {
         switch (type) {
             case 1: return c.trade_agreement;
@@ -405,10 +898,12 @@ public:
     static bool can_perform_action(const WorldCountry& c, int action) {
         switch (action) {
             case 0: return (c.relations_with_player < 100 || c.influence_with_player < 100);
-            case 1: return !c.trade_agreement && c.relations_with_player >= 25;
-            case 2: return !c.non_aggression_pact && c.trade_agreement && c.relations_with_player >= 45;
-            case 3: return !c.alliance && c.trade_agreement && c.non_aggression_pact &&
-                           c.relations_with_player >= 70 && c.influence_with_player >= 40;
+            case 1: return c.negotiation_stage == 0 && !c.trade_agreement && c.relations_with_player >= 25;
+            case 2: return c.negotiation_stage == 0 && !c.non_aggression_pact && c.trade_agreement &&
+                           c.relations_with_player >= 45;
+            case 3: return c.negotiation_stage == 0 && !c.alliance && c.trade_agreement &&
+                           c.non_aggression_pact && c.relations_with_player >= 70 &&
+                           c.influence_with_player >= 40;
             case 4: return !c.sanctioned_by_player && !c.alliance && c.influence_with_player >= 35;
             case 5: return c.negotiation_stage == 0;
             case 6: return c.negotiation_stage == 1;
@@ -416,10 +911,116 @@ public:
             case 8: return !c.sanctioned_by_player;
             case 9: return true;
             case 10: return true;
-            case 11: return !c.defensive_pact && c.non_aggression_pact && c.relations_with_player >= 55 &&
-                            !c.sanctioned_by_player;
+            case 11: return c.negotiation_stage == 0 && !c.defensive_pact && c.non_aggression_pact &&
+                            c.relations_with_player >= 55 && !c.sanctioned_by_player;
             default: return false;
         }
+    }
+
+    // Wave 6.4: osobowosci z planu 6.7.4 i deterministyczne przypisanie
+    // (bias: ustrój + rozmiar panstwa, bez losowosci w zapisie).
+    static const char* personality_pl(const std::string& personality) {
+        if (personality == "aggressive") return "agresywny";
+        if (personality == "cooperative") return "kooperacyjny";
+        if (personality == "isolationist") return "izolacjonista";
+        if (personality == "opportunist") return "oportunista";
+        return "nieustalony";
+    }
+
+    static uint32_t stable_hash(const std::string& s) {
+        uint32_t h = 2166136261u;
+        for (char c : s) { h ^= static_cast<uint8_t>(c); h *= 16777619u; }
+        return h;
+    }
+
+    bool set_personality(const std::string& raw_id, const std::string& personality) {
+        if (personality != "aggressive" && personality != "cooperative" &&
+            personality != "isolationist" && personality != "opportunist") return false;
+        const std::string id = canonical_country_id(raw_id);
+        bool found = false;
+        auto update = [&](std::vector<WorldCountry>& list) {
+            for (auto& country : list) {
+                if (country.id != id) continue;
+                country.personality = personality;
+                found = true;
+            }
+        };
+        update(countries);
+        update(map_countries);
+        return found;
+    }
+
+    void assign_personalities() {
+        for (auto& country : active_country_list_mutable()) {
+            if (!country.personality.empty()) continue;
+            const bool democracy = country.base_regime.find("DEMOCRACY") != std::string::npos;
+            const bool small_power = country.base_pop_m < 20.0f || country.base_gdp_b < 300.0f;
+            const uint32_t roll = stable_hash(country.id) % 100u;
+            if (democracy && roll < 50u) country.personality = "cooperative";
+            else if (!democracy && roll < 50u) country.personality = "aggressive";
+            else if (small_power && roll < 80u) country.personality = "isolationist";
+            else country.personality = "opportunist";
+        }
+    }
+
+    std::vector<WorldCountry>& active_country_list_mutable() {
+        return map_countries.empty() ? countries : map_countries;
+    }
+
+    void record_ai_decision(WorldCountry& country, int turn, const std::string& target,
+                            const std::string& action, int score) {
+        country.decision_history.insert(country.decision_history.begin(),
+            DiplomaticDecision{turn, target, action, std::clamp(score, 0, 100)});
+        if (country.decision_history.size() > 8) country.decision_history.resize(8);
+        country.ai_last_decision_turn = turn;
+    }
+
+    // Macierz decyzyjna (plan 6.7.3): relacje, wplywy, sojusze, wiezi gospodarcze,
+    // sila gracza i osobowosc. Zwraca decyzje + koszt kontroferty i wynik 0..100.
+    AIResponse evaluate_treaty_offer(const WorldCountry& c, int type,
+                                     float player_gdp_b, int* out_aid_pc,
+                                     int* out_score) const {
+        const int req = treaty_relation_requirement(type);
+        int score = 50;
+        score += std::clamp((c.relations_with_player - req) / 2, -30, 30);
+        score += std::clamp((c.influence_with_player - 40) / 3, -20, 20);
+        score += c.alliance ? 8 : (c.trade_agreement ? 4 : 0);
+        if (c.non_aggression_pact) score += 3;
+        if (c.sanctioned_by_player) score -= 35;
+        // Izolacja: brak partnerow w macierzy zwieksza sklonnosc do ukladu.
+        int partner_sum = 0, partner_count = 0;
+        for (const auto& kv : relation_matrix) {
+            if (kv.first.first != c.id && kv.first.second != c.id) continue;
+            partner_sum += kv.second.relations;
+            ++partner_count;
+        }
+        if (partner_count > 0) {
+            const int avg_partner = partner_sum / partner_count;
+            if (avg_partner < 0) score += 5;
+            else if (avg_partner > 40) score -= 5;
+        }
+        const float strength = player_gdp_b / std::max(1.0f, c.base_gdp_b);
+        score += std::clamp(static_cast<int>((strength - 1.0f) * 10.0f), -10, 12);
+        if (c.personality == "aggressive") score -= 12;
+        else if (c.personality == "cooperative") score += 14;
+        else if (c.personality == "isolationist") score -= 14;
+        else if (c.personality == "opportunist") score += (strength >= 1.0f ? 10 : -10);
+        if (type == static_cast<int>(TreatyType::ALLIANCE)) score -= 8;
+        else if (type == static_cast<int>(TreatyType::DEFENSIVE_PACT)) score -= 2;
+        else if (type == static_cast<int>(TreatyType::TRADE)) score += 4;
+        score = std::clamp(score, 0, 100);
+        if (out_score) *out_score = score;
+        if (out_aid_pc) *out_aid_pc = std::clamp(2 + (58 - score) / 5, 2, 8);
+        if (score >= 58) return AIResponse::ACCEPT;
+        if (score >= 30) return AIResponse::COUNTER;
+        return AIResponse::REJECT;
+    }
+
+    int ai_hostility_level() const {
+        int hostile = 0;
+        for (const auto& c : active_country_list())
+            if (c.relations_with_player <= -50) ++hostile;
+        return hostile;
     }
 
     bool set_treaty_auto_renew(const std::string& raw_id, int type, uint8_t mode) {
@@ -553,8 +1154,11 @@ public:
         if (ca == own || cb == own) {
             const std::string other = (ca == own) ? cb : ca;
             auto* state = find_country_state(other);
-            if (state) state->relations_with_player =
-                std::clamp(state->relations_with_player + delta, -100, 100);
+            if (state) {
+                state->relations_with_player =
+                    std::clamp(state->relations_with_player + delta, -100, 100);
+                state->record_relation_sample();
+            }
             return;
         }
         auto key = relation_key(ca, cb);
@@ -582,12 +1186,22 @@ public:
         }
     }
 
-    // Co 3 tury dryf relacji AI-AI: wspolny kontynent i ustrÃ³j zblizaja, rozne oddalaja.
+    // Co 3 tury dryf relacji AI-AI: wspolny kontynent i ustrój zblizaja, rozne oddalaja.
     void advance_relation_matrix(int turn) {
         if (turn <= 0 || turn % 3 != 0 || relation_matrix.empty()) return;
+        // P2 (perf): mapa id->ptr budowana raz na wywolanie zamiast
+        // find_country_state (alokacja + skan liniowy) x2 na wpis matrycy.
+        std::unordered_map<std::string, const WorldCountry*> by_id;
+        by_id.reserve(countries.size() + map_countries.size());
+        for (const auto& country : countries) by_id.emplace(canonical_country_id(country.id), &country);
+        for (const auto& country : map_countries) by_id[canonical_country_id(country.id)] = &country;
+        const auto lookup = [&by_id](const std::string& key) -> const WorldCountry* {
+            const auto it = by_id.find(canonical_country_id(key));
+            return it == by_id.end() ? nullptr : it->second;
+        };
         for (auto& kv : relation_matrix) {
-            const WorldCountry* a = find_country_state(kv.first.first);
-            const WorldCountry* b = find_country_state(kv.first.second);
+            const WorldCountry* a = lookup(kv.first.first);
+            const WorldCountry* b = lookup(kv.first.second);
             if (!a || !b) continue;
             int delta = 0;
             if (!a->continent.empty() && a->continent == b->continent) delta += 1;
@@ -600,7 +1214,9 @@ public:
         }
     }
 
-    // Wave 6.1: skutki domowe polityki zagranicznej (neurony gry, nie sztuczne liczby).
+    // Wave 6.4: skutki domowe polityki zagranicznej (plan 6.8) na zweryfikowane
+    // neurony gry: poparcie przez _winning_ (uzywany juz przez overlay), gospodarke
+    // przez Inflation/Unemployment/InternationalTrade, stabilnosc przez Stability.
     void domestic_feedback_effects(std::vector<std::pair<std::string, float>>& out) const {
         const auto& list = active_country_list();
         int alliances = 0, defensive = 0, sanctions = 0;
@@ -613,8 +1229,24 @@ public:
         if (avg >= 55) out.push_back({"ForeignRelations", +0.004f});
         else if (avg <= -35) out.push_back({"ForeignRelations", -0.004f});
         const int security_ties = std::min(3, alliances + defensive);
-        if (security_ties > 0) out.push_back({"InternationalTrade", +0.002f * security_ties});
-        if (sanctions > 0) out.push_back({"InternationalTrade", -0.003f * std::min(3, sanctions)});
+        if (security_ties > 0) {
+            out.push_back({"InternationalTrade", +0.002f * security_ties});
+            out.push_back({"Stability", +0.001f * security_ties});
+            out.push_back({"_winning_", +0.001f * security_ties});
+        }
+        if (sanctions > 0) {
+            out.push_back({"InternationalTrade", -0.003f * std::min(3, sanctions)});
+            out.push_back({"Inflation", +0.001f * std::min(3, sanctions)});
+        }
+        // Wrogie panstwa bez sankcji = koszt handlowy i rynkowy (sankcje de facto).
+        const int hostile = std::min(3, ai_hostility_level());
+        if (hostile > 0) {
+            out.push_back({"InternationalTrade", -0.002f * hostile});
+            out.push_back({"Unemployment", +0.001f * hostile});
+            out.push_back({"Inflation", +0.0008f * hostile});
+        }
+        if (avg <= -50) out.push_back({"_winning_", -0.002f});
+        else if (avg >= 70) out.push_back({"_winning_", +0.002f});
     }
 
     std::vector<std::string> advance_diplomacy_ai(int turn, float foreign_relations_norm = -1.0f,
@@ -631,8 +1263,16 @@ public:
         }
         // Sila gospodarcza to dzwignia w handlu (PKB z gry).
         const bool strong_economy = gdp_norm >= 0.55f;
+        const auto* own_state = find_country_state(active_country_id);
+        const float player_gdp_b = own_state ? own_state->base_gdp_b : 500.0f;
         for (auto& country : states) {
             if (canonical_country_id(country.id) == own_id) continue;
+            const std::string& persona = country.personality;
+            const bool player_stronger = player_gdp_b >= country.base_gdp_b * 1.2f;
+            const bool friendly_persona = (persona == "cooperative") ||
+                (persona == "opportunist" && player_stronger);
+            const bool hostile_persona = (persona == "aggressive") ||
+                (persona == "opportunist" && !player_stronger);
             if (country.sanctioned_by_player) {
                 country.relations_with_player = std::max(-100, country.relations_with_player - 3);
                 country.influence_with_player = std::max(0, country.influence_with_player - 2);
@@ -669,15 +1309,35 @@ public:
                     country.trade_turns_remaining = 6;
                     country.trade_auto_renew = 2;
                     country.relations_with_player = std::min(100, country.relations_with_player + 1);
+                    record_ai_decision(country, turn, own_id, "oferta handlowa", 70);
                     reactions.push_back("Wznowiono wspolprace handlowa z " + country.name_pl + ".");
-                } else if (country.trade_agreement && !country.non_aggression_pact && turn % 6 == 0 &&
+                } else if (persona != "isolationist" &&
+                           country.negotiation_stage == 0 && country.trade_agreement &&
+                           !country.non_aggression_pact && turn % 6 == 0 &&
                            country.relations_with_player >= 60) {
                     country.non_aggression_pact = true;
                     country.non_aggression_turns_remaining = treaty_base_duration(2);
                     country.non_aggression_auto_renew = 2;
+                    record_ai_decision(country, turn, own_id, "pakt o nieagresji", 62);
                     reactions.push_back(country.name_pl + " proponuje pakt o nieagresji.");
+                } else if (!country.alliance && country.negotiation_stage == 0 && turn % 9 == 0 &&
+                           country.relations_with_player >= 75 &&
+                           friendly_persona) {
+                    country.negotiation_stage = 1;
+                    country.negotiation_treaty = 3;
+                    country.negotiation_duration = treaty_base_duration(3);
+                    country.negotiation_aid_cost = 0;
+                    record_ai_decision(country, turn, own_id, "oferta sojuszu", 78);
+                    reactions.push_back(country.name_pl + " proponuje sojusz.");
+                } else if (hostile_persona && turn % 6 == 0 &&
+                           country.relations_with_player > -85) {
+                    country.relations_with_player = std::max(-100, country.relations_with_player - 2);
+                    record_ai_decision(country, turn, own_id, "potepienie", 20);
+                    if (turn % 12 == 0)
+                        reactions.push_back(country.name_pl + " potepia twoja polityke zagraniczna.");
                 }
             }
+            country.record_relation_sample();
         }
         advance_relation_matrix(turn);
         return reactions;
@@ -692,9 +1352,22 @@ public:
         return "ostrozny";
     }
 
-    static std::string canonical_country_id(std::string raw) {
-        for (char& ch : raw) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    static std::string canonical_country_id(const std::string& raw_src) {
+        // P1 (perf): const& zamiast std::string przez wartosc — kopia robocza
+        // powstaje tylko gdy id zawiera wielkie litery (w petlach per-tura i
+        // per-redraw id sa juz znormalizowane, wiec tolower jest pomijany).
+        bool has_upper = false;
+        for (char ch : raw_src) {
+            if (ch >= 'A' && ch <= 'Z') { has_upper = true; break; }
+        }
+        std::string lowered;
+        if (has_upper) {
+            lowered = raw_src;
+            for (char& ch : lowered) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        }
+        const std::string& raw = has_upper ? lowered : raw_src;
         if (raw == "polska") return "poland";
+        if (raw == "chiny") return "china";
         if (raw == "niemcy") return "germany";
         if (raw == "united_kingdom" || raw == "britain" || raw == "great_britain") return "uk";
         if (raw == "united_states" || raw == "stany_zjednoczone") return "usa";
@@ -798,8 +1471,11 @@ public:
         countries.clear();
         map_countries.clear();
         regions.clear();
+        region_index_valid = false; // P3: struktura regions zmieniona
         pending_project_events.clear();
         last_territorial_log.clear();
+        last_crisis_log.clear();
+        wars.clear();
         loaded_from_json = false;
         if (!json_path.empty()) {
             loaded_from_json = load_world_json(json_path);
@@ -808,9 +1484,11 @@ public:
         ensure_country_regions(active_country_id);
         recompute_national_aggregates(active_country_id);
         seed_relation_matrix();
+        assign_personalities();
     }
 
     bool load_world_json(const std::string& path) {
+        region_index_valid = false; // P3: struktura regions zmieniona
         std::ifstream f(path);
         if (!f) return false;
         std::string txt((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -1079,7 +1757,7 @@ public:
     RegionalEconomyDelta recompute_national_aggregates(const std::string& cid) {
         const std::string c = canonical_country_id(cid);
         RegionalEconomyDelta d;
-        float sum_out = 0.0f, sum_inf = 0.0f, sum_unrest = 0.0f;
+        float sum_out = 0.0f, sum_inf = 0.0f, sum_unrest = 0.0f, sum_occ_resist = 0.0f;
         std::array<float, 4> sum_res = {0.0f, 0.0f, 0.0f, 0.0f};
         std::array<float, 5> zone_out = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
         std::array<int, 5> zone_cnt = {0, 0, 0, 0, 0};
@@ -1096,9 +1774,15 @@ public:
             sum_inf += static_cast<float>(r.avg_infra());
             sum_unrest += static_cast<float>(r.unrest);
             for (int k = 0; k < 4; ++k) sum_res[k] += static_cast<float>(r.resources[k]) * occ_mult;
-            if (r.is_occupied) {
+            if (r.is_occupied && !r.occupied_integrated) {
+                // Przeglad sensi: koszt okupacji skaluje sie ludnoscia regionu
+                // (wczesniej kazdy region kosztowal tyle samo niezaleznie od ludnosci).
+                // Sensi H1 war. 4: zintegrowane regiony nie zasilaja M6/oporu.
+                const float pop_factor = std::clamp(r.population_m / 5.0f, 0.5f, 3.0f);
                 d.occupied_regions++;
-                d.security_cost_pct += 0.45f + (r.unrest * 0.01f);
+                d.occupied_pop_m += r.population_m;
+                sum_occ_resist += static_cast<float>(r.unrest) * r.population_m;
+                d.security_cost_pct += (0.45f + (r.unrest * 0.01f)) * pop_factor;
             } else {
                 d.owned_regions++;
                 if (r.unrest >= 35) d.security_cost_pct += (r.unrest - 30) * 0.006f;
@@ -1112,6 +1796,8 @@ public:
             d.effective_output_avg = sum_out / static_cast<float>(cnt);
             d.avg_infra = sum_inf / static_cast<float>(cnt);
             d.unrest_avg = sum_unrest / static_cast<float>(cnt);
+            if (d.occupied_pop_m > 0.0f)
+                d.occupied_resistance = std::clamp(sum_occ_resist / d.occupied_pop_m, 0.0f, 100.0f);
             for (int k = 0; k < 4; ++k) d.resource_avgs[k] = std::clamp(static_cast<int>(std::lround(sum_res[k] / static_cast<float>(cnt))), 0, 100);
             for (int z = 0; z < 5; ++z) {
                 if (zone_cnt[z] > 0)
@@ -1238,8 +1924,11 @@ public:
                 }
             }
             if (r.is_occupied) {
-                r.unrest = std::clamp(r.unrest + (r.autonomy >= 50 ? 1 : 3), 0, 100);
-                // P5H.3: mechanika ruchu oporu â€” narastajacy niepokoj okupowanego
+                // Przeglad sensi: opor ludnosci, nie instytucji — gesta ludnosc
+                // regionu wiecej niepokoju pod okupacja (do +2/ture przy 24M+).
+                const int pop_pressure = std::clamp(static_cast<int>(r.population_m / 12.0f), 0, 2);
+                r.unrest = std::clamp(r.unrest + (r.autonomy >= 50 ? 1 : 3) + pop_pressure, 0, 100);
+                // P5H.3: mechanika ruchu oporu — narastajacy niepokoj okupowanego
                 // regionu degraduje infrastrukture i baze produkcyjna.
                 if (r.unrest >= 55 && (world_tick % 3 == 0)) {
                     if (r.infra_roads > 10) r.infra_roads -= 2;
@@ -1248,7 +1937,7 @@ public:
                 if (r.unrest >= 75 && (world_tick % 6 == 0))
                     r.base_output = std::max(5, r.base_output - 1);
             } else if (r.local_budget < 25) {
-                // P5H.1: glod budzetowy â€” zaniedbana alokacja regionalna zasila niepokoje.
+                // P5H.1: glod budzetowy — zaniedbana alokacja regionalna zasila niepokoje.
                 r.unrest = std::clamp(r.unrest + 1, 0, 100);
             } else if (r.unrest > 6) {
                 r.unrest = std::max(6, r.unrest - 2);
@@ -1269,7 +1958,20 @@ public:
                << "|" << r.resources[0] << "|" << r.resources[1] << "|" << r.resources[2] << "|" << r.resources[3]
                << "|" << r.active_project << "|" << r.project_turns_left << "|" << r.local_budget;
             lines.push_back(ss.str());
+            // MAP-GS fala B: kryzys regionalny jako osobna linia (dopisek na
+            // koncu — stary save wczytuje sie bez zmian, nowe pola opcjonalne).
+            if (!r.crisis_type.empty() && r.crisis_turns_left > 0)
+                lines.push_back("crisis|" + r.id + "|" + r.crisis_type + "|" +
+                                std::to_string(r.crisis_turns_left));
+            // W2 (sensi H1 war. 4): integracja okupacji jako osobna linia
+            // (dopisek na koncu — stary save wczytuje sie bez zmian).
+            if (r.is_occupied && r.occupied_integrated)
+                lines.push_back("regint|" + r.id + "|1");
         }
+        // WOJ-1 KON: stan wojen (wzorzec append — stare save'y bez zmian).
+        for (const auto& w : wars)
+            lines.push_back("war|" + w.a + "|" + w.b + "|" + std::to_string(w.start_turn) +
+                            "|" + w.casus_id + "|" + std::to_string(w.state));
         const auto& persisted_countries = map_countries.empty() ? countries : map_countries;
         for (const auto& wc : persisted_countries) {
             lines.push_back("wcountry|" + wc.id + "|" + std::to_string(wc.relations_with_player) +
@@ -1291,7 +1993,15 @@ public:
                 "|" + std::to_string(wc.trade_auto_renew) +
                 "|" + std::to_string(wc.non_aggression_auto_renew) +
                 "|" + std::to_string(wc.alliance_auto_renew) +
-                "|" + std::to_string(wc.defensive_pact_auto_renew));
+                "|" + std::to_string(wc.defensive_pact_auto_renew) +
+                "|" + wc.personality +
+                "|" + std::to_string(wc.ai_last_decision_turn) +
+                // MAP-GS A4: score wplywu na koncu linii (stare save'y bez
+                // tego pola laduja z infl_score=-1 i licza sie od nowa).
+                "|" + std::to_string(wc.infl_score));
+            for (const auto& dec : wc.decision_history)
+                lines.push_back("dhist|" + wc.id + "|" + std::to_string(dec.turn) + "|" +
+                                dec.target_id + "|" + dec.action + "|" + std::to_string(dec.score));
         }
         for (const auto& kv : relation_matrix) {
             const auto& rel = kv.second;
@@ -1310,10 +2020,24 @@ public:
                 trend += (i ? "," : "") + std::to_string(relations_trend[i]);
             lines.push_back(trend);
         }
+        for (const auto& ap : aid_packages)
+            lines.push_back("aid|" + std::to_string(static_cast<int>(ap.type)) + "|" + ap.donor + "|" +
+                            ap.recipient + "|" + std::to_string(ap.amount_b) + "|" +
+                            std::to_string(ap.duration_turns) + "|" + std::to_string(ap.turns_remaining) + "|" +
+                            ap.purpose);
         return lines;
     }
 
     void deserialize_line(const std::string& ln) {
+        // P3 (perf): mapa id->indeks budowana raz na seria linii save'a
+        // zamiast liniowego skanu regions (do ~2,4k) na kazda linie reg|.
+        if (!region_index_valid) {
+            region_index_by_id.clear();
+            region_index_by_id.reserve(regions.size());
+            for (size_t i = 0; i < regions.size(); ++i)
+                if (!regions[i].id.empty()) region_index_by_id.emplace(regions[i].id, i);
+            region_index_valid = true;
+        }
         std::stringstream ss(ln);
         std::string tag;
         std::getline(ss, tag, '|');
@@ -1325,8 +2049,9 @@ public:
             std::getline(ss, ip, '|'); std::getline(ss, ipo, '|');
             std::getline(ss, r0, '|'); std::getline(ss, r1, '|'); std::getline(ss, r2, '|'); std::getline(ss, r3, '|');
             std::getline(ss, ap, '|'); std::getline(ss, pt, '|'); std::getline(ss, budget, '|');
-            for (auto& r : regions) {
-                if (r.id != id) continue;
+            const auto ridx = region_index_by_id.find(id);
+            if (ridx != region_index_by_id.end()) {
+                Region& r = regions[ridx->second];
                 if (!own.empty()) r.owner_country_id = own;
                 if (!ctrl.empty()) r.controller_country_id = ctrl;
                 r.is_occupied = (!occ.empty() && std::atoi(occ.c_str()) != 0);
@@ -1344,13 +2069,49 @@ public:
                 if (!ap.empty()) r.active_project = std::atoi(ap.c_str());
                 if (!pt.empty()) r.project_turns_left = std::max(0, std::atoi(pt.c_str()));
                 if (!budget.empty()) r.local_budget = std::clamp(std::atoi(budget.c_str()), 0, 100);
-                break;
+            }
+        } else if (tag == "crisis") {
+            // MAP-GS fala B: kryzys regionalny (opcjonalna linia; stare save'i jej nie maja).
+            std::string cid, ctype, cturns;
+            std::getline(ss, cid, '|'); std::getline(ss, ctype, '|'); std::getline(ss, cturns, '|');
+            if (!ctype.empty()) {
+                const auto ridx = region_index_by_id.find(cid);
+                if (ridx != region_index_by_id.end()) {
+                    Region& r = regions[ridx->second];
+                    r.crisis_type = ctype;
+                    r.crisis_turns_left = std::max(0, std::atoi(cturns.c_str()));
+                }
+            }
+        } else if (tag == "regint") {
+            // W2 (sensi H1 war. 4): integracja okupacji (opcjonalna linia;
+            // stare save'i jej nie maja = domyslnie nie zintegrowany).
+            std::string cid, cval;
+            std::getline(ss, cid, '|'); std::getline(ss, cval, '|');
+            const auto ridx = region_index_by_id.find(cid);
+            if (ridx != region_index_by_id.end()) {
+                Region& r = regions[ridx->second];
+                r.occupied_integrated = !cval.empty() && std::atoi(cval.c_str()) != 0;
+            }
+        } else if (tag == "war") {
+            // WOJ-1 KON: wojna (opcjonalna linia; stare save'i jej nie maja).
+            std::string wa, wb, wturn, wcasus, wstate;
+            std::getline(ss, wa, '|'); std::getline(ss, wb, '|'); std::getline(ss, wturn, '|');
+            std::getline(ss, wcasus, '|'); std::getline(ss, wstate, '|');
+            if (!wa.empty() && !wb.empty()) {
+                WarState w;
+                w.a = canonical_country_id(wa);
+                w.b = canonical_country_id(wb);
+                w.start_turn = std::max(0, std::atoi(wturn.c_str()));
+                w.casus_id = wcasus;
+                w.state = static_cast<uint8_t>(std::clamp(std::atoi(wstate.c_str()), 0, 255));
+                wars.push_back(std::move(w));
             }
         } else if (tag == "wcountry") {
             std::string id, rel, influence, trade, non_aggression, allied;
             std::string trade_turns, non_aggression_turns, alliance_turns, sanctioned, sanctions_turns;
             std::string negotiation_stage, negotiation_treaty, negotiation_duration, negotiation_aid_cost;
             std::string defensive, defensive_turns, trade_renew, na_renew, al_renew, dp_renew;
+            std::string personality_s, last_decision_s;
             std::getline(ss, id, '|'); std::getline(ss, rel, '|');
             std::getline(ss, influence, '|'); std::getline(ss, trade, '|');
             std::getline(ss, non_aggression, '|'); std::getline(ss, allied, '|');
@@ -1362,6 +2123,9 @@ public:
             std::getline(ss, defensive, '|'); std::getline(ss, defensive_turns, '|');
             std::getline(ss, trade_renew, '|'); std::getline(ss, na_renew, '|');
             std::getline(ss, al_renew, '|'); std::getline(ss, dp_renew, '|');
+            std::getline(ss, personality_s, '|'); std::getline(ss, last_decision_s, '|');
+            std::string infl_s;
+            std::getline(ss, infl_s, '|'); // MAP-GS A4: opcjonalny score wplywu
             auto restore = [&](std::vector<WorldCountry>& list) {
                 for (auto& wc : list) {
                     if (wc.id != canonical_country_id(id)) continue;
@@ -1375,8 +2139,8 @@ public:
                     if (!alliance_turns.empty()) wc.alliance_turns_remaining = std::clamp(std::atoi(alliance_turns.c_str()), 0, 1000);
                     if (!sanctioned.empty()) wc.sanctioned_by_player = std::atoi(sanctioned.c_str()) != 0;
                     if (!sanctions_turns.empty()) wc.sanctions_turns_remaining = std::clamp(std::atoi(sanctions_turns.c_str()), 0, 1000);
-                    if (!negotiation_stage.empty()) wc.negotiation_stage = std::clamp(std::atoi(negotiation_stage.c_str()), 0, 1);
-                    if (!negotiation_treaty.empty()) wc.negotiation_treaty = std::clamp(std::atoi(negotiation_treaty.c_str()), 0, 3);
+                    if (!negotiation_stage.empty()) wc.negotiation_stage = std::clamp(std::atoi(negotiation_stage.c_str()), 0, 2);
+                    if (!negotiation_treaty.empty()) wc.negotiation_treaty = std::clamp(std::atoi(negotiation_treaty.c_str()), 0, 4);
                     if (!negotiation_duration.empty()) wc.negotiation_duration = std::clamp(std::atoi(negotiation_duration.c_str()), 0, 1000);
                     if (!negotiation_aid_cost.empty()) wc.negotiation_aid_cost = std::clamp(std::atoi(negotiation_aid_cost.c_str()), 0, 20);
                     if (!defensive.empty()) wc.defensive_pact = std::atoi(defensive.c_str()) != 0;
@@ -1385,6 +2149,9 @@ public:
                     if (!na_renew.empty()) wc.non_aggression_auto_renew = static_cast<uint8_t>(std::clamp(std::atoi(na_renew.c_str()), 0, 2));
                     if (!al_renew.empty()) wc.alliance_auto_renew = static_cast<uint8_t>(std::clamp(std::atoi(al_renew.c_str()), 0, 2));
                     if (!dp_renew.empty()) wc.defensive_pact_auto_renew = static_cast<uint8_t>(std::clamp(std::atoi(dp_renew.c_str()), 0, 2));
+                    if (!personality_s.empty()) wc.personality = personality_s;
+                    if (!last_decision_s.empty()) wc.ai_last_decision_turn = std::max(0, std::atoi(last_decision_s.c_str()));
+                    if (!infl_s.empty()) wc.infl_score = std::clamp(std::atoi(infl_s.c_str()), -1, 100);
                 }
             };
             restore(countries);
@@ -1402,6 +2169,21 @@ public:
             std::string value;
             while (std::getline(ss, value, ',') && relations_trend.size() < 40)
                 relations_trend.push_back(std::clamp(std::atoi(value.c_str()), -100, 100));
+        } else if (tag == "dhist") {
+            std::string cid, turn_s, target, action, score_s;
+            std::getline(ss, cid, '|'); std::getline(ss, turn_s, '|'); std::getline(ss, target, '|');
+            std::getline(ss, action, '|'); std::getline(ss, score_s, '|');
+            if (!cid.empty() && !action.empty()) {
+                for (auto& list : {&countries, &map_countries}) {
+                    for (auto& wc : *list) {
+                        if (wc.id != canonical_country_id(cid)) continue;
+                        wc.decision_history.push_back(DiplomaticDecision{
+                            std::atoi(turn_s.c_str()), target, action,
+                            std::clamp(std::atoi(score_s.c_str()), 0, 100)});
+                        if (wc.decision_history.size() > 8) wc.decision_history.resize(8);
+                    }
+                }
+            }
         } else if (tag == "rel") {
             std::string a, b, rel_s, inf_ab, inf_ba, last_turn;
             std::getline(ss, a, '|'); std::getline(ss, b, '|'); std::getline(ss, rel_s, '|');
@@ -1413,6 +2195,26 @@ public:
                 rel.influence_b_on_a = std::clamp(std::atoi(inf_ba.c_str()), 0, 100);
                 rel.last_interaction_turn = static_cast<uint64_t>(std::max(0, std::atoi(last_turn.c_str())));
                 relation_matrix[relation_key(a, b)] = rel;
+            }
+        } else if (tag == "aid") {
+            // Plan 6.4.3: odtworzenie aktywnych pakietow pomocy (linie opcjonalne —
+            // starsze save'y bez nich laduja z pusta lista).
+            std::string type_s, donor, recipient, amount_s, dur_s, rem_s, purpose;
+            std::getline(ss, type_s, '|'); std::getline(ss, donor, '|'); std::getline(ss, recipient, '|');
+            std::getline(ss, amount_s, '|'); std::getline(ss, dur_s, '|'); std::getline(ss, rem_s, '|');
+            std::getline(ss, purpose, '|');
+            if (!recipient.empty() && !type_s.empty()) {
+                AidPackage ap;
+                const int t = std::clamp(std::atoi(type_s.c_str()), 0, 2);
+                ap.type = static_cast<AidType>(t);
+                ap.donor = donor.empty() ? "gracz" : donor;
+                ap.recipient = recipient;
+                ap.amount_b = amount_s.empty() ? 5.0f : std::clamp(static_cast<float>(std::atof(amount_s.c_str())), 0.0f, 500.0f);
+                ap.duration_turns = dur_s.empty() ? 4 : std::max(1, std::atoi(dur_s.c_str()));
+                ap.turns_remaining = rem_s.empty() ? ap.duration_turns
+                                                   : std::clamp(std::atoi(rem_s.c_str()), 0, ap.duration_turns);
+                ap.purpose = purpose.empty() ? "pakiet pomocy" : purpose;
+                if (ap.turns_remaining > 0) aid_packages.push_back(std::move(ap));
             }
         }
     }

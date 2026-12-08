@@ -1,0 +1,15 @@
+[dilemma]
+name = Dil_RatingWatchNegative
+
+[influences]
+0 = _random_,0.08,0.4
+1 = DebtCrisis,0.2+(0.4*x)
+
+[option0]
+OnImplement = CreateGrudge(CurrencyStrength,0.05,0.9);CreateGrudge(Socialist,-0.06,0.85);CreateGrudge(StateEmployees,-0.05,0.85);CreateGrudge(Capitalist,0.04,0.9);
+
+[option1]
+OnImplement = CreateGrudge(Socialist,0.05,0.85);CreateGrudge(CurrencyStrength,-0.06,0.9);CreateGrudge(BusinessConfidence,-0.04,0.9);
+
+[option2]
+OnImplement = CreateGrudge(CurrencyStrength,0.02,0.9);CreateGrudge(BusinessConfidence,0.03,0.9);CreateGrudge(Socialist,-0.02,0.85);

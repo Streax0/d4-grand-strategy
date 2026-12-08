@@ -1,0 +1,15 @@
+[dilemma]
+name = Dil_CourtVacancyCrisis
+
+[influences]
+0 = _random_,0.08,0.4
+1 = Corruption,0.1+(0.3*x)
+
+[option0]
+OnImplement = CreateGrudge(Stability,0.04,0.9);CreateGrudge(Corruption,0.05,0.9);CreateGrudge(Liberal,-0.04,0.85);
+
+[option1]
+OnImplement = CreateGrudge(CrimeRate,0.04,0.9);CreateGrudge(Liberal,0.03,0.85);CreateGrudge(Corruption,0.02,0.9);
+
+[option2]
+OnImplement = CreateGrudge(Democracy,0.05,0.9);CreateGrudge(Liberal,0.04,0.85);CreateGrudge(Stability,-0.02,0.9);

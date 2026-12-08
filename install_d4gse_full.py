@@ -319,16 +319,7 @@ def build_native_binaries(src_root: Path) -> bool:
     winmm_out = native_dir / "winmm.dll"
     overlay_out = native_dir / "d4gse_native_overlay.dll"
     winmm_src = native_dir / "winmm_d4gse.cpp"
-    overlay_srcs = [
-        native_dir / "d4gse_native_overlay.cpp",
-        native_dir / "d4gse_engine.hpp",
-        native_dir / "d4gse_parliament.hpp",
-        native_dir / "d4gse_regime.hpp",
-        native_dir / "d4gse_economy.hpp",
-        native_dir / "d4gse_constitution.hpp",
-        native_dir / "d4gse_courts.hpp",
-        native_dir / "d4gse_ui.hpp",
-    ]
+    overlay_srcs = [native_dir / "d4gse_native_overlay.cpp"] + sorted(native_dir.glob("*.hpp"))
     need_winmm = not winmm_out.exists() or (winmm_src.exists() and winmm_src.stat().st_mtime > winmm_out.stat().st_mtime)
     newest_overlay = max((p.stat().st_mtime for p in overlay_srcs if p.exists()), default=0.0)
     need_overlay = not overlay_out.exists() or newest_overlay > overlay_out.stat().st_mtime

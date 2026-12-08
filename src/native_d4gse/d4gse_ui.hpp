@@ -20,6 +20,8 @@
 #include "d4gse_parliament.hpp"
 #include "d4gse_regime_tree.hpp" // P2 DRZEWKO USTROJOW: dane JSON + render/hit-test
 #include "d4gse_defence.hpp" // MIL-KON A1: gotowosc obronna (sekcja OBRONNOSC, GOSPOD.)
+#include "d4gse_world.hpp" // W5 map + world regions
+#include "d4gse_focus.hpp" // focus tree
 
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "opengl32.lib")
@@ -1395,7 +1397,7 @@ public:
                 case ACT_REGIME_TREE_NODE:
                     // DRZEWKO P2: wybor wezla (0..14) — szczegoly w dolnym boxie
                     // karty USTROJ; modal SCIEZKA USTROJU zostaje na ACT_REGIME_PATH.
-                    regime_graph_sel = std::clamp(h.index, 0, 14);
+                    regime_graph_sel = std::clamp(h.index, 0, 63);
                     break;
                 case ACT_REGIME_NODE_CLOSE:
                     regime_node_modal_open = false;
@@ -5494,7 +5496,17 @@ private:
             if (rtree.loaded && !rtree.nodes.empty()) {
                 const auto active_pols = parl.collect_active_policy_ids();
                 const auto avail = [&](const std::string& target, std::string& miss) {
-                    return reg.is_constitution_path_unlocked(target, active_pols, miss);
+                    // Suma dwoch warstw wymogow: (1) sciezka konstytucyjna
+                    // (is_path_unlocked), (2) prerekwizyty ustrojowe
+                    // (check_regime_prerequisites — polityki/instytucje).
+                    if (!reg.is_constitution_path_unlocked(target, active_pols, miss))
+                        return false;
+                    std::string layer2;
+                    if (!reg.check_regime_prerequisites(target, active_pols, layer2)) {
+                        miss = layer2;
+                        return false;
+                    }
+                    return true;
                 };
                 const float gx = rx + 14.0f, gy = by + 96.0f, gw = rw - 28.0f, gh = bh - 186.0f;
                 const auto tree_view = d4gse::regimetree::evaluate(
@@ -5536,7 +5548,8 @@ private:
                                 rx + 14.0f, bx_y, rw - 28.0f, 72.0f, 6.0f);
                 g.DrawString(utf8_w(tnv.def->name_pl).c_str(), -1, &f_body, Gdiplus::PointF(rx + 24.0f, bx_y + 6.0f), &c_gold);
                 std::string req_str = tnv.state == NodeState::ACTIVE ? "Obecnie obowiazujacy ustroj panstwa."
-                    : (tnv.state == NodeState::AVAILABLE ? "Wszystkie warunki spelnione \xe2\x80\x94 mozesz zmienic ustroj!" : ("Brak: " + tnv.missing_pl));
+                    : (tnv.state == NodeState::AVAILABLE ? "Wszystkie warunki spelnione \xe2\x80\x94 mozesz zmienic ustroj!"
+                        : (tnv.missing_pl.find("wymaga") == std::string::npos ? ("Brak: " + tnv.missing_pl) : tnv.missing_pl));
                 Gdiplus::StringFormat sf_req;
                 sf_req.SetTrimming(Gdiplus::StringTrimmingEllipsisWord);
                 sf_req.SetFormatFlags(Gdiplus::StringFormatFlagsLineLimit);
@@ -6913,84 +6926,13 @@ private:
                 ec.d4_inflation * 100.0f, ec.forecast_inflation_pct,
                 ec.forecast_gdp_pct, ec.forecast_deficit_pct);
             g.DrawString(utf8_w(forecast).c_str(), -1, &f_small,
-                         Gdiplus::RectF(rx + 16, by + 292, rw - 32, 38), nullptr, &c_gold);
+                         Gdiplus::RectF(rx + 16, by + 282, rw - 32, 38), nullptr, &c_gold);
             g.DrawString(utf8_w(ec.budget_impact_summary()).c_str(), -1, &f_small,
-                         Gdiplus::RectF(rx + 16, by + 338, rw - 32, 44), nullptr, &c_muted);
+                         Gdiplus::RectF(rx + 16, by + 328, rw - 32, 44), nullptr, &c_muted);
             g.DrawString(utf8_w(ec.revenue_total_label()).c_str(), -1, &f_small,
-                         Gdiplus::RectF(rx + 16, by + 394, rw - 32, 30), nullptr, &c_white);
+                         Gdiplus::RectF(rx + 16, by + 384, rw - 32, 30), nullptr, &c_white);
             g.DrawString(L"Prognoza jest estymacj\u0105; skutki polityki przechodz\u0105 przez bud\u017cet i tury.",
-                         -1, &f_small, Gdiplus::RectF(rx + 16, by + 434, rw - 32, 44), nullptr, &c_muted);
-            // PROG (fala B2): sekcja PROGRAMY NARODOWE (design INT+MIL 1245 §3.1) —
-            // wspolny komponent karty, akcent cyjan; nad OBRONNOSC (od dolu).
-            if (bh >= 714.0f) {
-                const float p_base = by + bh - 214.0f;
-                const auto& prog = parl.programs;
-                char phdr[48];
-                std::snprintf(phdr, sizeof(phdr), "AKTYWNE: %d/3", prog.active_count());
-                g.DrawString(L"PROGRAMY NARODOWE", -1, &f_h2, Gdiplus::PointF(rx + 16, p_base), &c_gold);
-                g.DrawString(utf8_w(phdr).c_str(), -1, &f_small,
-                             Gdiplus::PointF(rx + rw - 110, p_base + 4), &c_muted);
-                float py2 = p_base + 28.0f;
-                if (prog.active.empty()) {
-                    g.DrawString(L"Brak aktywnych program\u00f3w. Zg\u0142o\u015b program przyciskiem poni\u017cej (droga ustawowa).",
-                                 -1, &f_small, Gdiplus::PointF(rx + 16, py2), &c_muted);
-                    py2 += 20.0f;
-                } else {
-                    for (const auto& ap : prog.active) {
-                        const auto* d = prog.find_def(ap.def_id);
-                        if (!d) continue;
-                        fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 22, 33, 52)),
-                                        rx + 16, py2, rw - 32, 26.0f, 5.0f);
-                        // akcent cyjan (wspolny komponent karty: FOCUS zloty / PROG cyjan)
-                        fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 42, 180, 196)),
-                                        rx + 16, py2, 3.0f, 26.0f, 1.5f);
-                        std::wstring nm = utf8_w(d->name_pl);
-                        g.DrawString(nm.c_str(), -1, &f_small,
-                                     Gdiplus::RectF(rx + 26, py2 + 4, rw * 0.42f, 18), &sf_econ, &c_white);
-                        char ml[80];
-                        std::snprintf(ml, sizeof(ml), "Faza %d/3 \u2022 kamie\u0144 za %d tur \u2022 wydano %.1f",
-                                      ap.phase + 1, ap.phase_turns_left, ap.budget_spent);
-                        g.DrawString(utf8_w(ml).c_str(), -1, &f_small,
-                                     Gdiplus::RectF(rx + 26 + rw * 0.42f, py2 + 4, rw * 0.30f, 18), &sf_econ, &c_muted);
-                        // chipy ryzyk (design: PRZEKROCZENIE zlote, AFERA i WOTUM czerwone)
-                        float chip_x = rx + rw - 150.0f;
-                        auto chip = [&](const wchar_t* txt, const Gdiplus::Color& col) {
-                            fill_round_rect(g, Gdiplus::SolidBrush(col), chip_x, py2 + 5, 40.0f, 15.0f, 3.0f);
-                            g.DrawString(txt, -1, f_tag_.get(),
-                                         Gdiplus::RectF(chip_x, py2 + 5, 40.0f, 15.0f), &sf_econ, &c_white);
-                            chip_x -= 44.0f;
-                        };
-                        if (ap.overrun) chip(L"PRZEKR.", Gdiplus::Color(255, 202, 138, 4));
-                        if (ap.scandal) chip(L"AFERA", Gdiplus::Color(255, 220, 38, 38));
-                        if (ap.funding_vote) chip(L"WOTUM", Gdiplus::Color(255, 220, 38, 38));
-                        char bl[24];
-                        std::snprintf(bl, sizeof(bl), "-%.1f/t", d->budget_per_turn);
-                        g.DrawString(utf8_w(bl).c_str(), -1, &f_small,
-                                     Gdiplus::PointF(rx + rw - 52, py2 + 4), &c_red);
-                        py2 += 30.0f;
-                    }
-                }
-                // Zgloszenia: przyciski definicji (3 w rzedzie, droga ustawowa —
-                // zero nowego ekranu tworzenia; koszt PC z programs.json).
-                const float bw3 = (rw - 32.0f - 12.0f) / 3.0f;
-                for (size_t di = 0; di < prog.defs.size() && di < 6; ++di) {
-                    const auto& d = prog.defs[di];
-                    bool already = prog.find_active(d.id) != nullptr ||
-                                   std::find(prog.completed_ids.begin(), prog.completed_ids.end(), d.id) != prog.completed_ids.end();
-                    bool pending_bill = false;
-                    for (const auto& b : parl.bills)
-                        if (b.type == parl::BillType::NATIONAL_PROGRAM && b.regime_action_id == d.id &&
-                            (b.stage == parl::BillStage::DRAFT || b.stage == parl::BillStage::VOTING ||
-                             b.stage == parl::BillStage::COMMITTEE || b.stage == parl::BillStage::SCHEDULED))
-                            pending_bill = true;
-                    const float bx2 = rx + 16.0f + (static_cast<float>(di % 3)) * (bw3 + 6.0f);
-                    const float by2 = py2 + 4.0f + (static_cast<float>(di / 3)) * 24.0f;
-                    std::wstring lbl = utf8_w(std::string("ZG\u0141O\u015a: ") + d.name_pl.substr(0, 14) +
-                                              " (-" + std::to_string(d.pc_cost) + " PC)");
-                    draw_btn(g, bx2, by2, bw3, 20, lbl, ACT_PROG_PROPOSE, static_cast<int>(di),
-                             false, !already && !pending_bill && pc_in_game >= static_cast<float>(d.pc_cost));
-                }
-            }
+                         -1, &f_small, Gdiplus::RectF(rx + 16, by + 424, rw - 32, 44), nullptr, &c_muted);
             // MIL-KON A1: sekcja OBRONNOSC (design INT+MIL cz. 2 pkt 2.1).
             // Tylko odczyt — zero nowego suwaka; gotowosc liczona raz na ture
             // (DefenceEngine::step_turn w hooku tury, obok sync_budget_to_neurons).
@@ -9782,7 +9724,7 @@ public:
 
 };
 
-// W3a: mapa pelnoekranowa (definicje metod NativeSejmUI).
-#include "d4gse_map_fullscreen.hpp"
+// W3a: mapa pelnoekranowa (definicje metod NativeSejmUI) - REGRESJA: plik zaginionty z OneDrive
+// #include "d4gse_map_fullscreen.hpp"
 
 } // namespace d4gse::ui
