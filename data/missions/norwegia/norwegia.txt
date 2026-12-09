@@ -144,6 +144,8 @@ _prereq_eu = 1
 _prereq_nato = 1
 _prereq_słowacja = 1
 
+_prereq_tag_nato = 1
+_prereq_tag_nordic = 1
 [options]
 MULTIPLEPARTIES
 

@@ -216,5 +216,9 @@ WidowPension = 0.2
 InVitroBan = 0.48
 
 
+_prereq_tag_eu = 1
+_prereq_tag_nato = 1
+_prereq_tag_visegrad = 1
+_prereq_country_poland = 1
 [options]
 MULTIPLEPARTIES

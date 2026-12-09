@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "header_pl": "KONSTYTUCJA RZECZYPOSPOLITEJ — PROJEKT z TURY {turn}",
+  "footer_pl": "Ratyfikacja: {stage} (etap {stage_num}/5)",
+  "article_format": "Art. {num}. {title}\n{text}",
+  "highlight_color": "#ffd700",
+  "paper_color": "#e8e2d0",
+  "ink_color": "#2b2b2b",
+  "font_face": "Georgia",
+  "stage_names_pl": {
+    "NONE": "brak",
+    "SEJM_FIRST": "I czytanie w Sejmie",
+    "SENATE_AMENDMENTS": "poprawki Senatu",
+    "SEJM_SECOND": "II czytanie w Sejmie",
+    "REFERENDUM": "referendum",
+    "HEAD_SIGNATURE": "podpis Glowy Panstwa"
+  },
+  "notes_pl": "Zolte podswietlenie = artykul zmieniony w biezej turze wzgledem poprzedniego stanu."
+}

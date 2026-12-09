@@ -1,0 +1,1511 @@
+{
+  "schema_version": 1,
+  "tier": "regionalne",
+  "tags": [
+    "regionalne"
+  ],
+  "spec": "2026-12-08-2300-planner-spec-sp2-sp3-k0k4.md sekcja K3 (P2)",
+  "notes": "Nowe polityki regionalne (20-30). tags[1] = regionalne_<blok> (eu/nato/visegrad/nordic/baltic/balkans/iberia/benelux/eastern_europe); country_tags = tagi z country_presets.json ktore odblokowuja polityke. prereq _prereq_tag_<blok> wymaga klucza w prereqs.txt gry + generacji misji (K4).",
+  "policies": [
+    {
+      "id": "EuDigitalSingleMarket",
+      "source": "new",
+      "annex_id": "",
+      "name": "EU Digital Single Market",
+      "name_pl": "Jednolity Rynek Cyfrowy UE",
+      "description": "Harmonised digital services rules, cross-border data flows and e-government interoperability for member states.",
+      "description_pl": "Ujednolicone regulacje uslug cyfrowych, transgraniczny przeplyw danych i interoperacyjnosc e-administracji.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "digital_govtech",
+      "prereqs": [
+        "_prereq_tag_eu"
+      ],
+      "introduce": 18,
+      "cancel": 12,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 80,
+      "maxcost": 500,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Bureaucracy",
+          "equation": "-0.02-(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Technology",
+          "equation": "0.02+(0.05*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.01+(0.03*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_eu"
+      ],
+      "country_tags": [
+        "eu"
+      ],
+      "balance_note": "umiarkowany plus do technologi i PKB"
+    },
+    {
+      "id": "EuCarbonBorderMechanism",
+      "source": "new",
+      "annex_id": "",
+      "name": "EU Carbon Border Mechanism",
+      "name_pl": "Mechanizm CBAM UE",
+      "description": "Border carbon adjustment on imports to prevent carbon leakage and level the playing field for EU industry.",
+      "description_pl": "Weglowy podatek graniczny od importu, chroniacy europejski przemysl i klimatyczne cele UE.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_tag_eu"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 40,
+      "maxcost": 250,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 20,
+      "maxincome": 200,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "CO2Emissions",
+          "equation": "-0.02-(0.05*x)",
+          "turns": "4"
+        },
+        {
+          "target": "InternationalTrade",
+          "equation": "-0.01-(0.03*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.03+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Capitalist",
+          "equation": "-0.02-(0.04*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_eu"
+      ],
+      "country_tags": [
+        "eu"
+      ],
+      "balance_note": "lekki minus handlu — swiadoma cena zielonej transformacji"
+    },
+    {
+      "id": "EuJointHealthProcurement",
+      "source": "new",
+      "annex_id": "",
+      "name": "EU Joint Health Procurement",
+      "name_pl": "Wspolne Zakupy Zdrowotne UE",
+      "description": "Pooled procurement of vaccines, medicines and medical equipment at EU level to cut costs and secure supply.",
+      "description_pl": "Wspolne zamowienia szczepionek, lekow i sprzetu medycznego na poziomie UE.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "healthcare",
+      "prereqs": [
+        "_prereq_tag_eu"
+      ],
+      "introduce": 14,
+      "cancel": 10,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 60,
+      "maxcost": 300,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Health",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "HealthcareDemand",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_eu"
+      ],
+      "country_tags": [
+        "eu"
+      ],
+      "balance_note": "tanie, realny zysk zdrowotny"
+    },
+    {
+      "id": "EuRailInteroperability",
+      "source": "new",
+      "annex_id": "",
+      "name": "EU Rail Interoperability Program",
+      "name_pl": "Interoperacyjnosc Kolei UE",
+      "description": "Technical and regulatory alignment of rail networks across member states to boost cross-border freight and passengers.",
+      "description_pl": "Ujednolicenie sieci kolejowych panstw czlonkowskich dla wzrostu ruchu transgranicznego.",
+      "department": "TRANSPORT",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "transport_infra",
+      "prereqs": [
+        "_prereq_tag_eu"
+      ],
+      "introduce": 18,
+      "cancel": 12,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 120,
+      "maxcost": 700,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "RailUsage",
+          "equation": "0.04+(0.08*x)",
+          "turns": "6"
+        },
+        {
+          "target": "InternationalTrade",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "WorkerProductivity",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_eu"
+      ],
+      "country_tags": [
+        "eu"
+      ],
+      "balance_note": "kosztowna ale klasyczna polityka spojnosci"
+    },
+    {
+      "id": "EuSkillsUnion",
+      "source": "new",
+      "annex_id": "",
+      "name": "EU Skills and Reskilling Union",
+      "name_pl": "Unia Umiejetnosci UE",
+      "description": "EU-wide recognition of qualifications and reskilling funds for workers in transitioning industries.",
+      "description_pl": "Uznawanie kwalifikacji w calej UE i fundusze przekwalifikowania dla pracownikow.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "education_rd",
+      "prereqs": [
+        "_prereq_tag_eu"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 80,
+      "maxcost": 400,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Education",
+          "equation": "0.02+(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "WorkerProductivity",
+          "equation": "0.02+(0.03*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Unemployment",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_eu"
+      ],
+      "country_tags": [
+        "eu"
+      ],
+      "balance_note": "umiarkowane koszty, dlugofalowy zysk"
+    },
+    {
+      "id": "NatoJointProcurement",
+      "source": "new",
+      "annex_id": "",
+      "name": "NATO Joint Procurement Initiative",
+      "name_pl": "Wspolne Zakupy NATO",
+      "description": "Alliance-level framework procurement of ammunition, fuel and spare parts to cut unit costs and reduce lead times.",
+      "description_pl": "Sojusznicze ramy zakupow amunicji, paliwa i czesci zamiennych.",
+      "department": "FOREIGNPOLICY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "defense_security",
+      "prereqs": [
+        "_prereq_tag_nato"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 60,
+      "maxcost": 350,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Stability",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.02+(0.03*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_nato"
+      ],
+      "country_tags": [
+        "nato"
+      ],
+      "balance_note": "tanie, dyplomatyczny plus"
+    },
+    {
+      "id": "NatoCyberShield",
+      "source": "new",
+      "annex_id": "",
+      "name": "NATO Cooperative Cyber Shield",
+      "name_pl": "Tarcza Cybernetyczna NATO",
+      "description": "Joint cyber-defense exercises and shared threat intelligence for member states' critical infrastructure.",
+      "description_pl": "Wspolne cwiczenia cyberobrony i wymiana informacji o zagrozeniach.",
+      "department": "FOREIGNPOLICY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "defense_security",
+      "prereqs": [
+        "_prereq_tag_nato"
+      ],
+      "introduce": 14,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 30,
+      "maxcost": 180,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 2,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "CyberWarfare",
+          "equation": "-0.02-(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Technology",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Stability",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_nato"
+      ],
+      "country_tags": [
+        "nato"
+      ],
+      "balance_note": "niskobudzetowa, nowoczesna"
+    },
+    {
+      "id": "NatoEnergySecurity",
+      "source": "new",
+      "annex_id": "",
+      "name": "NATO Energy Security Program",
+      "name_pl": "Bezpieczenstwo Energetyczne NATO",
+      "description": "Alliance coordination of fuel reserves, energy infrastructure protection and crisis supply mechanisms.",
+      "description_pl": "Koordynacja zapasow paliw, ochrona infrastruktury energetycznej i mechanizmy kryzysowe.",
+      "department": "FOREIGNPOLICY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_tag_nato"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 50,
+      "maxcost": 300,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "OilSupply",
+          "equation": "0.02+(0.03*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Stability",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_nato"
+      ],
+      "country_tags": [
+        "nato"
+      ],
+      "balance_note": "bezpieczna, niskokosztowa"
+    },
+    {
+      "id": "V4InfrastructureFund",
+      "source": "new",
+      "annex_id": "",
+      "name": "Visegrad Infrastructure Investment Fund",
+      "name_pl": "Fundusz Infrastruktury V4",
+      "description": "Joint Visegrad fund for cross-border roads, rail and digital links between member states.",
+      "description_pl": "Wspolny fundusz V4 na transgraniczna infrastrukture drogowa, kolejowa i cyfrowa.",
+      "department": "TRANSPORT",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "transport_infra",
+      "prereqs": [
+        "_prereq_tag_visegrad"
+      ],
+      "introduce": 14,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 40,
+      "maxcost": 250,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "GDP",
+          "equation": "0.01+(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "RailUsage",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "InternationalTrade",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_visegrad"
+      ],
+      "country_tags": [
+        "visegrad"
+      ],
+      "balance_note": "tanie, integracyjne"
+    },
+    {
+      "id": "V4EnergyInterconnector",
+      "source": "new",
+      "annex_id": "",
+      "name": "Visegrad Energy Interconnector",
+      "name_pl": "Interkonektor Energetyczny V4",
+      "description": "Cross-border electricity and gas links to diversify supply sources for Visegrad countries.",
+      "description_pl": "Transgraniczne polaczenia elektroenergetyczne i gazowe dywersyfikujace dostawy.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_tag_visegrad"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 60,
+      "maxcost": 320,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "EnergyEfficiency",
+          "equation": "0.02+(0.03*x)",
+          "turns": "4"
+        },
+        {
+          "target": "OilSupply",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_visegrad"
+      ],
+      "country_tags": [
+        "visegrad"
+      ],
+      "balance_note": "umiarkowany koszt"
+    },
+    {
+      "id": "V4MediaLiteracyProgram",
+      "source": "new",
+      "annex_id": "",
+      "name": "Visegrad Media Literacy Program",
+      "name_pl": "Program Medioznawstwa V4",
+      "description": "Joint program teaching critical evaluation of disinformation in schools and public media.",
+      "description_pl": "Wspolny program nauki krytycznej oceny dezinformacji w szkolach i mediach.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "media_propaganda",
+      "prereqs": [
+        "_prereq_tag_visegrad"
+      ],
+      "introduce": 10,
+      "cancel": 6,
+      "raise": 4,
+      "lower": 2,
+      "mincost": 20,
+      "maxcost": 120,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 2,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Bureaucracy",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Technology",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Stability",
+          "equation": "0.005+(0.01*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_visegrad"
+      ],
+      "country_tags": [
+        "visegrad"
+      ],
+      "balance_note": "bardzo tanie"
+    },
+    {
+      "id": "NordicGridIntegration",
+      "source": "new",
+      "annex_id": "",
+      "name": "Nordic Power Grid Integration",
+      "name_pl": "Integracja Sieci Nordyckiej",
+      "description": "Deep integration of Nordic electricity markets and grids for stability and renewable sharing.",
+      "description_pl": "Gleboka integracja rynkow i sieci elektroenergetycznych panstw nordyckich.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_tag_nordic"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 70,
+      "maxcost": 380,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "EnergyEfficiency",
+          "equation": "0.03+(0.05*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Environment",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_nordic"
+      ],
+      "country_tags": [
+        "nordic"
+      ],
+      "balance_note": "zyskowna integracja"
+    },
+    {
+      "id": "NordicCareModelExport",
+      "source": "new",
+      "annex_id": "",
+      "name": "Nordic Care Model Cooperation",
+      "name_pl": "Nordycki Model Opieki",
+      "description": "Export of Nordic elderly and childcare models through joint training and standards programs.",
+      "description_pl": "Eksport nordyckich modelow opieki senioralnej i nad dziecmi przez wspolne standardy.",
+      "department": "WELFARE",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "healthcare",
+      "prereqs": [
+        "_prereq_tag_nordic"
+      ],
+      "introduce": 14,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 40,
+      "maxcost": 220,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Health",
+          "equation": "0.02+(0.03*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Lifespan",
+          "equation": "0.01+(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Equality",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_nordic"
+      ],
+      "country_tags": [
+        "nordic"
+      ],
+      "balance_note": "tane, spolecznie pozytywne"
+    },
+    {
+      "id": "NordicSovereignCoordination",
+      "source": "new",
+      "annex_id": "",
+      "name": "Nordic Sovereign Fund Coordination",
+      "name_pl": "Koordynacja Funduszy Nordyckich",
+      "description": "Coordination of Nordic sovereign wealth funds for stable long-term green and tech investment.",
+      "description_pl": "Koordynacja nordyckich funduszy majatkowych panstwa dla stabilnych inwestycji.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "monetary_rpp",
+      "prereqs": [
+        "_prereq_tag_nordic"
+      ],
+      "introduce": 12,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 30,
+      "maxcost": 200,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 50,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "ForeignInvestment",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "CurrencyStrength",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Technology",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_nordic"
+      ],
+      "country_tags": [
+        "nordic"
+      ],
+      "balance_note": "niski koszt, dochod zdywidend"
+    },
+    {
+      "id": "BalticEnergySync",
+      "source": "new",
+      "annex_id": "",
+      "name": "Baltic Energy Synchronization",
+      "name_pl": "Synchronizacja Energetyczna Baltyku",
+      "description": "Synchronisation of Baltic states' grids with the European network and shared reserve mechanisms.",
+      "description_pl": "Synchronizacja sieci panstw baltyckich z siecia europejska i wspolne rezerwy.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_tag_baltic"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 60,
+      "maxcost": 340,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "EnergyEfficiency",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Stability",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_baltic"
+      ],
+      "country_tags": [
+        "baltic"
+      ],
+      "balance_note": "umiarkowany koszt"
+    },
+    {
+      "id": "BalticMaritimeDefense",
+      "source": "new",
+      "annex_id": "",
+      "name": "Baltic Maritime Defense Cooperation",
+      "name_pl": "Obrona Morska Baltyku",
+      "description": "Joint Baltic naval patrols, mine countermeasures and port security exercises.",
+      "description_pl": "Wspolne patrole morskie,_countermine i cwiczenia bezpieczenstwa portow.",
+      "department": "FOREIGNPOLICY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "defense_security",
+      "prereqs": [
+        "_prereq_tag_baltic"
+      ],
+      "introduce": 14,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 40,
+      "maxcost": 240,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Stability",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_baltic"
+      ],
+      "country_tags": [
+        "baltic"
+      ],
+      "balance_note": "tane, stabilizujace"
+    },
+    {
+      "id": "CleanBalticProgram",
+      "source": "new",
+      "annex_id": "",
+      "name": "Clean Baltic Sea Program",
+      "name_pl": "Program Czystego Baltyku",
+      "description": "Joint nutrient and pollution reduction program for the Baltic Sea basin.",
+      "description_pl": "Wspolny program redukcji skladnikow odzywczych i zanieczyszczen Morza Baltyckiego.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "environment_water",
+      "prereqs": [
+        "_prereq_tag_baltic"
+      ],
+      "introduce": 12,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 30,
+      "maxcost": 180,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Watershortage",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Environment",
+          "equation": "0.01+(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.02+(0.03*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_baltic"
+      ],
+      "country_tags": [
+        "baltic"
+      ],
+      "balance_note": "tanie, ekologiczne"
+    },
+    {
+      "id": "BalkanReconciliationFund",
+      "source": "new",
+      "annex_id": "",
+      "name": "Balkan Reconciliation and Development Fund",
+      "name_pl": "Fundusz Pojednania i Rozwoju Balkanow",
+      "description": "Regional fund for cross-border reconciliation projects, minority integration and shared infrastructure.",
+      "description_pl": "Fundusz transgranicznych projektow pojednania, integracji mniejszosci i infrastruktury.",
+      "department": "WELFARE",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "welfare_social",
+      "prereqs": [
+        "_prereq_tag_balkans"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 50,
+      "maxcost": 300,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Equality",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Stability",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "RacialTension",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_balkans"
+      ],
+      "country_tags": [
+        "balkans"
+      ],
+      "balance_note": "kosztowny ale strategiczny"
+    },
+    {
+      "id": "BalkanBorderGuardCoop",
+      "source": "new",
+      "annex_id": "",
+      "name": "Balkan Border Guard Cooperation",
+      "name_pl": "Wspolpraca Straży Granicznych Balkanow",
+      "description": "Joint Balkan border guard training, equipment sharing and anti-trafficking operations.",
+      "description_pl": "Wspolne szkolenia, sprzet i operacje antyprzemytnicze strazy granicznych.",
+      "department": "FOREIGNPOLICY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "migration_borders",
+      "prereqs": [
+        "_prereq_tag_balkans"
+      ],
+      "introduce": 12,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 30,
+      "maxcost": 200,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "IllegalImmigration",
+          "equation": "-0.02-(0.03*x)",
+          "turns": "4"
+        },
+        {
+          "target": "CrimeRate",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_balkans"
+      ],
+      "country_tags": [
+        "balkans"
+      ],
+      "balance_note": "tane, porzadkujace"
+    },
+    {
+      "id": "BalkanSingleMarketPilot",
+      "source": "new",
+      "annex_id": "",
+      "name": "Balkan Single Market Pilot",
+      "name_pl": "Pilotaż Jednolitego Rynku Balkanow",
+      "description": "Pilot program removing non-tariff barriers to trade among Balkan economies.",
+      "description_pl": "Pilotaż likwidacji barier pozataryfowych w handlu miedzy gospodarkami Balkanow.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "industry_trade",
+      "prereqs": [
+        "_prereq_tag_balkans"
+      ],
+      "introduce": 14,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 40,
+      "maxcost": 260,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "InternationalTrade",
+          "equation": "0.02+(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_balkans"
+      ],
+      "country_tags": [
+        "balkans"
+      ],
+      "balance_note": "umiarkowany koszt"
+    },
+    {
+      "id": "IberianEnergyCorridor",
+      "source": "new",
+      "annex_id": "",
+      "name": "Iberian Renewable Energy Corridor",
+      "name_pl": "Korytarz Energetyczny Pólwyspu",
+      "description": "Joint Spain-Portugal grid and hydrogen corridor linking Iberian renewables to European markets.",
+      "description_pl": "Wspolny korytarz sieci i wodoru Laczacy iberyjskie OZE z rynkami europejskimi.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_tag_iberia"
+      ],
+      "introduce": 18,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 80,
+      "maxcost": 420,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "EnergyEfficiency",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "InternationalTrade",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_iberia"
+      ],
+      "country_tags": [
+        "iberia"
+      ],
+      "balance_note": "duzy ale strategiczny"
+    },
+    {
+      "id": "IberianDigitalNomadFramework",
+      "source": "new",
+      "annex_id": "",
+      "name": "Iberian Digital Nomad Framework",
+      "name_pl": "Ramowy Program Nomadow Cyfrowych",
+      "description": "Joint Spain-Portugal visa and tax framework for remote workers and digital entrepreneurs.",
+      "description_pl": "Wspolne Hiszpania-Portugalia wizy i ramy podatkowe dla pracownikow zdalnych.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "digital_govtech",
+      "prereqs": [
+        "_prereq_tag_iberia"
+      ],
+      "introduce": 10,
+      "cancel": 6,
+      "raise": 4,
+      "lower": 2,
+      "mincost": 20,
+      "maxcost": 140,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 2,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "ForeignInvestment",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Technology",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.005+(0.01*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_iberia"
+      ],
+      "country_tags": [
+        "iberia"
+      ],
+      "balance_note": "tanie, przyciaga kapital"
+    },
+    {
+      "id": "BeneluxPortAutomation",
+      "source": "new",
+      "annex_id": "",
+      "name": "Benelux Automated Port Network",
+      "name_pl": "Zautomatyzowana Siec Portow Benelux",
+      "description": "Joint automation and digitalization of Rotterdam, Antwerp and Zeebrugge port clusters.",
+      "description_pl": "Wspolna automatyzacja i cyfryzacja klastrow portowych.",
+      "department": "TRANSPORT",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "transport_infra",
+      "prereqs": [
+        "_prereq_tag_benelux"
+      ],
+      "introduce": 18,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 100,
+      "maxcost": 600,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "InternationalTrade",
+          "equation": "0.02+(0.05*x)",
+          "turns": "6"
+        },
+        {
+          "target": "WorkerProductivity",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_benelux"
+      ],
+      "country_tags": [
+        "benelux"
+      ],
+      "balance_note": "kosztowna, duzy zysk handlowy"
+    },
+    {
+      "id": "BeneluxCircularEconomyPact",
+      "source": "new",
+      "annex_id": "",
+      "name": "Benelux Circular Economy Pact",
+      "name_pl": "Pakt Gospodarki Obiegu Benelux",
+      "description": "Joint extended producer responsibility, recycling targets and circular procurement rules.",
+      "description_pl": "Wspolna odpowiedzialnosc producenta, cele recyklingu i zielone zamowienia.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "environment_water",
+      "prereqs": [
+        "_prereq_tag_benelux"
+      ],
+      "introduce": 14,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 50,
+      "maxcost": 280,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Pollution",
+          "equation": "-0.02-(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Environment",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_benelux"
+      ],
+      "country_tags": [
+        "benelux"
+      ],
+      "balance_note": "umiarkowany koszt"
+    },
+    {
+      "id": "EastEuropeInnovationVoucher",
+      "source": "new",
+      "annex_id": "",
+      "name": "Eastern Europe Innovation Voucher Scheme",
+      "name_pl": "Wschodnioeuropejskie Vouchery Innowacyjne",
+      "description": "EU-cofunded vouchers for SMEs to buy innovation services from regional research centers.",
+      "description_pl": "Wspolofinansowane vouchery MBS na uslugi innowacyjne regionalnych osrodkow badawczych.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "industry_trade",
+      "prereqs": [
+        "_prereq_tag_eastern_europe"
+      ],
+      "introduce": 14,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 40,
+      "maxcost": 240,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Technology",
+          "equation": "0.02+(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Unemployment",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_eastern_europe"
+      ],
+      "country_tags": [
+        "eastern_europe"
+      ],
+      "balance_note": "tanie, proinnowacyjne"
+    },
+    {
+      "id": "EastEuropeRailModernization",
+      "source": "new",
+      "annex_id": "",
+      "name": "Eastern Europe Rail Modernization Program",
+      "name_pl": "Program Modernizacji Kolei Europy Wschodniej",
+      "description": "EU-cofunded modernization of rail on TEN-T corridors through eastern member states.",
+      "description_pl": "Wspolofinansowana modernizacja kolei na korytarzach TEN-T przez panstwa czlonkowskie.",
+      "department": "TRANSPORT",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "transport_infra",
+      "prereqs": [
+        "_prereq_tag_eastern_europe"
+      ],
+      "introduce": 20,
+      "cancel": 12,
+      "raise": 10,
+      "lower": 8,
+      "mincost": 150,
+      "maxcost": 900,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 6,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "RailUsage",
+          "equation": "0.04+(0.08*x)",
+          "turns": "8"
+        },
+        {
+          "target": "InternationalTrade",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_eastern_europe"
+      ],
+      "country_tags": [
+        "eastern_europe"
+      ],
+      "balance_note": "najdrozsza pozycja fali — duzy zakres"
+    },
+    {
+      "id": "EastEuropeWageConvergenceFund",
+      "source": "new",
+      "annex_id": "",
+      "name": "Eastern Europe Wage Convergence Fund",
+      "name_pl": "Fundusz Konwergencji Plac Europy Wschodniej",
+      "description": "EU fund raising wages and working conditions toward western levels in eastern regions.",
+      "description_pl": "Fundusz UE podnoszacy place i warunki pracy do poziomu zachodniego.",
+      "department": "WELFARE",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "labor_unions",
+      "prereqs": [
+        "_prereq_tag_eastern_europe"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 60,
+      "maxcost": 360,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Wages",
+          "equation": "0.02+(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Equality",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Unemployment",
+          "equation": "0.005+(0.01*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "regionalne",
+        "regionalne_eastern_europe"
+      ],
+      "country_tags": [
+        "eastern_europe"
+      ],
+      "balance_note": "kosztowny, redystrybucyjny"
+    }
+  ]
+}

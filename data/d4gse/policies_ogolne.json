@@ -1,0 +1,1705 @@
+{
+  "schema_version": 1,
+  "tier": "ogolne",
+  "tags": [
+    "ogolne"
+  ],
+  "spec": "2026-12-08-2300-planner-spec-sp2-sp3-k0k4.md sekcja K2",
+  "notes": "Kuratowana lista polityk ogolnych wybranych z BEZ_DECYZJI (workshop-annex.csv). Definicje kopia 1:1 z modow workshopowych (glownie world 3569286199 — modul wlaczony w mod_status.ini). Slidery spoza gry: energynetwork, extrahealthinsur, sexedu, age — definiowane w sliders.csv moda world; przy wylaczeniu world wymagaja przeniesienia definicji sliderow (patrz K4 plan).",
+  "policies": [
+    {
+      "id": "CancerFight",
+      "source": "workshop:world",
+      "annex_id": "CancerFight",
+      "name": "State centers of oncology",
+      "name_pl": "Państwowe ośrodki onkologii",
+      "description": "Neoplastic diseases are one of the greatest problems of modern medicine. Recently, they are taking a really huge toll. A cancer diagnosis is usually seen as a judgment, with the only difference that the patient does not know the date of its execution. The chance of winning the fight against the disease depends on many factors - primarily the stage and type of tumor - and does not always have to be small. In spite of everything, we are afraid of neoplastic changes. Detailed statistics on cancer incidence and mortality due to this type of disease are an issue that few people wonder about. It's time to finally pour money and help our citizens in the fight against cancer. It will not be cheap, but in the long run it will certainly have positive results.",
+      "description_pl": "Choroby nowotworowe stanowią jeden z największych problemów współczesnej medycyny. Ostatnim czasem zbierają naprawdę ogromne żniwo. Diagnoza nowotworu jest zazwyczaj odbierana jako wyrok, z tą tylko różnicą, że pacjent nie zna daty jego wykonania. Szansa na wygranie walki z chorobą zależy od wielu czynników – przede wszystkim od stadium i rodzaju guza – i nie zawsze musi być niewielka. Mimo wszystko zmian nowotworowych boimy się jak ognia. Kwestią, nad którą raczej niewiele osób się zastanawia są szczegółowe statystyki dotyczące zachorowalności na nowotwory oraz śmiertelność w następstwie tego typu chorób. Czas wreszcie sypnąć kasą i pomóc naszym obywatelom w walce z nowotworami. Nie będzie to tanie, ale w perspektywie długotrwałej na pewno przyniesie pozytywne skutki.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "healthcare",
+      "prereqs": [],
+      "introduce": 32,
+      "cancel": 32,
+      "raise": 30,
+      "lower": 28,
+      "mincost": 300,
+      "maxcost": 1333,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 8,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Health",
+          "equation": "0.06+(0.08*x)",
+          "turns": "20"
+        },
+        {
+          "target": "PrivateHealthcare",
+          "equation": "-0.04-(0.08*x)",
+          "turns": ""
+        },
+        {
+          "target": "Socialist",
+          "equation": "+0.02+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Unemployment",
+          "equation": "0.00-(0.10*x)",
+          "turns": ""
+        },
+        {
+          "target": "StateEmployees",
+          "equation": "0.00+(0.10*x)",
+          "turns": ""
+        },
+        {
+          "target": "StateEmployees_freq",
+          "equation": "0.01+(0.10*x)",
+          "turns": ""
+        },
+        {
+          "target": "StateEmployees_income_fixed",
+          "equation": "150+(2000*x)",
+          "turns": ""
+        },
+        {
+          "target": "_global_socialism",
+          "equation": "0.04+(0.052*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Equality",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "_percept_compassion",
+          "equation": "0.01+(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "Lifespan",
+          "equation": "0.05+(0.06*x)",
+          "turns": "22"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "opieka onologiczna; koszty 300-1333 PC, impl 8t — top-end, ale realny program krajowy"
+    },
+    {
+      "id": "HealthExtraInsurance",
+      "source": "workshop:world",
+      "annex_id": "HealthExtraInsurance",
+      "name": "Voluntary health insurance",
+      "name_pl": "Dobrowolne ubezpieczenia zdrowotne",
+      "description": "Sometimes the projected life expectancy is shorter than the waiting time for the test - queues, waiting lists - and when it comes to the doctor it is usually at a critical stage. Therefore, we have a proposal that will ensure that such situations will not occur, the establishments of a public medical facility will gain additional funds, and the equipment will stop idling. Socialists will certainly protest, but the better off will welcome this reform with joy.",
+      "description_pl": "Niekiedy prognozowany czas życia jest krótszy niż czas oczekiwania na badanie – kolejki, listy oczekujących – i kiedy już trafia się do lekarza to zazwyczaj w krytycznym stadium. Dlatego mamy propozycję, która sprawi, że do takich sytuacji nie będzie dochodzić, zakłady publicznej placówki medycznej zyskają dodatkowe środki, a sprzęt przestanie stać bezczynnie. Socjaliści na pewno będą protestować, ale lepiej sytuowani przyjmą tę reformę z radością.",
+      "department": "PUBLICSERVICES",
+      "slider": "extrahealthinsur",
+      "flags": "",
+      "opposites": "",
+      "family": "healthcare",
+      "prereqs": [],
+      "introduce": 32,
+      "cancel": 30,
+      "raise": 21,
+      "lower": 12,
+      "mincost": 0,
+      "maxcost": 0,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 8,
+      "minincome": 200,
+      "maxincome": 380,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Health",
+          "equation": "0.03+(0.15*x)",
+          "turns": "8"
+        },
+        {
+          "target": "Equality",
+          "equation": "-0.2-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Capitalist",
+          "equation": "0.03+(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "Socialist",
+          "equation": "-0.05-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Unemployment",
+          "equation": "0-(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "PrivateHealthcare",
+          "equation": "-0.05-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Lifespan",
+          "equation": "0.02+(0.04*x)",
+          "turns": "20"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "doplata do ubezpieczen; slider extrahealthinsur (world)"
+    },
+    {
+      "id": "SexEducation",
+      "source": "workshop:world",
+      "annex_id": "SexEducation",
+      "name": "Sex education",
+      "name_pl": "Edukacja seksualna",
+      "description": " Sex education - teaching human sexuality, including emotional relationships and responsibilities, human sexual anatomy, sexual activity, sexual reproduction, age of consent, reproductive health, reproductive rights, safe sex, birth control, and sexual abstinence. Catholics and right-wing politicians will pounce on us for promoting pornography. Let them there! We will not convince them that we only want to protect children from sexual abuse, teenagers from unwanted pregnancies, and all from sexually transmitted diseases. We want to teach both genders to respect each other.",
+      "description_pl": "Edukacja seksualna – nauczanie zagadnień związanych z seksualnością człowieka, włączając w to związki i obowiązki emocjonalne, anatomię seksualną człowieka, aktywność seksualną, reprodukcję seksualną, wiek zgody, zdrowie reprodukcyjne, prawa reprodukcyjne, bezpieczny seks, kontrolę urodzeń i abstynencję seksualną. Katolicy i prawicowi tetrycy rzucą się na nas, że promujemy pornografię. Niech im tam! I tak ich nie przekonamy, że zależy nam jedynie na uchronieniu dzieci przed molestowaniem, nastolatek przed niechcianą ciążą, zaś wszystkich przed chorobami przenoszonymi drogą płciową. Przy tym obu płci chcemy nauczyć szacunku dla siebie nawzajem.",
+      "department": "PUBLICSERVICES",
+      "slider": "sexedu",
+      "flags": "",
+      "opposites": "",
+      "family": "education_rd",
+      "prereqs": [],
+      "introduce": 15,
+      "cancel": 20,
+      "raise": 18,
+      "lower": 7,
+      "mincost": 50,
+      "maxcost": 130,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 2,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Conservatives",
+          "equation": "0.08-(0.15*x)",
+          "turns": ""
+        },
+        {
+          "target": "Religious",
+          "equation": "-0.15-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Liberal",
+          "equation": "-0.1+(0.37*x)",
+          "turns": ""
+        },
+        {
+          "target": "Parents",
+          "equation": "0.01+(0.06*x)",
+          "turns": ""
+        },
+        {
+          "target": "Parents_freq",
+          "equation": "0.03+(0.035*x)",
+          "turns": "20"
+        },
+        {
+          "target": "Education",
+          "equation": "+0.01+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "GenderEquality",
+          "equation": "0.01+(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "HIVAIDS",
+          "equation": "-0.01-(0.25*x)",
+          "turns": "26"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "edukacja seksualna; niskie koszty 50-130"
+    },
+    {
+      "id": "StopDiscrimination",
+      "source": "workshop:world",
+      "annex_id": "StopDiscrimination",
+      "name": "Anti-discrimination education",
+      "name_pl": "Edukacja antydyskryminacyjna",
+      "description": "The concept of discrimination is a broad concept. Discrimination is a situation in which a person is treated less favorably than another person in a comparable situation because of their sex, race, ethnic origin, nationality, religion, belief, belief, disability, age or sexual orientation. The most extreme example of discriminatory behavior is bias-motivated violence. That is why anti-discrimination education is needed by schools. According to the definition, anti-discrimination education is “conscious action increasing knowledge, skills and influencing attitudes, which is aimed at preventing discrimination and prejudice-motivated violence and promoting equality and diversity. Anti-discrimination education develops knowledge about the mechanisms of discrimination and exclusion, builds competences to counteract discrimination, develops knowledge about discriminated groups and emancipation movements, strengthens groups and people discriminated against on the basis of inclusion and empowerment ”.",
+      "description_pl": "Pojęcie dyskryminacji jest pojęciem szerokim. Dyskryminacja, to sytuacja, w której człowiek ze względu na płeć, rasę, pochodzenie etniczne, narodowość, religię, wyznanie, światopogląd, niepełnosprawność, wiek lub orientację seksualną,  jest traktowany mniej korzystnie niż byłby traktowany inny człowiek w porównywalnej sytuacji. Najbardziej skrajnym przykładem działań o charakterze dyskryminacyjnym jest przemoc motywowana uprzedzeniami. Dlatego właśnie edukacja antydyskryminacyjna jest potrzebna szkole.  Zgodnie z definicją edukacja antydyskryminacyjna to „świadome działanie podnoszące wiedzę, umiejętności i wpływające na postawy, które ma na celu przeciwdziałanie dyskryminacji i przemocy motywowanej uprzedzeniami oraz wspieranie równości i różnorodności. Edukacja antydyskryminacyjna rozwija wiedzę na temat mechanizmów dyskryminacji i wykluczenia, buduje kompetencje przeciwdziałania dyskryminacji, rozwija wiedzę na temat grup dyskryminowanych oraz ruchów emancypacyjnych, wzmacnia grupy i osoby dyskryminowane na zasadach włączania i upodmiotowienia”.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "justice_rule_of_law",
+      "prereqs": [],
+      "introduce": 25,
+      "cancel": 20,
+      "raise": 23,
+      "lower": 13,
+      "mincost": 35,
+      "maxcost": 120,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 2,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "RacialTension",
+          "equation": "0-(0.03*x)",
+          "turns": "12"
+        },
+        {
+          "target": "Equality",
+          "equation": "0+(0.03*x)",
+          "turns": "12"
+        },
+        {
+          "target": "GenderEquality",
+          "equation": "0+(0.03*x)",
+          "turns": "12"
+        },
+        {
+          "target": "Education",
+          "equation": "0.01+(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "Culture",
+          "equation": "0.01+(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "Liberal",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "_global_liberalism",
+          "equation": "0+(0.05*x)",
+          "turns": "14"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "program antydyskryminacyjny; koszty 35-120"
+    },
+    {
+      "id": "ElderlyOnlineEducation",
+      "source": "workshop:world",
+      "annex_id": "ElderlyOnlineEducation",
+      "name": "Digital education of seniors",
+      "name_pl": "Edukacja cyfrowa seniorów",
+      "description": "An important element of the education of seniors is the dissemination of knowledge related to the operation of technologically advanced devices. The development and pace of introducing modern, innovative technological solutions causes digital exclusion of older people. The consequence of this state of affairs is their deepening social isolation. Preventing the negative effects of digital exclusion is implemented through specialized training courses, mainly in the field of computer use and surfing the Internet. These trainings also concern the operation of other, important in life devices: mobile phones, digital cameras, ATMs, etc. These trainings are tailored to the needs and cognitive abilities of seniors and are conducted by people adequately prepared for contact with seniors. Another measure to prevent digital exclusion is to create opportunities to participate in social life using the Internet. Often, however, the purchase of a computer for many seniors can be too expensive, so it is important that they can have access to it in public places, such as libraries, clubs, cafes. Creating a network of places for seniors with free Internet access will allow them to use the acquired IT skills, establish and maintain interpersonal contacts, and overcome barriers and difficulties related to digital exclusion.",
+      "description_pl": "Istotnym elementem edukacji seniorów jest upowszechnienie wiedzy związanej z obsługą urządzeń zaawansowanych technologicznie. Rozwój i tempo wprowadzania nowoczesnych, innowacyjnych rozwiązań technologicznych powoduje wykluczenie cyfrowe osób starszych. Skutkiem tego stanu rzeczy jest ich pogłębiająca się izolacja społeczna. Zapobieganie negatywnym skutkom wykluczenia cyfrowego realizowane jest poprzez specjalistyczne kursy szkoleniowe, głównie z dziedziny obsługi komputerów i poruszania się w Internecie. Szkolenia te dotyczą również obsługi pozostałych, ważnych w życiu urządzeń: telefonów komórkowych, aparatów cyfrowych, bankomatów itd. Szkolenia te są dostosowane do potrzeb i możliwości poznawczych seniorów i prowadzone są przez osoby odpowiednio przygotowane do kontaktu z seniorami. Innym działaniem zapobiegającym wykluczeniu cyfrowemu jest stworzenie możliwości uczestnictwa w życiu społecznym przy wykorzystaniu sieci internetowej. Często jednak zakup komputera dla wielu seniorów może być zbyt drogi, zatem istotne jest, by mogli oni mieć do niego dostęp w miejscach publicznych, np. w bibliotekach, klubach, kawiarenkach. Stworzenie sieci miejsc dla seniorów z bezpłatnym dostępem do Internetu pozwoli im wykorzystać nabyte umiejętności informatyczne, nawiązywać i utrzymywać kontakty międzyludzkie oraz przełamywać bariery i trudności wiążące się z wykluczeniem cyfrowym.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "education_rd",
+      "prereqs": [],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 12,
+      "lower": 8,
+      "mincost": 60,
+      "maxcost": 200,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 1,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Education",
+          "equation": "0.01+(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "Retired",
+          "equation": "0.01+(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "Technology",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "Equality",
+          "equation": "0.01+(0.01*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "cyfryzacja seniorow; tanio 60-200"
+    },
+    {
+      "id": "InstituteFamilyDemography",
+      "source": "workshop:world",
+      "annex_id": "InstituteFamilyDemography",
+      "name": "Institute of Family and Demography",
+      "name_pl": "Instytut Rodziny i Demografii",
+      "description": " Family and demography are the two things that we commonly consider important in our country, which are crucial for the development and future of the motherland. Therefore, we cannot give sex education back to under-educated teachers, but we have to deal with it ourselves. The institution is supposed to operate away from the current policy on three foundations. The first is the constitution. The provisions of the constitution provide for special care of the state over the family, motherhood, parenthood, as well as parents and children. The second foundation is the persisting belief in the country about the importance of the family for society and the future of our homeland. The third goal is to ensure the demographic security of our country. The Institute will also prepare analyzes, run databases, run a library and conduct educational activities, especially in the field of sex education.",
+      "description_pl": "Rodzina i demografia to są te dwie rzeczy, które powszechnie w naszym kraju uważamy za ważne, które są kluczowe dla rozwoju i przyszłości ojczyzny. Dlatego nie możemy oddać edukacji seksualnej niedouczonym nauczycielom, a sami musimy się tym zająć. Instytucja ma działać w oddaleniu od bieżącej polityki w oparciu o trzy fundamenty. Pierwszy, to konstytucja. Przepisy konstytucji mówią o szczególnej opiece państwa nad rodziną, macierzyństwem, rodzicielstwem, a także rodzicami i dziećmi. Drugim fundamentem jest utrzymujące się w kraju przekonanie o wadze, jaką ma rodzina dla społeczeństwa i przyszłości naszej ojczyzny. Trzecim celem jest zapewnienie bezpieczeństwa demograficznego naszego państwa. Instytut będzie także przygotowywał analizy, prowadził bazy danych, prowadził bibliotekę oraz działalność edukacyjną, zwłaszcza w zakresie edukacji seksualnej. ",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "welfare_social",
+      "prereqs": [],
+      "introduce": 20,
+      "cancel": 28,
+      "raise": 10,
+      "lower": 12,
+      "mincost": 36,
+      "maxcost": 158,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Conservatives",
+          "equation": "0.02+(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "Religious",
+          "equation": "0.01+(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "Liberal",
+          "equation": "-0.01-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Parents",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "Parents_freq",
+          "equation": "0.02+(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "Education",
+          "equation": "0.01+(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "GenderEquality",
+          "equation": "0.01+(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "Population",
+          "equation": "0.01+(0.01*x)",
+          "turns": "20"
+        },
+        {
+          "target": "Unemployment",
+          "equation": "-0.02-(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "StateEmployees",
+          "equation": "0.02+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "StateEmployees_freq",
+          "equation": "0.01+(0.03*x)",
+          "turns": "10"
+        },
+        {
+          "target": "StateEmployees_income_fixed",
+          "equation": "100+(3500*x)",
+          "turns": ""
+        },
+        {
+          "target": "Corruption",
+          "equation": "0.02+(0.06*x)",
+          "turns": "2"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.01+(0.005*x)",
+          "turns": ""
+        },
+        {
+          "target": "HIVAIDS",
+          "equation": "-0.2-(0.05*x)",
+          "turns": "20"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "instytut demografii; 15 efektow — sprawdzic w gate"
+    },
+    {
+      "id": "WaterConservationCampaigns",
+      "source": "workshop:world",
+      "annex_id": "WaterConservationCampaigns",
+      "name": "Water Saving Campaign",
+      "name_pl": "Kampania na rzecz oszczędzania wody",
+      "description": "A water saving campaign encourages citizens to use this resource more wisely. It may include educational programs in schools, media campaigns, or the promotion of water-efficient devices in households. Such efforts reduce waste and raise awareness that every drop counts.",
+      "description_pl": "Kampania na rzecz oszczędzania wody zachęca obywateli do rozsądniejszego korzystania z tego zasobu. Może obejmować akcje edukacyjne w szkołach, kampanie medialne czy promocję urządzeń zużywających mniej wody w gospodarstwach domowych. Dzięki niej zmniejsza się marnotrawstwo, a w społeczeństwie rośnie świadomość, że każda kropla ma znaczenie.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "environment_water",
+      "prereqs": [],
+      "introduce": 6,
+      "cancel": 7,
+      "raise": 4,
+      "lower": 4,
+      "mincost": 15,
+      "maxcost": 80,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 6,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Watershortage",
+          "equation": "-0.12*(x^1.1)-0.02",
+          "turns": "4"
+        },
+        {
+          "target": "Environment",
+          "equation": "0.01+(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.02+(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "Young",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "oszczedzanie wody; bardzo tanie 15-80"
+    },
+    {
+      "id": "HydroelectricPowerPlant",
+      "source": "workshop:world",
+      "annex_id": "HydroelectricPowerPlant",
+      "name": "Hydroelectric network",
+      "name_pl": "Sieć elektrowni wodnych",
+      "description": " Hydroelectric power plants are industrial plants that convert the potential energy of water into electricity. Hydroelectric power plants are the most intensively used source of renewable energy. Hydroelectric power plants are a relatively cheap source of energy and can quickly change the generated power depending on the demand. Their disadvantage is the limited number of locations where they can be built. In addition, the construction of dams for hydroelectric power plants entails the inhibition of the natural course of the river and the creation of retention reservoirs, drastically changing the environment.",
+      "description_pl": "Elektrownie wodne to zakłady przemysłowe zamieniające energię potencjalną wody na elektryczną. Elektrownie wodne są najintensywniej wykorzystywanym źródłem odnawialnej energii. Elektrownie wodne są stosunkowo tanim źródłem energii i mogą szybko zmieniać generowaną moc w zależności od zapotrzebowania. Ich wadą jest ograniczona liczba lokalizacji, w których można je budować. Ponadto budowa zapór dla elektrowni wodnych pociąga za sobą zahamowanie naturalnego biegu rzeki i tworzenie zbiorników retencyjnych, drastycznie zmieniających środowisko.",
+      "department": "ECONOMY",
+      "slider": "energynetwork",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [],
+      "introduce": 30,
+      "cancel": 20,
+      "raise": 28,
+      "lower": 22,
+      "mincost": 200,
+      "maxcost": 500,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 6,
+      "minincome": 80,
+      "maxincome": 230,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "StateEnergy",
+          "equation": "0.04+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "PrivateEnergy",
+          "equation": "0.04+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "EnergyEfficiency",
+          "equation": "0.05+(0.1*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "+0.01-(0.036*x)",
+          "turns": ""
+        },
+        {
+          "target": "Environment",
+          "equation": "+0.01-(0.036*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "Technology",
+          "equation": "0.02+(0.01*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "elektrownia wodna; dochod 80-230; slider energynetwork (world)"
+    },
+    {
+      "id": "WindPowerPlant",
+      "source": "workshop:world",
+      "annex_id": "WindPowerPlant",
+      "name": "Wind farm network",
+      "name_pl": "Sieć elektrowni wiatrowych",
+      "description": "Wind farms are power plants that generate electricity with the help of generators (wind turbines) powered by wind energy. Electricity obtained from wind energy is considered ecologically clean because, apart from energy expenditure related to the construction of such a power plant, the production of energy does not involve the combustion of any fuel. Electricity obtained from wind energy is considered \"ecologically clean\", but it is not completely free from emissions and other environmental impacts. It indirectly contributes to the depletion of resources, causes unusual and difficult to assess environmental impact. Among the factors that may affect human health, the most frequently mentioned are acoustic and optical effects generated by rotating turbines. Wind farms pose a threat to birds and bats flying past them, as the rotor blades cut the air at over 150 km / h. For this reason, wind farms should not be located on the routes of seasonal bird migrations. Wind farms can also affect the local microclimate - larger clusters of windmills can reduce wind speed.",
+      "description_pl": "Elektrownie wiatrowe to elektrownie wytwarzająca energię elektryczną przy pomocy generatorów (turbin wiatrowych) napędzanych energią wiatru. Energia elektryczna uzyskana z energii wiatru jest uznawana za ekologicznie czystą, gdyż, pomijając nakłady energetyczne związane z wybudowaniem takiej elektrowni, wytworzenie energii nie pociąga za sobą spalania żadnego paliwa. Energia elektryczna pozyskiwana z energii wiatru jest uważana za „ekologicznie czystą”, jednak nie jest całkowicie wolna od emisji i pozostałych innych oddziaływań na środowisko. Pośrednio przyczynia się do ubożenia zasobów, powoduje nietypowe i trudne do oceny oddziaływanie na środowisko.  Z czynników mogących wpływać na zdrowie ludzkie najczęściej wymieniane są efekty akustyczne i optyczne generowane przez obracające się turbiny. Farmy wiatrowe zagrażają przelatującym obok nich ptakom i nietoperzom, ponieważ łopaty wirnika tną powietrze z prędkością ponad 150 km/h. Z tego powodu farmy wiatrowe nie powinny być lokalizowane na szlakach sezonowych wędrówek ptaków. Elektrownie wiatrowe mogą również wpływać na lokalny mikroklimat – większe skupiska wiatraków mogą być przyczyną zmniejszenia prędkości wiatru.",
+      "department": "ECONOMY",
+      "slider": "energynetwork",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [],
+      "introduce": 30,
+      "cancel": 18,
+      "raise": 28,
+      "lower": 20,
+      "mincost": 250,
+      "maxcost": 600,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 6,
+      "minincome": 95,
+      "maxincome": 310,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "StateEnergy",
+          "equation": "0.02+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "PrivateEnergy",
+          "equation": "0.02+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "EnergyEfficiency",
+          "equation": "0.02+(0.09*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "+0.02-(0.036*x)",
+          "turns": ""
+        },
+        {
+          "target": "Environment",
+          "equation": "+0.02-(0.036*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "Technology",
+          "equation": "0.01+(0.01*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "farma wiatrowa; dochod 95-310; slider energynetwork (world)"
+    },
+    {
+      "id": "NuclearPowerPlant",
+      "source": "workshop:world",
+      "annex_id": "NuclearPowerPlant",
+      "name": "Nuclear power plant network",
+      "name_pl": "Sieć elektrowni jądrowych",
+      "description": "Nuclear power plants, also known as nuclear power plants, are industrial and energy facilities that generate electricity by using energy from nuclear fission. A nuclear power plant differs from conventional thermal power plants as the source of heat for the production of steam. In conventional power plants, they are usually obtained from the combustion of coal, oil or natural gas. In a nuclear power plant, from uranium or plutonium nuclear fission. The main risk associated with the operation of a nuclear power plant is due to the fact that in a nuclear reactor there are fission products that accumulate there during its operation. They threaten to irradiate humans or other living organisms when they get outside the power plant. Consequently, with the construction of a nuclear power plant, there are great challenges, e.g. in the field of radioactive waste management. However, attention should be paid to the progress made in their management, as well as to the fact that nuclear energy includes in the product price the costs related to waste disposal. In addition, so far standards and guidelines have been developed by international institutions that ensure the safety of both the civilian population and natural areas.",
+      "description_pl": "Elektrownie jądrowe nazywane również elektrowniami atomowymi to obiekty przemysłowo-energetyczne wytwarzające energię elektryczną poprzez wykorzystanie energii pochodzącej z rozszczepienia jąder atomów. Elektrownia jądrowa różni się od cieplnych elektrowni konwencjonalnych źródłem uzyskiwania ciepła potrzebnego do wytworzenia pary wodnej. W elektrowniach konwencjonalnych zwykle pozyskuje się je ze spalania węgla, ropy naftowej lub gazu ziemnego. W elektrowni jądrowej, z reakcji rozszczepienia jąder uranu lub plutonu. Podstawowe zagrożenie związane z użytkowaniem elektrowni jądrowej wynika z faktu, że w reaktorze jądrowym znajdują się produkty rozszczepienia, gromadzące się tam podczas jego pracy. Grożą one napromieniowaniem człowieka, czy innych organizmów żywych, gdy wydostaną się poza elektrownię. Wraz z budową elektrowni jądrowej wiążą się więc duże wyzwania m.in. w zakresie zagospodarowania odpadów radioaktywnych. Jednakże należy zwrócić uwagę na postęp, jaki dokonał się w zakresie ich zagospodarowania, a także na fakt, że energetyka jądrowa wlicza w cenę produktu koszty związane z unieszkodliwieniem odpadów. Ponadto dotychczas zostały opracowane standardy i wytyczne przez międzynarodowe instytucje, które zapewniają bezpieczeństwo zarówno ludności cywilnej, jak i obszarów przyrodniczych.",
+      "department": "ECONOMY",
+      "slider": "energynetwork",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_nuclear_tech"
+      ],
+      "introduce": 36,
+      "cancel": 30,
+      "raise": 32,
+      "lower": 24,
+      "mincost": 630,
+      "maxcost": 2900,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 14,
+      "minincome": 200,
+      "maxincome": 930,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "StateEnergy",
+          "equation": "0.05+(0.06*x)",
+          "turns": ""
+        },
+        {
+          "target": "PrivateEnergy",
+          "equation": "0.05+(0.06*x)",
+          "turns": ""
+        },
+        {
+          "target": "EnergyEfficiency",
+          "equation": "0.05+(0.25*x)",
+          "turns": "3"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "+0.01-(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "Environment",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.02-(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "Technology",
+          "equation": "0.03+(0.04*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "prereq _prereq_nuclear_tech (flaga globalna z misji); koszty 630-2900"
+    },
+    {
+      "id": "RetentionReservoirsNetwork",
+      "source": "workshop:world",
+      "annex_id": "RetentionReservoirsNetwork",
+      "name": "Retention Reservoirs Network",
+      "name_pl": "Sieć zbiorników retencyjnych",
+      "description": "Retention reservoirs play a key role in times of rapid climate change. They store excess water during periods of heavy rainfall for later use in times of drought, while also providing flood protection. This allows for more effective water management, stabilisation of sewage systems, and reduced risk of natural disasters.",
+      "description_pl": "Zbiorniki retencyjne pełnią kluczową rolę w okresie dynamicznych zmian klimatu. Pozwalają gromadzić wodę w czasie intensywnych opadów, by wykorzystać ją w okresach suszy, a jednocześnie chronią przed powodziami. Dzięki temu możliwe jest lepsze zarządzanie zasobami wodnymi, stabilizacja systemu kanalizacyjnego i redukcja ryzyka katastrof naturalnych.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "environment_water",
+      "prereqs": [],
+      "introduce": 14,
+      "cancel": 18,
+      "raise": 10,
+      "lower": 12,
+      "mincost": 200,
+      "maxcost": 800,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 8,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Watershortage",
+          "equation": "-0.24*(x^1.2)-0.04",
+          "turns": "8"
+        },
+        {
+          "target": "Environment",
+          "equation": "0.025+(0.035*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.02+(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "Farmers",
+          "equation": "0.01+(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "Farmers_freq",
+          "equation": "0+(0.02*x)",
+          "turns": "16"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "StateEmployees_freq",
+          "equation": "0+(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "PrivateWater",
+          "equation": "-0.02-(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "StateWater",
+          "equation": "0.02+(0.02*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "retencja; 200-800, impl 8t"
+    },
+    {
+      "id": "WaterTreatmentPlants",
+      "source": "workshop:world",
+      "annex_id": "WaterTreatmentPlants",
+      "name": "Water Treatment Plants",
+      "name_pl": "Stacje uzdatniania wody",
+      "description": "Water treatment plants provide the infrastructure needed to deliver clean and safe drinking water to the population. Using modern technologies, they reduce pollutants, improve environmental quality, and lower the risk of waterborne diseases. Although they require substantial investment and maintenance costs, they deliver long-term health and economic benefits.",
+      "description_pl": "Stacje uzdatniania wody to infrastruktura umożliwiająca zapewnienie społeczeństwu czystej i bezpiecznej wody pitnej. Dzięki nowoczesnym technologiom redukują zanieczyszczenia, poprawiają jakość środowiska i ograniczają ryzyko chorób związanych z wodą. Choć wymagają znacznych nakładów inwestycyjnych i kosztów utrzymania, przynoszą długofalowe korzyści zdrowotne i gospodarcze.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "environment_water",
+      "prereqs": [],
+      "introduce": 18,
+      "cancel": 20,
+      "raise": 14,
+      "lower": 14,
+      "mincost": 150,
+      "maxcost": 600,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 7,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Watershortage",
+          "equation": "-0.16*(x^1.15)-0.03",
+          "turns": "6"
+        },
+        {
+          "target": "Environment",
+          "equation": "0.02+(0.03*x)",
+          "turns": "8"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.01+(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "PublicHealth",
+          "equation": "0.01+(0.03*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Technology",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "PrivateWater",
+          "equation": "-0.02-(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "StateWater",
+          "equation": "0.02+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "Pollution",
+          "equation": "-0.02-(0.03*x)",
+          "turns": "6"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "oczyszczalnie; do sprawdzenia w gate"
+    },
+    {
+      "id": "DrivingAge",
+      "source": "workshop:world",
+      "annex_id": "DrivingAge",
+      "name": "Driving license",
+      "name_pl": "Prawo jazdy",
+      "description": " These regulations define the minimum age at which a person can obtain a driving license entitling him to legally drive a motor vehicle on public roads in our country. A lower driving age compared to most countries will certainly increase our country's driver population and demand for cars, but it will also lead some parents to fear that their children are not ready to deal with the dangers on the road. On the other hand, the overstated age of obtaining a driving license will irritate young people.",
+      "description_pl": "Te przepisy określają minimalny wiek, w którym dana osoba może uzyskać prawo jazdy uprawniające do legalnego prowadzenia pojazdów silnikowych na drogach publicznych w naszym kraju. Niższy wiek uprawniający do prowadzenia pojazdu w porównaniu z większością krajów z pewnością zwiększy populację kierowców w naszym kraju i popyt na samochody, ale będzie również prowadzić do obaw niektórych rodziców, że ich dzieci nie są gotowi do radzenia sobie z niebezpieczeństwami na drodze. Natomiast zawyżony wiek otrzymania prawa jazdy doprowadzi do irytacji młodych ludzi. ",
+      "department": "TRANSPORT",
+      "slider": "age",
+      "flags": "UNCANCELLABLE",
+      "opposites": "",
+      "family": "transport_infra",
+      "prereqs": [],
+      "introduce": 12,
+      "cancel": 28,
+      "raise": 16,
+      "lower": 30,
+      "mincost": 0,
+      "maxcost": 0,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 1,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Motorist_freq",
+          "equation": "0.12-(0.24*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Young",
+          "equation": "0.21-(0.42*x)",
+          "turns": ""
+        },
+        {
+          "target": "Parents",
+          "equation": "-0.11+(0.22*x)",
+          "turns": ""
+        },
+        {
+          "target": "CarUsage",
+          "equation": "0.12-(0.24*x)",
+          "turns": "4"
+        },
+        {
+          "target": "WorkerProductivity",
+          "equation": "0.04-(0.08*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "wiek kierowcy; slider age (world), UNCANCELLABLE"
+    },
+    {
+      "id": "CivilPartnerships",
+      "source": "workshop:world",
+      "annex_id": "CivilPartnerships",
+      "name": "Civil partnerships",
+      "name_pl": "Związki partnerskie",
+      "description": "Civil partnerships are the legal recognition of a lasting relationship between two people, regardless of gender. Their introduction grants access to fundamental rights, such as inheritance, access to a partner's medical information, and joint settlements. Although they are not formal marriages, they represent an important step towards equality and the protection of private life.",
+      "description_pl": "Związki partnerskie to prawne uznanie trwałych relacji między dwiema osobami, bez względu na ich płeć. Wprowadzenie takiego rozwiązania daje dostęp do podstawowych praw – jak dziedziczenie, dostęp do informacji medycznej partnera czy wspólne rozliczenia. Choć nie są to formalne małżeństwa, stanowią ważny krok w stronę równości i ochrony życia prywatnego.",
+      "department": "LAWANDORDER",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "justice_rule_of_law",
+      "prereqs": [],
+      "introduce": 21,
+      "cancel": 26,
+      "raise": 9,
+      "lower": 9,
+      "mincost": 0,
+      "maxcost": 0,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 2,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "GenderEquality",
+          "equation": "+0.02+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Liberal",
+          "equation": "0.05+(0.15*x)",
+          "turns": ""
+        },
+        {
+          "target": "Conservatives",
+          "equation": "-0.02-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Religious",
+          "equation": "-0.03-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Young",
+          "equation": "0.02+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "_global_liberalism",
+          "equation": "0.01+(0.02*x)",
+          "turns": "9"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "zwiazki partnerskie; bez kosztow PC"
+    },
+    {
+      "id": "AnimalWelfareLaw",
+      "source": "workshop:world",
+      "annex_id": "AnimalWelfareLaw",
+      "name": "Animal Welfare Law",
+      "name_pl": "Prawa zwierząt",
+      "description": "The law prohibits keeping pets in cramped cages, kennels, or on chains, as well as the use of violence against them. It introduces minimum standards of animal care and penalties for abuse. The policy aims to improve animal welfare, gaining support from human rights advocates and environmentalists, but facing criticism from some farmers and those who see it as excessive state interference.",
+      "description_pl": "Ustawa zakazuje trzymania zwierząt domowych w zbyt ciasnych klatkach, kojcach i na łańcuchach, a także stosowania przemocy wobec nich. Wprowadza minimalne standardy opieki nad zwierzętami oraz kary za znęcanie się. Rozwiązanie to ma na celu poprawę dobrostanu zwierząt, budzi poparcie obrońców praw człowieka i środowiska, choć krytykowane bywa przez część rolników i osoby widzące w nim nadmierną ingerencję państwa.",
+      "department": "LAWANDORDER",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "environment_water",
+      "prereqs": [],
+      "introduce": 20,
+      "cancel": 14,
+      "raise": 12,
+      "lower": 10,
+      "mincost": 5,
+      "maxcost": 25,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Liberal",
+          "equation": "0.05+(0.12*x)",
+          "turns": ""
+        },
+        {
+          "target": "Socialist",
+          "equation": "0.03+(0.08*x)",
+          "turns": ""
+        },
+        {
+          "target": "Conservatives",
+          "equation": "0.02+(0.06*x)",
+          "turns": ""
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.04+(0.10*x)",
+          "turns": ""
+        },
+        {
+          "target": "Farmers",
+          "equation": "-0.08*(x^1.2)",
+          "turns": ""
+        },
+        {
+          "target": "Capitalist",
+          "equation": "-0.05*(x^1.2)",
+          "turns": ""
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "dobrostan zwierzat; maly koszt 5-25"
+    },
+    {
+      "id": "AgeofMajority",
+      "source": "workshop:world",
+      "annex_id": "AgeofMajority",
+      "name": "Majority",
+      "name_pl": "Pełnoletność",
+      "description": "Age of majority - legal status of a natural person defined by the provisions of civil law, usually obtained after reaching a certain age. Reaching the age of majority is usually associated with the achievement of full legal capacity and the ability to be the subject of rights and obligations.",
+      "description_pl": "Pełnoletniość – określony przepisami prawa cywilnego status prawny osoby fizycznej, uzyskiwany zwykle po osiągnięciu określonego wieku. Osiągnięcie pełnoletniości wiąże się zazwyczaj z osiągnięciem pełnej zdolności do czynności prawnych oraz możności bycia podmiotem praw i obowiązków.",
+      "department": "LAWANDORDER",
+      "slider": "age",
+      "flags": "UNCANCELLABLE",
+      "opposites": "",
+      "family": "justice_rule_of_law",
+      "prereqs": [],
+      "introduce": 12,
+      "cancel": 20,
+      "raise": 12,
+      "lower": 26,
+      "mincost": 0,
+      "maxcost": 0,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 1,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Young",
+          "equation": "0.17-(0.34*x)",
+          "turns": ""
+        },
+        {
+          "target": "Parents",
+          "equation": "-0.11+(0.22*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "wiek pelnoletnosci; slider age (world), UNCANCELLABLE"
+    },
+    {
+      "id": "WidowPension",
+      "source": "workshop:world",
+      "annex_id": "WidowPension",
+      "name": "Widow's pension",
+      "name_pl": "Renta wdowia",
+      "description": "A widow's or widower's pension provides additional support for those who have lost a spouse. Instead of losing a large portion of their benefits, widows and widowers can receive a portion of their deceased partner's pension in addition to their own. This is a costly solution, but it improves the living conditions of the oldest and poorest citizens.",
+      "description_pl": "Renta wdowia to dodatkowe wsparcie dla osób, które straciły współmałżonka. Zamiast utraty dużej części świadczeń, wdowy i wdowcy mogą otrzymywać część emerytury zmarłego partnera jako dodatek do własnej. Jest to kosztowne rozwiązanie, ale poprawia warunki życia najstarszych i najbiedniejszych obywateli.",
+      "department": "WELFARE",
+      "slider": "widowpension",
+      "flags": "",
+      "opposites": "",
+      "family": "welfare_social",
+      "prereqs": [],
+      "introduce": 12,
+      "cancel": 12,
+      "raise": 8,
+      "lower": 10,
+      "mincost": 120,
+      "maxcost": 1200,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 1,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Retired",
+          "equation": "0.04+(0.25*x)",
+          "turns": ""
+        },
+        {
+          "target": "Poor",
+          "equation": "0.01+(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Socialist",
+          "equation": "0.01+(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "Capitalist",
+          "equation": "-0.01-(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "MiddleIncome",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "Unemployment",
+          "equation": "-0.01-(0.01*x)",
+          "turns": ""
+        },
+        {
+          "target": "Equality",
+          "equation": "0.01+(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.01*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "renta wdowia; welfare"
+    },
+    {
+      "id": "WaterTax",
+      "source": "workshop:world",
+      "annex_id": "WaterTax",
+      "name": "Rain tax",
+      "name_pl": "Podatek od deszczu",
+      "description": "Rain tax, rain tax and concrete are the names of the new tax that property owners have to pay. The new tax will affect property owners who have a high rate of land development. Our state wants the taxpayer to compensate him for the fight against drought and lower and lower water levels. The rain tax is to encourage people to implement ecological solutions in their bypasses: planting trees, shrubs or sowing grass. All these activities will contribute to increasing water retention and prevent flooding. A plot of land without trees and grass is a loss of valuable water, both rainfall and snowmelt, which flows into the sewage system.",
+      "description_pl": "Podatek od deszczu, opłata deszczowa, czy betonoza to nazwy nowej opłaty podatkowej, którą właściciele nieruchomości muszą zapłacić. Nowy podatek dotknie tych właścicieli posesji, którzy mają wysoki wskaźnik zabudowy terenu.  Nasze państwo chce, żeby podatnik zrekompensował mu walkę z suszą i coraz niższym poziomem wód. Podatek deszczowy ma zachęcić, aby w swoich obejściach wdrażać rozwiązania ekologiczne: sadzenie drzew, krzewów czy sianie trawy. Wszystkie te działania przyczynią się do zwiększenia retencji wody i zapobiegną podtopieniom.  Działka bez drzew i trawy to utrata cennej wody, zarówno opadowej jak i roztopowej, która spływa do kanalizacji. ",
+      "department": "TAX",
+      "slider": "tax",
+      "flags": "",
+      "opposites": "",
+      "family": "fiscal_tax",
+      "prereqs": [],
+      "introduce": 10,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 8,
+      "mincost": 0,
+      "maxcost": 0,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 1,
+      "minincome": 0,
+      "maxincome": 354,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Equality",
+          "equation": "-0.01-(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "Wealthy",
+          "equation": "-0.02-(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "MiddleIncome",
+          "equation": "-0.02-(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.02+(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "Environment",
+          "equation": "0.01+(0.01*x)",
+          "turns": "12"
+        },
+        {
+          "target": "Watershortage",
+          "equation": "-0.01-(0.01*x)",
+          "turns": "12"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.01*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "podatek od wody; slider tax, dochod do 354"
+    },
+    {
+      "id": "ComputerGamesTax",
+      "source": "workshop:world",
+      "annex_id": "ComputerGamesTax",
+      "name": "Tax on the sale of virtual items from computer games",
+      "name_pl": "Podatek od sprzedaży wirtualnych przedmiotów z gier komputerowych",
+      "description": "Computer games are becoming more and more popular. Moreover, they are a powerful source of income in themselves. You can trade in games. And in our opinion, acquiring, selling and buying all \"items\" when it is organized and continuous, becomes a source of regular income and should be considered business related. Therefore, income derived from this should be immediately and absolutely taxed. The goods subject to this tax will therefore be improved tools, swords, armor, animals, lands to be developed, crystals, coins, etc., that is, items that make the gameplay easier for players and make it more enjoyable. Such goods come directly from the taxpayer. As an entrepreneur, he is its source, and the goods, at the time of sale, are created by him with the use of generally available programs and programming knowledge and transferred automatically to the customer who bought it. Often, the sale of goods takes place via its website. Of course, this tax will divide society - the capitalists will not be satisfied. Youth or liberals who want broad freedom as well. Conservatives and parents, on the other hand, will surely be pleased.",
+      "description_pl": "Gry komputerowe stają się coraz bardziej popularne. Co więcej same w sobie stanowią potężne źródło dochodu. W grach bowiem można handlować. Zaś naszym zdaniem zdobywanie, sprzedawanie i kupowanie wszelkich „itemów” w chwili kiedy ma charakter zorganizowany i ciągły, staje się źródłem regularnych dochodów i powinno być uznane za związane z działalnością gospodarczą. Zatem przychody uzyskiwane z tego tytułu należy natychmiast i bezwzględnie opodatkować. Towarem obłożonym tym podatkiem będą zatem ulepszone narzędzia, miecze, zbroje, zwierzęta, ziemie do zagospodarowania, kryształy, monety itp., czyli przedmioty ułatwiające graczom rozgrywkę i umilające ją. Towar taki pochodzi bowiem bezpośrednio od podatnika. Jako przedsiębiorca jest jego źródłem, zaś towar, w momencie sprzedaży, jest tworzony przez niego przy pomocy ogólnodostępnych programów oraz wiedzy programistycznej i przekazywany automatycznie klientowi, który go kupił. Często też sprzedaż towaru odbywa się za pośrednictwem jego strony internetowej. Oczywiście podatek ten podzieli społeczeństwo – kapitaliści nie będą zadowoleni. Młodzież, czy liberałowie chcący szerokiej wolności również. Natomiast konserwatyści i rodzice zapewne ucieszą się. ",
+      "department": "TAX",
+      "slider": "tax",
+      "flags": "",
+      "opposites": "",
+      "family": "digital_govtech",
+      "prereqs": [],
+      "introduce": 8,
+      "cancel": 10,
+      "raise": 7,
+      "lower": 7,
+      "mincost": 0,
+      "maxcost": 0,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 1,
+      "minincome": 0,
+      "maxincome": 2245,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "Capitalist",
+          "equation": "-0.02-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Conservatives",
+          "equation": "0.03+(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "Liberal",
+          "equation": "-0.02-(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "Equality",
+          "equation": "-0.02-(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "Young",
+          "equation": "-0.05-(0.063*x)",
+          "turns": ""
+        },
+        {
+          "target": "Parents",
+          "equation": "0.05+(0.046*x)",
+          "turns": ""
+        },
+        {
+          "target": "Technology",
+          "equation": "-0.03-(0.03*x)",
+          "turns": ""
+        },
+        {
+          "target": "TechnologicalAdvantage",
+          "equation": "-0.00-(0.08*x)",
+          "turns": "8"
+        },
+        {
+          "target": "TechnologyBackwater",
+          "equation": "0.01+(0.05*x)",
+          "turns": "8"
+        },
+        {
+          "target": "PrivateTelecoms",
+          "equation": "-0.02-(0.03*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "podatek od gier; slider tax, dochod do 2245 (wysoki — gate)"
+    },
+    {
+      "id": "InternetEarnings",
+      "source": "workshop:world",
+      "annex_id": "InternetEarnings",
+      "name": "Tax on earnings on the Internet",
+      "name_pl": "Podatek od zarobku w Internecie",
+      "description": "Administering blogs, vlogs, social media accounts, websites, being a YouTuber, or running other Internet activities is increasingly becoming a source of large earnings, mainly among young people. However, they must remember that in most cases the profit should be shared with the state. The income opportunities for such people are really wide. They may, for example, receive remuneration for displaying advertisements on films, broadly understood cooperation with given brands or they may receive free-of-charge products for review. This, of course, is only an excerpt from the entire catalog of profit opportunities for Internet creators. For this reason, the correct term for the so-called Internet revenue streams in many situations is quite a challenge. Often, Internet creators obtain income not only from sources in our country, but, for example, receive payments from abroad as a result of participation in foreign projects. In such a situation, it most often becomes necessary to refer to local tax law regulations and to agreements on the avoidance of double taxation concluded between given countries. Therefore, the method of settling a given income from online activity is not a simple and easy matter. Therefore, we have reached out to this part of our community and we impose a single tax so as not to get lost in the complex tax system. Of course, it will not release earning Internet users from other taxes ...",
+      "description_pl": "Administrowanie blogów, vlogów, kont w mediach społecznościowych, serwisach internetowych, bycie youtuberem, bądź prowadzenie innej działalności internetowej coraz częściej staje się źródłem dużych zarobków, głównie wśród młodych ludzi. Muszą oni jednak pamiętać, że w większości przypadków zyskiem należy podzielić się z państwem. Możliwości zarobku dla takich osób są naprawdę szerokie. Mogą oni przykładowo otrzymywać wynagrodzenie za wyświetlanie reklam przy filmach, szeroko rozumianą współpracę z danymi markami albo mogą nieodpłatnie otrzymywać produkty do recenzowania. To oczywiście tylko wycinek z całego katalogu możliwości zarobkowych twórców internetowych. Z tego powodu, właściwe określenie tzw. źródła przychodów internetowych w wielu sytuacjach jest nie lada wyzwaniem. Często twórcy internetowi uzyskują przychody nie tylko ze źródeł w naszym kraju, ale np. otrzymują wypłaty zza granicy wskutek udziału w zagranicznych projektach. W takiej sytuacji, najczęściej konieczne staje się odniesienie do lokalnych uregulowań prawa podatkowego oraz do zawartych między danymi krajami umów o unikaniu podwójnego opodatkowania. Dlatego sposób rozliczenia danego przychodu z działalności w internecie nie jest sprawą prostą i łatwą. W związku z tym wyszliśmy naprzeciw tej części naszej społeczności i nakładamy jednolity podatek, tak by nie pogubić się w zawiłym systemie podatkowym. Oczywiście nie zwolni do zarabiających internautów od innych podatków… ",
+      "department": "TAX",
+      "slider": "tax",
+      "flags": "MULTIPLYINCOME",
+      "opposites": "",
+      "family": "digital_govtech",
+      "prereqs": [],
+      "introduce": 16,
+      "cancel": 20,
+      "raise": 14,
+      "lower": 16,
+      "mincost": 0,
+      "maxcost": 0,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 1,
+      "minincome": 50,
+      "maxincome": 1300,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "GDP,0.5+(0.5*x);TaxEvasion,1.0-(0.2*x)",
+      "effects": [
+        {
+          "target": "SelfEmployed",
+          "equation": "-0.00-(0.16*x)",
+          "turns": ""
+        },
+        {
+          "target": "SelfEmployed_income",
+          "equation": "-0.00-(0.08*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Young",
+          "equation": "-0.00-(0.15*x)",
+          "turns": ""
+        },
+        {
+          "target": "Technology",
+          "equation": "-0.00-(0.33*x)",
+          "turns": "8"
+        },
+        {
+          "target": "InternetCurrencyAdoption",
+          "equation": "-0.00-(0.23*x)",
+          "turns": "8"
+        },
+        {
+          "target": "TechnologicalAdvantage",
+          "equation": "-0.00-(0.08*x)",
+          "turns": "8"
+        },
+        {
+          "target": "TechnologyBackwater",
+          "equation": "-0.00-(0.05*x)",
+          "turns": "8"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.00-(0.05*x)",
+          "turns": "2"
+        },
+        {
+          "target": "PrivateTelecoms",
+          "equation": "-0.02-(0.02*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "opodatkowanie przychodow internetowych; MULTIPLYINCOME"
+    },
+    {
+      "id": "ImmigrationTax",
+      "source": "workshop:world",
+      "annex_id": "ImmigrationTax",
+      "name": "Taxation of immigrants",
+      "name_pl": "Opodatkowanie imigrantów",
+      "description": "Immigration policy is one of the most difficult socio-political issues. It is always dividing society: some want looser rules, some want tighter rules, and most just want a system that makes sense. The changes we are proposing are certainly a controversial policy, as they involve imposing an additional income tax on immigrants until they complete the naturalization process. On the one hand, it would surely provide our government with more income (although we do not expect mountains of gold here) and could be a compromise for a looser immigration policy, on the other hand, some would find it unfair to impose a tax on those who will come to our country after much hardship and wandering by learning to fit into a new society - our society. It may also be a solution that was missing a few years ago, where immigrants were invited, offering a large social welfare service practically for free at the start, which only generated more and more immigration - while imposing a tax on immigrants, it will force those who really want to live among us to take up work. After all, whoever does not pay the tax will face immediate deportation.",
+      "description_pl": "Polityka imigracyjna jest jedną z trudniejszych kwestii społeczno-politycznych. Zawsze dzieli społeczeństwo: jedni chcą luźniejszych przepisów, inni bardziej zaostrzonych, zaś większość po prostu chce systemu, który ma sens. Proponowane przez nas zmiany są na pewno polityką kontrowersyjną, gdyż  wiążą się z nałożeniem dodatkowego podatku od dochodów na imigrantów, dopóki ci nie zakończą procesu naturalizacji. Z jednej strony z pewnością zapewniłoby to naszemu rządowi większe dochody (chociaż nie oczekujmy tu gór złota) i mogłoby być kompromisem dla luźniejszej polityki imigracyjnej, z drugiej strony część  uznałaby za niesprawiedliwe nakładanie podatku dla tych, którzy po wielu trudach i tułaczce zawitają w naszym kraju ucząc się wpasowania w nowe społeczeństwo – nasze społeczeństwo. Może to też być rozwiązanie, którego zabrakło kilka lat temu gdzie zapraszano imigrantów oferując na starcie duży socjal praktycznie za darmo, co tylko generowało coraz większą imigrację – natomiast nakładając podatek na imigrantów, zmusi to tych, którym faktycznie zależy na mieszkaniu pośród nas, do podjęcia pracy. Bo przecież kto nie zapłaci podatku, temu będzie grozić natychmiastowa deportacja.",
+      "department": "TAX",
+      "slider": "tax",
+      "flags": "MULTIPLYINCOME",
+      "opposites": "",
+      "family": "migration_borders",
+      "prereqs": [],
+      "introduce": 29,
+      "cancel": 9,
+      "raise": 22,
+      "lower": 7,
+      "mincost": 0,
+      "maxcost": 0,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 1,
+      "minincome": 1,
+      "maxincome": 1225,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "Immigration,0+(1.0*x)",
+      "effects": [
+        {
+          "target": "Immigration",
+          "equation": "-0.1-(0.07*x)",
+          "turns": ""
+        },
+        {
+          "target": "Liberal",
+          "equation": "-0.03-(0.13*x)",
+          "turns": ""
+        },
+        {
+          "target": "Conservatives",
+          "equation": "0.05+(0.14*x)",
+          "turns": ""
+        },
+        {
+          "target": "EthnicMinorities",
+          "equation": "-0.06-(0.15*x)",
+          "turns": ""
+        },
+        {
+          "target": "RacialTension",
+          "equation": "0.06+(0.065*x)",
+          "turns": ""
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "-0.03-(0.06*x)",
+          "turns": ""
+        },
+        {
+          "target": "Charity",
+          "equation": "-0.02-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "GDP",
+          "equation": "0.00-(0.01*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "oplaty migracyjne; RacialTension+ — swiadoma cena"
+    },
+    {
+      "id": "RefugeeCamps",
+      "source": "workshop:world",
+      "annex_id": "RefugeeCamps",
+      "name": "Refugee camps",
+      "name_pl": "Obozy dla uchodźców",
+      "description": " The situation with refugees is very difficult. Instead of separating oneself from them and expelling them from our country, they should be helped. We may not have much, but we certainly have enough to share it. Let us try to open our hearts to the woes of the strangers. Let us show our national hospitality. So let's build camps for refugees. Staying in them will allow us to assess who has what intentions, who is a potential terrorist, and who really wants to join our society. Over time, we will transform the camps into fenced housing estates, and even later new, large cities will emerge from them, which will have an efficient impact on our economy.",
+      "description_pl": "Sytuacja z uchodźcami jest bardzo trudna. Zamiast odgradzać się od nich i wydalać z naszego kraju należy nieść im pomoc. Nie mamy może wiele, ale na pewno dość, by się tym podzielić. Postarajmy się otworzyć serca na niedolę przybyszów. Okażmy naszą narodową gościnę. Wybudujmy więc dla uchodźców obozy. Pobyt w nich pozwoli nam ocenić, kto ma jakie intencje, kto jest potencjalnym terrorystą, a kto realnie chce włączyć się nasze społeczeństwo. Z czasem obozy przekształcimy w ogrodzone osiedla, a jeszcze później powstaną z nich nowe, duże miasta, które wydajnie wpłyną na naszą gospodarkę. ",
+      "department": "FOREIGNPOLICY",
+      "slider": "refugeecamps",
+      "flags": "",
+      "opposites": "",
+      "family": "migration_borders",
+      "prereqs": [],
+      "introduce": 32,
+      "cancel": 26,
+      "raise": 28,
+      "lower": 13,
+      "mincost": 180,
+      "maxcost": 1400,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Patriot",
+          "equation": "-0.05-(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "Conservatives",
+          "equation": "-0.03-(0.05*x)",
+          "turns": ""
+        },
+        {
+          "target": "Liberal",
+          "equation": "0.05+(0.07*x)",
+          "turns": ""
+        },
+        {
+          "target": "Socialist",
+          "equation": "0.05+(0.07*x)",
+          "turns": ""
+        },
+        {
+          "target": "Population",
+          "equation": "+0.02+(0.02*x)",
+          "turns": "12"
+        },
+        {
+          "target": "Immigration",
+          "equation": "0.02+(0.2*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ImmigrationDemand",
+          "equation": "0.04+(0.2*x)",
+          "turns": ""
+        },
+        {
+          "target": "RacialTension",
+          "equation": "0.02+(0.09*x)",
+          "turns": "4"
+        },
+        {
+          "target": "EthnicMinorities",
+          "equation": "0.01+(0.09*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.05+(0.25*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Charity",
+          "equation": "0.02+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "Ghettos",
+          "equation": "0.03+(0.03*x)",
+          "turns": "10"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "obozy dla uchodzcow; FOREIGNPOLICY"
+    },
+    {
+      "id": "BanFossilFuels",
+      "source": "workshop:world",
+      "annex_id": "BanFossilFuels",
+      "name": "Ban on fossil fuels",
+      "name_pl": "Zakaz paliw kopalnych",
+      "description": "Decommissioning the use of fossil fuels is a process of phasing out the use of fossil fuels, including closing or preventing the construction of new power plants using these fuels or eliminating fossil fuels from transport, as well as increasing energy efficiency and increasing use of renewable energy sources to replace non-renewable energy sources. The goal of moving away from fossil fuels is to reduce the negative externalities that are caused by the use of non-renewable energy resources. The direct negative effect of the use of fossil fuels is, inter alia, air pollution, and the indirect negative impact is, for example, accidents in mines or mining disasters that take place during their extraction. The burning of fossil fuels also contributes to climate change, which is due to the emission of greenhouse gases.",
+      "description_pl": "Wycofywanie się z użycia paliw kopalnych to proces stopniowego wycofywania się z korzystania z paliw kopalnych, poprzez m.in. zamykanie lub zapobieganie budowie nowych elektrowni na te paliwa czy eliminowanie paliw kopalnych z transportu, a także podnoszenie efektywności energetycznej i  rosnące wykorzystanie odnawialnych źródeł energii w celu zastąpienia nieodnawialnych źródeł energii. Celem odchodzenia od paliw kopalnych jest ograniczenie negatywnych efektów zewnętrznych, które powoduje korzystanie z nieodnawialnych surowców energetycznych. Bezpośrednim negatywnym skutkiem stosowania paliw kopalnych jest m.in. zanieczyszczenie powietrza, a pośredni negatywny wpływ to np. wypadki w kopalniach czy katastrofy górnicze, które mają miejsce podczas ich pozyskiwania. Spalanie paliw kopalnych przyczynia się także do zmian klimatu, co wynika z emisji gazów cieplarnianych.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "OilDrillingSubsidy",
+      "family": "energy_climate",
+      "prereqs": [],
+      "introduce": 32,
+      "cancel": 20,
+      "raise": 26,
+      "lower": 10,
+      "mincost": 0,
+      "maxcost": 0,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Environmentalist",
+          "equation": "0.15+(0.13*x)",
+          "turns": ""
+        },
+        {
+          "target": "Capitalist",
+          "equation": "-0.09-(0.12*x)",
+          "turns": ""
+        },
+        {
+          "target": "CO2Emissions",
+          "equation": "-0.08-(0.24*x)",
+          "turns": "5"
+        },
+        {
+          "target": "BusinessConfidence",
+          "equation": "-0.1-(0.025*x)",
+          "turns": ""
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.06*x)",
+          "turns": "5"
+        },
+        {
+          "target": "OilDemand",
+          "equation": "-0.02-(0.9*x)",
+          "turns": "5"
+        },
+        {
+          "target": "OilPrice",
+          "equation": "0.24+(0.14*x)",
+          "turns": ""
+        },
+        {
+          "target": "CoalMining",
+          "equation": "0.04+(0.1*x)",
+          "turns": ""
+        },
+        {
+          "target": "Environment",
+          "equation": "0.14+(0.11*x)",
+          "turns": "5"
+        },
+        {
+          "target": "AsthmaEpidemic",
+          "equation": "-0.14-(0.14*x)",
+          "turns": "5"
+        },
+        {
+          "target": "EnergyEfficiency",
+          "equation": "-0.03-(0.085*x)",
+          "turns": "5"
+        },
+        {
+          "target": "Unemployment",
+          "equation": "0.08+(0.05*x)",
+          "turns": "5"
+        }
+      ],
+      "tags": [
+        "ogolne"
+      ],
+      "balance_note": "zakaz paliw kopalnych; 12 efektow — gate"
+    }
+  ]
+}

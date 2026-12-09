@@ -1,0 +1,921 @@
+{
+  "schema_version": 1,
+  "tier": "krajowe",
+  "tags": [
+    "krajowe"
+  ],
+  "spec": "2026-12-08-2300-planner-spec-sp2-sp3-k0k4.md sekcja K3 (P3)",
+  "notes": "Nowe polityki krajowe (10-15). country = klucz kanoniczny z country_presets.json; tag krajowe_<cc> dodany do presets. prereq _prereq_country_<cc> wymaga klucza w prereqs.txt gry + generacji misji (K4). Kraje bez wpisu w presets (china, southkorea) swiadomie pominięte.",
+  "policies": [
+    {
+      "id": "EasternShieldModernization",
+      "source": "new",
+      "annex_id": "",
+      "name": "Eastern Shield Modernization",
+      "name_pl": "Modernizacja Tarczy Wschodniej",
+      "description": "Deep modernization of Poland's eastern flank air defense, border surveillance and ammunition stockpiles.",
+      "description_pl": "Gleboka modernizacja wschodniej flanki: obrona powietrzna, monitoring granic i zapasy amunicji.",
+      "department": "FOREIGNPOLICY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "defense_security",
+      "prereqs": [
+        "_prereq_country_poland"
+      ],
+      "introduce": 20,
+      "cancel": 12,
+      "raise": 10,
+      "lower": 8,
+      "mincost": 120,
+      "maxcost": 800,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Stability",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Patriot",
+          "equation": "0.02+(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_poland"
+      ],
+      "country_tags": [
+        "krajowe_poland"
+      ],
+      "country": "poland",
+      "balance_note": "flankowa polityka obronna PL"
+    },
+    {
+      "id": "VistulaSmartRegion",
+      "source": "new",
+      "annex_id": "",
+      "name": "Vistula Smart Region Initiative",
+      "name_pl": "Inicjatywa Inteligentnego Regionu Wisły",
+      "description": "National program of smart-city sensors, flood AI forecasting and digital public services for Vistula basin cities.",
+      "description_pl": "Krajowy program sensorow, prognoz AI przeciwpowodziowych i e-uslug dla miast dorzecza Wisly.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "digital_govtech",
+      "prereqs": [
+        "_prereq_country_poland"
+      ],
+      "introduce": 14,
+      "cancel": 8,
+      "raise": 6,
+      "lower": 4,
+      "mincost": 50,
+      "maxcost": 300,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 3,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Technology",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Bureaucracy",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.005+(0.015*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_poland"
+      ],
+      "country_tags": [
+        "krajowe_poland"
+      ],
+      "country": "poland",
+      "balance_note": "druga pozycja PL — cywilna"
+    },
+    {
+      "id": "CoalPhaseOutAcceleration",
+      "source": "new",
+      "annex_id": "",
+      "name": "Accelerated Coal Phase-Out",
+      "name_pl": "Przyspieszone Wycofanie Wegla",
+      "description": "Legally binding schedule to retire lignite plants early with just-transition funding for affected regions.",
+      "description_pl": "Wiazacy harmonogram wczesnego zamkniecia elektrowni wegla z funduszem sprawiedliwej transformacji.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_country_germany"
+      ],
+      "introduce": 22,
+      "cancel": 14,
+      "raise": 10,
+      "lower": 8,
+      "mincost": 150,
+      "maxcost": 900,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 6,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "CO2Emissions",
+          "equation": "-0.03-(0.06*x)",
+          "turns": "8"
+        },
+        {
+          "target": "Unemployment",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.02+(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.015-(0.03*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Stability",
+          "equation": "-0.005-(0.01*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_germany"
+      ],
+      "country_tags": [
+        "krajowe_germany"
+      ],
+      "country": "germany",
+      "balance_note": "kosztowna transformacja — swiadome plusy/minusy"
+    },
+    {
+      "id": "Industry4SkillsCompact",
+      "source": "new",
+      "annex_id": "",
+      "name": "Industry 4.0 Skills Compact",
+      "name_pl": "Pakt Umiejetnosci Przemyslu 4.0",
+      "description": "National pact with industry and unions for vocational retraining in automation, AI and green tech.",
+      "description_pl": "Krajowy pakt z przemyslem i zwiazkami: przekwalifikowanie w automatyzacji, AI i OZE.",
+      "department": "PUBLICSERVICES",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "education_rd",
+      "prereqs": [
+        "_prereq_country_germany"
+      ],
+      "introduce": 16,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 60,
+      "maxcost": 350,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Education",
+          "equation": "0.02+(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "WorkerProductivity",
+          "equation": "0.02+(0.03*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Unemployment",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_germany"
+      ],
+      "country_tags": [
+        "krajowe_germany"
+      ],
+      "country": "germany",
+      "balance_note": "umiarkowane koszty"
+    },
+    {
+      "id": "NationalShipbuildingProgram",
+      "source": "new",
+      "annex_id": "",
+      "name": "National Shipbuilding Program",
+      "name_pl": "Narodowy Program Stoczniowy",
+      "description": "Sovereign investment in frigate and submarine construction capacity plus maritime skills academy.",
+      "description_pl": "Suwerenne inwestycje w produkcje fregat i okretow podwodnych oraz akademie morskie.",
+      "department": "TRANSPORT",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "defense_security",
+      "prereqs": [
+        "_prereq_country_uk"
+      ],
+      "introduce": 24,
+      "cancel": 14,
+      "raise": 12,
+      "lower": 10,
+      "mincost": 200,
+      "maxcost": 1200,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 6,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Stability",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Technology",
+          "equation": "0.01+(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_uk"
+      ],
+      "country_tags": [
+        "krajowe_uk"
+      ],
+      "country": "uk",
+      "balance_note": "najdroższa pozycja krajowa — okretowy program"
+    },
+    {
+      "id": "IntegratedReviewImplementation",
+      "source": "new",
+      "annex_id": "",
+      "name": "Integrated Review Implementation",
+      "name_pl": "Realizacja Przegladu Zintegrowanego",
+      "description": "Funding and legislation to implement the Integrated Review: nuclear submarines, cyber command, Indo-Pacific tilt.",
+      "description_pl": "Finansowanie i legislacja realizujaca Przeglad Zintegrowany: okrety atomowe, cyberdowodztwo, tilt na Indo-Pacyfik.",
+      "department": "FOREIGNPOLICY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "defense_security",
+      "prereqs": [
+        "_prereq_country_uk"
+      ],
+      "introduce": 20,
+      "cancel": 12,
+      "raise": 10,
+      "lower": 8,
+      "mincost": 140,
+      "maxcost": 900,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Stability",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Patriot",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_uk"
+      ],
+      "country_tags": [
+        "krajowe_uk"
+      ],
+      "country": "uk",
+      "balance_note": "druga pozycja UK"
+    },
+    {
+      "id": "DefenseNormalizationAct",
+      "source": "new",
+      "annex_id": "",
+      "name": "Defense Normalization Act",
+      "name_pl": "Ustawa o Normalizacji Obromnosci",
+      "description": "Revision of Article 9 constraints enabling counterstrike capabilities and defense spending above 2% GDP sustainably.",
+      "description_pl": "Nowelizacja Art. 9 umozliwiajaca kontruderzenie i obronnosc powyzej 2% PKB.",
+      "department": "FOREIGNPOLICY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "defense_security",
+      "prereqs": [
+        "_prereq_country_japan"
+      ],
+      "introduce": 22,
+      "cancel": 12,
+      "raise": 10,
+      "lower": 8,
+      "mincost": 120,
+      "maxcost": 800,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Stability",
+          "equation": "0.005+(0.015*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Patriot",
+          "equation": "0.02+(0.04*x)",
+          "turns": ""
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_japan"
+      ],
+      "country_tags": [
+        "krajowe_japan"
+      ],
+      "country": "japan",
+      "balance_note": "kontrowersyjna, realna debata JP"
+    },
+    {
+      "id": "RegionalRevitalizationFund",
+      "source": "new",
+      "annex_id": "",
+      "name": "Regional Revitalization Fund",
+      "name_pl": "Fundusz Rewitalizacji Regionalnej",
+      "description": "National fund to reverse rural depopulation: remote-work hubs, telemedicine and local services.",
+      "description_pl": "Krajowy fundusz walki z wyludnianiem: huby zdalnej pracy, telemedycyna, uslugi lokalne.",
+      "department": "WELFARE",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "housing_urban",
+      "prereqs": [
+        "_prereq_country_japan"
+      ],
+      "introduce": 18,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 80,
+      "maxcost": 450,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Equality",
+          "equation": "0.01+(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Unemployment",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Emigration",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_japan"
+      ],
+      "country_tags": [
+        "krajowe_japan"
+      ],
+      "country": "japan",
+      "balance_note": "kosztowny, spoleczny"
+    },
+    {
+      "id": "StrategicEnergyIndependence",
+      "source": "new",
+      "annex_id": "",
+      "name": "Strategic Energy Independence Act",
+      "name_pl": "Ustawa o Strategicznej Niezaleznosci Energetycznej",
+      "description": "Accelerated build-out of LNG export terminals, SMR pilots and grid storage to make the US a net energy exporter.",
+      "description_pl": "Przyspieszona budowa terminali LNG, pilotazy reaktorow SMR i magazynow energetycznych.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_country_usa"
+      ],
+      "introduce": 24,
+      "cancel": 14,
+      "raise": 12,
+      "lower": 10,
+      "mincost": 200,
+      "maxcost": 1400,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 6,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "OilSupply",
+          "equation": "0.03+(0.05*x)",
+          "turns": "6"
+        },
+        {
+          "target": "ForeignInvestment",
+          "equation": "0.02+(0.03*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.01+(0.02*x)",
+          "turns": "6"
+        },
+        {
+          "target": "CO2Emissions",
+          "equation": "0.005+(0.01*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_usa"
+      ],
+      "country_tags": [
+        "krajowe_usa"
+      ],
+      "country": "usa",
+      "balance_note": "duzy program, realne PKB"
+    },
+    {
+      "id": "SemiconductorReshoringAct",
+      "source": "new",
+      "annex_id": "",
+      "name": "Semiconductor Reshoring and CHIPS Act",
+      "name_pl": "Ustawa o Powrocie Polprzewodnikow",
+      "description": "Federal incentives for domestic fab construction, R&D and workforce training in semiconductors.",
+      "description_pl": "Federalne zachęty do budowy fabryk, R&D i szkolen w polprzewodnikach.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "strategic_resources",
+      "prereqs": [
+        "_prereq_country_usa"
+      ],
+      "introduce": 22,
+      "cancel": 12,
+      "raise": 10,
+      "lower": 8,
+      "mincost": 150,
+      "maxcost": 1000,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Technology",
+          "equation": "0.02+(0.04*x)",
+          "turns": "8"
+        },
+        {
+          "target": "ForeignInvestment",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Rareearthcrisis",
+          "equation": "-0.02-(0.04*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_usa"
+      ],
+      "country_tags": [
+        "krajowe_usa"
+      ],
+      "country": "usa",
+      "balance_note": "drozsza alternatywa dla modowej NationalSemiconductorInitiative"
+    },
+    {
+      "id": "NuclearFleetLifeExtension",
+      "source": "new",
+      "annex_id": "",
+      "name": "Nuclear Fleet Life Extension",
+      "name_pl": "Wydluzenie Zycia Floty Atomowej",
+      "description": "Investment to extend French reactor lifetimes by 20 years and build six new EPR2 units.",
+      "description_pl": "Inwestycje w wydluzenie zycia reaktorow o 20 lat i budowe szesciu EPR2.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_country_france"
+      ],
+      "introduce": 22,
+      "cancel": 12,
+      "raise": 10,
+      "lower": 8,
+      "mincost": 140,
+      "maxcost": 900,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "StateEnergy",
+          "equation": "0.02+(0.04*x)",
+          "turns": "8"
+        },
+        {
+          "target": "CO2Emissions",
+          "equation": "-0.02-(0.04*x)",
+          "turns": "8"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.01-(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_france"
+      ],
+      "country_tags": [
+        "krajowe_france"
+      ],
+      "country": "france",
+      "balance_note": "strategiczny program FR"
+    },
+    {
+      "id": "MediterraneanLogisticsCorridor",
+      "source": "new",
+      "annex_id": "",
+      "name": "Mediterranean Logistics Corridor",
+      "name_pl": "Korytarz Logistyczny Morza Sr_odziemnego",
+      "description": "Rail-sea freight corridor linking Italian ports to Central Europe and Africa.",
+      "description_pl": "Korytarz kolejowo-morski laczacy porty wloskie z Europa Srodkowa i Afryka.",
+      "department": "TRANSPORT",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "transport_infra",
+      "prereqs": [
+        "_prereq_country_italy"
+      ],
+      "introduce": 18,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 100,
+      "maxcost": 650,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "InternationalTrade",
+          "equation": "0.02+(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "RailUsage",
+          "equation": "0.02+(0.04*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "0.005+(0.015*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.005+(0.01*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_italy"
+      ],
+      "country_tags": [
+        "krajowe_italy"
+      ],
+      "country": "italy",
+      "balance_note": "handlowy, realny"
+    },
+    {
+      "id": "RenewableHydrogenHubs",
+      "source": "new",
+      "annex_id": "",
+      "name": "Iberian Renewable Hydrogen Hubs",
+      "name_pl": "Huby Zielonego Wodoru",
+      "description": "National network of green hydrogen hubs leveraging Spain's solar and wind resources for export.",
+      "description_pl": "Krajowa siec hubow zielonego wodoru wykorzystujaca hiszpanskie słońce i wiatr.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "energy_climate",
+      "prereqs": [
+        "_prereq_country_spain"
+      ],
+      "introduce": 20,
+      "cancel": 12,
+      "raise": 10,
+      "lower": 8,
+      "mincost": 120,
+      "maxcost": 800,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 5,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "EnergyEfficiency",
+          "equation": "0.02+(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "InternationalTrade",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignInvestment",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_spain"
+      ],
+      "country_tags": [
+        "krajowe_spain"
+      ],
+      "country": "spain",
+      "balance_note": "kosztowny, przyszłościowy"
+    },
+    {
+      "id": "ArcticSurveillanceNetwork",
+      "source": "new",
+      "annex_id": "",
+      "name": "Arctic Surveillance and Reconnaissance Network",
+      "name_pl": "Arktyczna Sieć Obserwacji i Rozpoznania",
+      "description": "Canadian investment in satellite ground stations, Arctic patrol vessels and northern early-warning radar.",
+      "description_pl": "Kanadyjskie inwestycje w stacje naziemne, patrole arktyczne i radar wczesnego ostrzegania.",
+      "department": "FOREIGNPOLICY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "defense_security",
+      "prereqs": [
+        "_prereq_country_canada"
+      ],
+      "introduce": 18,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 90,
+      "maxcost": 600,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Stability",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "ForeignRelations",
+          "equation": "0.005+(0.015*x)",
+          "turns": "4"
+        },
+        {
+          "target": "Technology",
+          "equation": "0.01+(0.02*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "2"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_canada"
+      ],
+      "country_tags": [
+        "krajowe_canada"
+      ],
+      "country": "canada",
+      "balance_note": "arktyczny priorytet CA"
+    },
+    {
+      "id": "AmazonBioeconomyFund",
+      "source": "new",
+      "annex_id": "",
+      "name": "Amazon Bioeconomy and Conservation Fund",
+      "name_pl": "Fundusz Bioekonomii i Ochrony Amazonii",
+      "description": "Federal fund for sustainable bioeconomy value chains and Amazon conservation enforcement.",
+      "description_pl": "Federalny fundusz lancuchow wartosci bioekonomii i egzekwowania ochrony Amazonii.",
+      "department": "ECONOMY",
+      "slider": "default",
+      "flags": "",
+      "opposites": "",
+      "family": "environment_water",
+      "prereqs": [
+        "_prereq_country_brazylia"
+      ],
+      "introduce": 18,
+      "cancel": 10,
+      "raise": 8,
+      "lower": 6,
+      "mincost": 70,
+      "maxcost": 420,
+      "costfunction": "0+(1.0*x)",
+      "cost_multiplier": "GDP,0.3+(0.7*x)",
+      "implementation": 4,
+      "minincome": 0,
+      "maxincome": 0,
+      "incomefunction": "0+(1.0*x)",
+      "incomemultiplier": "",
+      "effects": [
+        {
+          "target": "Environment",
+          "equation": "0.02+(0.04*x)",
+          "turns": "6"
+        },
+        {
+          "target": "Environmentalist",
+          "equation": "0.01+(0.02*x)",
+          "turns": ""
+        },
+        {
+          "target": "InternationalTrade",
+          "equation": "0.005+(0.015*x)",
+          "turns": "4"
+        },
+        {
+          "target": "GDP",
+          "equation": "-0.005-(0.015*x)",
+          "turns": "4"
+        }
+      ],
+      "tags": [
+        "krajowe",
+        "krajowe_brazylia"
+      ],
+      "country_tags": [
+        "krajowe_brazylia"
+      ],
+      "country": "brazylia",
+      "balance_note": "flaga brazylijska"
+    }
+  ]
+}

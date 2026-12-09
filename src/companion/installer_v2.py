@@ -65,7 +65,7 @@ INSTALLER_VERSION = "2.0.0"
 INSTALL_LOG_NAME = "d4gse_install_log.json"
 GAME_BACKUP_DIR = "D4GSE_restore_point"
 MOD_BACKUP_DIR = ".d4gse_rollback"
-DEPLOY_SKIP = {"civic_initiatives.json"}
+DEPLOY_SKIP: set = set()  # P2 civic_initiatives.json wdrozeny 2026-12-09 (engine+UI na zywo)
 
 # Known Democracy4.exe builds (principle 4).  The single entry was measured
 # on this machine on 2026-12-06 (D4 1.67, 32-bit Steam build).
@@ -422,6 +422,62 @@ def _render_paths_ini(game_dir: Path, mod_dir: Path) -> str:
     )
 
 
+def _merge_prereq_keys(existing: str, extra_keys: List[str]) -> Optional[str]:
+    """Dolacza brakujace klucze _prereq_* do prereqs.txt (format [config]
+    + "N = _key"). Zwraca None gdy nie ma czego dopisywac."""
+    lines = existing.splitlines()
+    present = set()
+    max_idx = -1
+    for ln in lines:
+        s = ln.strip()
+        if not s or s.startswith("#") or s.startswith("[") or "=" not in s:
+            continue
+        k = s.split("=", 1)[1].strip()
+        present.add(k)
+        try:
+            max_idx = max(max_idx, int(s.split("=", 1)[0].strip()))
+        except ValueError:
+            pass
+    missing = [k for k in extra_keys if k not in present]
+    if not missing:
+        return None
+    while lines and not lines[-1].strip():
+        lines.pop()
+    for k in missing:
+        max_idx += 1
+        lines.append(f"{max_idx} = {k}")
+    return "\n".join(lines) + "\n"
+
+
+def _plan_prereqs_merge(src_root: Path, game_dir: Path) -> Optional[Dict[str, Any]]:
+    """K4: merge kluczy _prereq_* z data/d4gse/prereqs_d4gse.txt do
+    data/simulation/prereqs.txt gry. Plik gry — istniejace klucze
+    zachowane (integru: np. _prereq_nuclear_tech juz jest)."""
+    src = src_root / "data" / "d4gse" / "prereqs_d4gse.txt"
+    if not src.is_file():
+        return None
+    extra: List[str] = []
+    for line in src.read_text(encoding="utf-8").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith("["):
+            continue
+        extra.append(s.split("=", 1)[1].strip() if "=" in s else s)
+    if not extra:
+        return None
+    dst = game_dir / "data" / "simulation" / "prereqs.txt"
+    existing = dst.read_text(encoding="utf-8") if dst.is_file() else "[config]\n"
+    merged = _merge_prereq_keys(existing, extra)
+    content = merged if merged is not None else existing
+    action = "same" if merged is None else ("update" if dst.is_file() else "add")
+    return {
+        "path": "data/simulation/prereqs.txt",
+        "action": action,
+        "before_sha256": sha256_file(dst) if dst.is_file() else None,
+        "source": None,
+        "content": content,
+    }
+
+
 def plan_surface_b(src_root: Path, game_dir: Path, mod_dir: Path) -> List[Dict[str, Any]]:
     """Read-only plan of Surface B (native) changes; empty when unsupported."""
     plan: List[Dict[str, Any]] = []
@@ -451,6 +507,9 @@ def plan_surface_b(src_root: Path, game_dir: Path, mod_dir: Path) -> List[Dict[s
     for sub in ("svg", Path("bitmaps") / "missions", "d4gse"):
         skip = DEPLOY_SKIP if sub == "d4gse" else None
         _plan_copy_tree(src_root / "data" / sub, game_dir, Path("data") / sub, plan, skip)
+    prereqs = _plan_prereqs_merge(src_root, game_dir)
+    if prereqs is not None:
+        plan.append(prereqs)
     return plan
 
 

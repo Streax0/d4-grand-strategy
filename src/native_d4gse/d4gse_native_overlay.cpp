@@ -1862,6 +1862,48 @@ ui::UiCallbacks make_callbacks() {
         g_parl.run_campaign_action(kind, g_bridge, msg);
         g_ui.mark_dirty();
     };
+    // P2: inicjatywy obywatelskie (ACT_CIVIC_INITIATIVES_* w ui.hpp).
+    cb.on_civic_support = [](int initiative_idx) {
+        std::lock_guard<std::recursive_mutex> lk(g_parl.mtx);
+        std::string msg;
+        if (initiative_idx >= 0)
+            g_parl.support_initiative(static_cast<size_t>(initiative_idx), g_bridge, msg);
+        g_ui.mark_dirty();
+    };
+    cb.on_civic_defeat = [](int initiative_idx) {
+        std::lock_guard<std::recursive_mutex> lk(g_parl.mtx);
+        std::string msg;
+        if (initiative_idx >= 0)
+            g_parl.defeat_initiative(static_cast<size_t>(initiative_idx), g_bridge, msg);
+        g_ui.mark_dirty();
+    };
+    // SP-3: debata plenarna (ACT_DEBATE_PLENARY=255, sub_index w ui.hpp).
+    cb.on_debate_plenary_run = [](int strategy) {
+        std::lock_guard<std::recursive_mutex> lk(g_parl.mtx);
+        std::string msg;
+        g_parl.on_debate_plenary_run(strategy, g_bridge, msg);
+        g_ui.mark_dirty();
+    };
+    cb.on_debate_plenary_close = []() {
+        std::lock_guard<std::recursive_mutex> lk(g_parl.mtx);
+        g_parl.on_debate_plenary_close();
+        g_ui.mark_dirty();
+    };
+    // P5: referenda ustawowe (ACT_REFERENDUM_START=216 / BOOST=217 w ui.hpp).
+    cb.on_referendum_start = [](int bill_idx) {
+        std::lock_guard<std::recursive_mutex> lk(g_parl.mtx);
+        std::string msg;
+        g_parl.start_bill_referendum(bill_idx, g_bridge, false, msg);
+        g_parl.status_banner = msg;
+        g_ui.mark_dirty();
+    };
+    cb.on_referendum_boost = [](int bill_idx) {
+        std::lock_guard<std::recursive_mutex> lk(g_parl.mtx);
+        std::string msg;
+        g_parl.boost_bill_referendum(bill_idx, g_bridge, msg);
+        g_parl.status_banner = msg;
+        g_ui.mark_dirty();
+    };
     return cb;
 }
 
@@ -2141,10 +2183,14 @@ void __cdecl hooked_swap_window(void* window) {
             g_parl.maybe_generate_coalition_demand(live_pols);
             g_parl.maybe_trigger_scandal_and_crossbench(tel.corruption);
             g_parl.sync_bans_from_policies(live_pols);
-            g_parl.step_citizen_initiative(live_pols);
+            g_parl.spawn_civic_initiatives(g_parl.turn); // P2: spawn nie daje podpisow w turze wejscia
+            g_parl.step_civic_initiatives(live_pols);
+            g_parl.step_bill_referendums(g_bridge); // P5
+            g_parl.step_debate_plenary(); // SP-3: wygaśnięcie debaty plenartej po głosowaniach tury
             g_parl.maybe_party_split();
             g_parl.step_lobbying();
             g_parl.step_inquiries_and_pacts(tel.corruption);
+            g_parl.step_president_ai(g_parl.turn, live_pols, g_bridge); // P7
             for (const auto& eff : g_parl.courts.drain_neuron_effects())
                 g_bridge.apply_neuron_delta(eff.first, eff.second);
             for (const auto& ruling : g_parl.courts.drain_policy_reversals()) {

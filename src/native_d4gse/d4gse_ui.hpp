@@ -346,8 +346,11 @@ enum HitAction {
     ACT_WAR_DIARY_OPEN = 235,         // W1: dziennik wojny (index=-2 otwiera, -1 zamyka)
     ACT_GUARANTEE = 236,              // W1: gwarancja niepodleglosci (sub_index=map_country_idx)
     ACT_DIPLO_ACTIONS_TOGGLE = 237,   // W1: rozwijanie bloku AKCJE DYPLOMATYCZNE (inspektor RELACJE)
-    // W3a (2026-12-07): mapa pelnoekranowa - kody 241-246 (241 zarezerwowany
-    // przez kappi jako ACT_MAP_FULLSCREEN; 238-240 zajete przez umowe vappi).
+    // P2: Inicjatywy obywatelskie (vappi)
+    ACT_CIVIC_INITIATIVES_OPEN = 238, // P2: otworz modal INICJATYWY OBYWATELSKIE
+    ACT_CIVIC_INITIATIVES_CLOSE = 239, // P2: zamknij modal
+    ACT_CIVIC_INITIATIVES_SUPPORT = 240, // P2: WESPRZYJ/ZWALCZ (index=inicjatywa, sub_index=0/1)
+    // W3a (2026-12-07): mapa pelnoekranowa - kody 241-246
     ACT_MAP_FULLSCREEN = 241,         // W3a: wejscie/wyjscie z mapy pelnoekranowej
     ACT_MAP_FS_FILTER = 242,          // W3a: filtr listy krajow (0-3)
     ACT_MAP_FS_COUNTRY = 243,         // W3a: wybor kraju z listy (index = map_countries)
@@ -366,6 +369,11 @@ enum HitAction {
     ACT_DISCIPLINE_PARTY_PAGE_NEXT = 252, // E3: nastepna strona listy partii DYSCYPLINA
     ACT_NEGOT_TABLE_PAGE_PREV = 253,    // E3: poprzednia strona listy negocjacji
     ACT_NEGOT_TABLE_PAGE_NEXT = 254,    // E3: nastepna strona listy negocjacji
+    // SP-3: debata plenarna. Uwaga: tylko kod 255 jest wolny (int8, test <=255) —
+    // podakcje w sub_index: 0=otworz, 1=wybierz strategie (index), 2=potwierdz, 3=zamknij.
+    ACT_DEBATE_PLENARY = 255,
+    ACT_REFERENDUM_START = 216,   // P5: start referendum dla wybranej ustawy
+    ACT_REFERENDUM_BOOST = 217,   // P5: wspomoz kampanie referendum
 };
 
 struct UiCallbacks {
@@ -499,6 +507,12 @@ struct UiCallbacks {
     std::function<void(int slot_idx)> on_form_slot;
     std::function<void()> on_form_confirm_slots;
     std::function<void()> on_form_abort;
+    std::function<void(int initiative_idx)> on_civic_support;   // P2: WESPRZYJ (-4 PC)
+    std::function<void(int initiative_idx)> on_civic_defeat;    // P2: ZWALCZ (-6 PC)
+    std::function<void(int strategy)> on_debate_plenary_run;    // SP-3: uruchom strategie debaty plenarnej
+    std::function<void()> on_debate_plenary_close;              // SP-3: zamknij modal debaty plenarnej
+    std::function<void(int bill_idx)> on_referendum_start;      // P5: start referendum dla ustawy
+    std::function<void(int bill_idx)> on_referendum_boost;      // P5: boost kampanii referendum
 };
 
 class NativeSejmUI {
@@ -579,6 +593,10 @@ public:
     int focus_level = 0;          // FOCUS-KON: lewe okno poziomow drzewa (4 kolumny)
     int selected_focus_node = -1; // FOCUS-KON: indeks wezla w parl.focus.nodes
     bool focus_modal_open = false;
+    bool civic_initiatives_modal_open = false; // P2: modal INICJATYWY OBYWATELSKIE
+    int civic_initiatives_sel = -1; // P2: wybrana inicjatywa w modalu
+    bool debate_plenary_modal_open = false; // SP-3: modal debaty plenarnej
+    int debate_plenary_sel = -1;            // SP-3: wybrana strategia (0..2)
     int bill_page = 0;
     int econ_page = 0;
     int const_page = 0;
@@ -655,6 +673,8 @@ public:
     int negotiation_table_page = 0; // E3: strona listy negocjacji (0=pierwsza)
     int ui_density = 1; // 0=Podsumowanie, 1=Decyzje, 2=Historia
     bool const_modal_open = false;
+    bool constitution_show_paper = true;      // P3: papier konstytucji po prawej
+    bool constitution_show_reactions = true;  // P3: panel reakcji zagranicznych
     bool regime_node_modal_open = false;
     bool negotiation_modal_open = false;
     // KOA-0: tryb stolu negocjacji (0=FORMACJA, 1=RENEGOCJACJE) + wybor partii w pustym stanie.
@@ -1121,7 +1141,8 @@ public:
                 parl.regime.pending_interinstitutional_crisis_modal || parl.pending_judicial_block.active ||
                 parl.pending_exec_veto.active || parl.pending_event_modal.active || parl.presidential_night_active ||
                 debate_modal_open || const_modal_open || regime_node_modal_open || negotiation_modal_open ||
-                focus_modal_open || pres_cand_modal_open || war_justify_modal_open || war_diary_modal_open)
+                focus_modal_open || pres_cand_modal_open || war_justify_modal_open || war_diary_modal_open ||
+                debate_plenary_modal_open)
                 return true;
             panel_open = false;
             map_dragging = false;
@@ -1527,6 +1548,49 @@ public:
                 case ACT_DIPLO_ACTIONS_TOGGLE:
                     diplo_actions_open = diplo_actions_open ? 0 : 1;
                     break;
+                case ACT_CIVIC_INITIATIVES_OPEN:
+                    civic_initiatives_modal_open = true;
+                    civic_initiatives_sel = -1;
+                    break;
+                case ACT_CIVIC_INITIATIVES_CLOSE:
+                    civic_initiatives_modal_open = false;
+                    civic_initiatives_sel = -1;
+                    break;
+                case ACT_CIVIC_INITIATIVES_SUPPORT:
+                    if (h.sub_index == 0) {
+                        if (cb.on_civic_support) cb.on_civic_support(h.index);
+                    } else {
+                        if (cb.on_civic_defeat) cb.on_civic_defeat(h.index);
+                    }
+                    break;
+                case ACT_DEBATE_PLENARY:
+                    switch (h.sub_index) {
+                        case 0: // otworz modal
+                            debate_plenary_modal_open = true;
+                            debate_plenary_sel = -1;
+                            break;
+                        case 1: // wybor strategii (index = strategia)
+                            debate_plenary_sel = h.index;
+                            break;
+                        case 2: // potwierdz i uruchom
+                            if (cb.on_debate_plenary_run && debate_plenary_sel >= 0)
+                                cb.on_debate_plenary_run(debate_plenary_sel);
+                            debate_plenary_modal_open = false;
+                            debate_plenary_sel = -1;
+                            break;
+                        case 3: // zamknij
+                            debate_plenary_modal_open = false;
+                            debate_plenary_sel = -1;
+                            if (cb.on_debate_plenary_close) cb.on_debate_plenary_close();
+                            break;
+                    }
+                    break;
+                case ACT_REFERENDUM_START:
+                    if (cb.on_referendum_start) cb.on_referendum_start(bill_row_to_index(selected_bill));
+                    break;
+                case ACT_REFERENDUM_BOOST:
+                    if (cb.on_referendum_boost) cb.on_referendum_boost(bill_row_to_index(selected_bill));
+                    break;
                 case ACT_PRES_CANDIDATE:
                     if (h.index == -2) { pres_cand_modal_open = 1; pres_cand_sel = -1; }
                     else if (h.index < 0) { pres_cand_modal_open = 0; pres_cand_sel = -1; }
@@ -1761,7 +1825,9 @@ public:
                     if (cb.on_toggle_secret_ballot) cb.on_toggle_secret_ballot(bill_row_to_index(selected_bill));
                     break;
                 case ACT_CONST_PAGE:
-                    const_page = std::clamp(h.index, 0, 4);
+                    if (h.index == 5) constitution_show_paper = !constitution_show_paper;
+                    else if (h.index == 6) constitution_show_reactions = !constitution_show_reactions;
+                    else const_page = std::clamp(h.index, 0, 4);
                     break;
                 case ACT_CONST_RESET:
                     if (cb.on_reset_constitution) cb.on_reset_constitution();
@@ -2362,6 +2428,7 @@ private:
             case parl::BillStage::COMMITTEE: return L"KOMISJA";
             case parl::BillStage::READING2: return L"II CZYTANIE";
             case parl::BillStage::UPPER_HOUSE: return L"SENAT";
+            case parl::BillStage::REFERENDUM: return L"REFERENDUM";
         }
         return L"NIEZNANY ETAP";
     }
@@ -2436,6 +2503,11 @@ private:
         if (map_fullscreen_active) {
             render_map_fullscreen(g, parl, pc_in_game, f_h2, f_body, f_small,
                                   c_white, c_gold, c_muted, c_green, c_red);
+            // W3a-R2: modale (dziennik wojny, justyfikacja, wyrok TK, eventy)
+            // renderuja sie NAD mapa fullscreen - ich flagi ustawiane sa
+            // z inspektora mapy, wiec blok modali musi byc dostepny takze tu.
+            render_modals(g, parl, pc_in_game, f_h2, f_body, f_small,
+                          c_white, c_gold, c_muted, c_green, c_red);
             if (had_hover) hovered_hitbox = -1;
             return;
         }
@@ -2591,13 +2663,64 @@ private:
             : utf8_w(parl.status_banner);
         draw_clipped(g, sb, f_small, parl.status_banner.empty() ? c_muted : c_gold, 30.0f, 721.0f, PANEL_W - 60.0f, 16.0f);
 
+        // W3a-R2: modulowe okna wyrenderowane w render_modals() (wspoldzielone
+        // z trybem mapy fullscreen). Gdy jakis modal jest aktywny, karty nie
+        // renderuja sie pod spodem - zachowanie identyczne jak wczesniej.
+        const bool modal_rendered = render_modals(g, parl, pc_in_game, f_h2, f_body, f_small,
+                                                  c_white, c_gold, c_muted, c_green, c_red);
+        if (modal_rendered) {
+            // modal nad trescia - koniec klatki (hitboxy modali juz dodane)
+        } else if (active_tab == 0) render_tab_legislation(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 1) render_tab_coalition(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 2) render_tab_discipline(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted);
+        else if (active_tab == 3) render_tab_mps(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 4 && government_view != 1) render_tab_government(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 4) render_tab_noconf(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 5) render_tab_history(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 6) render_tab_regime(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 7) render_tab_economy(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 8) render_tab_president(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 9) render_tab_courts(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 10 && has_senate) render_tab_senate(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 11) render_tab_map(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 12) render_tab_pledges(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 13) render_tab_stats(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else if (active_tab == 14) render_tab_diplomacy(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+        else render_tab_government(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+
+        if (had_hover) {
+            bool same = hovered_hitbox >= 0 && hovered_hitbox < static_cast<int>(hitboxes_.size());
+            if (same) {
+                const Hitbox& hb = hitboxes_[static_cast<size_t>(hovered_hitbox)];
+                same = hb.action == prev_hover.action && hb.index == prev_hover.index &&
+                       hb.sub_index == prev_hover.sub_index &&
+                       std::fabs(hb.x0 - prev_hover.x0) < 0.5f && std::fabs(hb.y0 - prev_hover.y0) < 0.5f &&
+                       std::fabs(hb.x1 - prev_hover.x1) < 0.5f && std::fabs(hb.y1 - prev_hover.y1) < 0.5f;
+            }
+            if (!same) hovered_hitbox = -1; // layout changed under a stationary cursor
+        }
+    }
+
+    // W3a-R2: wszystkie okna modalne w jednej funkcji — wolana zarowno z
+    // render_panel_bitmap (karty), jak i z trybu mapy fullscreen, gdzie modale
+    // musza renderowac sie NAD mapa (flagi np. ACT_WAR_DIARY_OPEN ustawiane
+    // sa z inspektora mapy). Zwraca true, gdy jakis modal zostal narysowany.
+    bool render_modals(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl, float pc_in_game,
+                       const Gdiplus::Font& f_h2, const Gdiplus::Font& f_body, const Gdiplus::Font& f_small,
+                       const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
+                       const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
+                       const Gdiplus::SolidBrush& c_red) {
         if (parl.rescue_state == parl::RescueState::NEGOTIATING && !debate_modal_open) {
             // E3: reset pager when modal opens
             if (rescue_offers_page < 0) rescue_offers_page = 0;
             render_rescue_coalition_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (debate_modal_open) {
+            return true;
+        }
+        if (debate_modal_open) {
             render_debate_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (parl.pending_judicial_block.active) {
+            return true;
+        }
+        if (parl.pending_judicial_block.active) {
             float mw = PANEL_W - 320.0f, mh = 340.0f;
             float mx = 0.0f, my = 0.0f;
             modal_rect(mw, mh, mx, my);
@@ -2609,7 +2732,9 @@ private:
             g.DrawString(utf8_w(parl.pending_judicial_block.reason).c_str(), -1, &f_small, Gdiplus::PointF(mx + 26, my + 98), &c_gold);
             draw_btn(g, mx + 26, my + 240, 420, 48, L"USZANUJ WYROK TK (+4 Legitymizacji, zwrot 50% PC)", ACT_JUDICIAL_DECISION, 0, true, true);
             draw_btn(g, mx + 466, my + 240, 460, 48, L"ZIGNORUJ WYROK (-12 PC, -20 Legitymizacji!)", ACT_JUDICIAL_DECISION, 1, false, pc_in_game >= 12.0f);
-        } else if (parl.pending_exec_veto.active) {
+            return true;
+        }
+        if (parl.pending_exec_veto.active) {
             float mw = PANEL_W - 320.0f, mh = 340.0f;
             float mx = 0.0f, my = 0.0f;
             modal_rect(mw, mh, mx, my);
@@ -2629,29 +2754,59 @@ private:
                 draw_btn(g, mx + 26, my + 240, 420, 48, L"PODPISZ USTAW\u0118 (Wchodzi do gry)", ACT_EXEC_VETO, 0, true, true);
                 draw_btn(g, mx + 466, my + 240, 460, 48, L"ZAWETUJ (-6 PC -> Sejm glosuje 3/5)", ACT_EXEC_VETO, 1, false, pc_in_game >= 6.0f);
             }
-        } else if (const_modal_open) {
+            return true;
+        }
+        if (const_modal_open) {
             render_constitution_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (regime_node_modal_open) {
+            return true;
+        }
+        if (regime_node_modal_open) {
             render_regime_node_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (focus_modal_open && selected_focus_node >= 0 &&
-                   selected_focus_node < static_cast<int>(parl.focus.nodes.size())) {
+            return true;
+        }
+        if (focus_modal_open && selected_focus_node >= 0 &&
+            selected_focus_node < static_cast<int>(parl.focus.nodes.size())) {
             render_focus_node_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (negotiation_modal_open) {
+            return true;
+        }
+        if (negotiation_modal_open) {
             render_negotiation_table_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (pres_cand_modal_open) {
+            return true;
+        }
+        if (pres_cand_modal_open) {
             render_pres_candidate_modal(g, parl, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (war_justify_modal_open) {
+            return true;
+        }
+        if (war_justify_modal_open) {
             render_war_justify_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (war_diary_modal_open) {
+            return true;
+        }
+        if (war_diary_modal_open) {
             render_war_diary_modal(g, parl, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (parl.presidential_night_active) {
+            return true;
+        }
+        if (civic_initiatives_modal_open) {
+            render_civic_initiatives_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+            return true;
+        }
+        if (debate_plenary_modal_open) {
+            render_debate_plenary_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
+            return true;
+        }
+        if (parl.presidential_night_active) {
             // PREZ-1: noc wynikow prezydenckich — ten sam modal WYB-2, wariant naglowka.
             render_rescue_coalition_modal(g, parl, pc_in_game, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (parl.regime.pending_interinstitutional_crisis_modal) {
+            return true;
+        }
+        if (parl.regime.pending_interinstitutional_crisis_modal) {
             render_interinstitutional_crisis_modal(g, parl, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_red);
-        } else if (parl.regime.pending_crisis_modal) {
+            return true;
+        }
+        if (parl.regime.pending_crisis_modal) {
             render_regime_crisis_modal(g, parl, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        } else if (parl.pending_event_modal.active) {
+            return true;
+        }
+        if (parl.pending_event_modal.active) {
             const bool has_event_choices = !parl.pending_event_modal.choice_a_label.empty() &&
                 !parl.pending_event_modal.choice_b_label.empty();
             float mw = PANEL_W - 360.0f, mh = has_event_choices ? 330.0f : 310.0f;
@@ -2684,35 +2839,9 @@ private:
                 draw_btn(g, mx + 26, my + 230, mw - 52, 46,
                          L"PRZYJMUJ\u0118 DO WIADOMO\u015aCI (ZAMKNIJ)", ACT_DISMISS_EVENT, -1, true, true);
             }
-        } else if (active_tab == 0) render_tab_legislation(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 1) render_tab_coalition(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 2) render_tab_discipline(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted);
-        else if (active_tab == 3) render_tab_mps(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 4 && government_view != 1) render_tab_government(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 4) render_tab_noconf(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 5) render_tab_history(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 6) render_tab_regime(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 7) render_tab_economy(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 8) render_tab_president(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 9) render_tab_courts(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 10 && has_senate) render_tab_senate(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 11) render_tab_map(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 12) render_tab_pledges(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 13) render_tab_stats(g, parl, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else if (active_tab == 14) render_tab_diplomacy(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-        else render_tab_government(g, parl, pc_in_game, left_x, body_y, left_w, body_h, right_x, right_w, f_h2, f_body, f_small, c_white, c_gold, c_muted, c_green, c_red);
-
-        if (had_hover) {
-            bool same = hovered_hitbox >= 0 && hovered_hitbox < static_cast<int>(hitboxes_.size());
-            if (same) {
-                const Hitbox& hb = hitboxes_[static_cast<size_t>(hovered_hitbox)];
-                same = hb.action == prev_hover.action && hb.index == prev_hover.index &&
-                       hb.sub_index == prev_hover.sub_index &&
-                       std::fabs(hb.x0 - prev_hover.x0) < 0.5f && std::fabs(hb.y0 - prev_hover.y0) < 0.5f &&
-                       std::fabs(hb.x1 - prev_hover.x1) < 0.5f && std::fabs(hb.y1 - prev_hover.y1) < 0.5f;
-            }
-            if (!same) hovered_hitbox = -1; // layout changed under a stationary cursor
+            return true;
         }
+        return false;
     }
 
     // KOA-1: panel negocjacji formacyjnych (runda programowa + obsadzenia).
@@ -2882,6 +3011,214 @@ private:
                  parl.debate_used ? L"DEBATA (WYKONANA)" : L"ROZPOCZNIJ DEBATE (-2 PC)",
                  ACT_DEBATE_CONFIRM, 0, true, can_run);
         draw_btn(g, mx + mw - 140, my + 14, 116, 28, L"ZAMKNIJ", ACT_DEBATE_CLOSE, 0, false, true);
+    }
+
+    // P2: Modal Inicjatywy Obywatelskie
+    void render_civic_initiatives_modal(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl, float pc_in_game,
+                                       const Gdiplus::Font& f_h2, const Gdiplus::Font& f_body, const Gdiplus::Font& f_small,
+                                       const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
+                                       const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
+                                       const Gdiplus::SolidBrush& c_red) {
+        if (!civic_initiatives_modal_open) return;
+        float mw = 1040.0f, mh = 520.0f;
+        float mx = 0.0f, my = 0.0f;
+        modal_rect(mw, mh, mx, my);
+        modal_scrim(g);
+        fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 18, 26, 42)), mx, my, mw, mh, 12.0f);
+        draw_round_rect(g, Gdiplus::Pen(Gdiplus::Color(255, 58, 189, 248), 2.2f), mx, my, mw, mh, 12.0f);
+        g.DrawString(L"INICJATYWY OBYWATELSKIE", -1, &f_h2, Gdiplus::PointF(mx + 26, my + 24), &c_gold);
+        g.DrawString(L"Aktywne inicjatywy zebrane przez obywateli. Zebierz wystarczajaco podpisow, zeby przeniesc je do Sejmu.",
+                     -1, &f_small, Gdiplus::RectF(mx + 26, my + 52, mw - 52, 36), nullptr, &c_muted);
+
+        if (parl.active_civic_initiatives.empty()) {
+            g.DrawString(L"Brak aktywnych inicjatyw obywatelskich.", -1, &f_body,
+                         Gdiplus::PointF(mx + 26, my + 100), &c_muted);
+            draw_btn(g, mx + mw - 140, my + 14, 116, 28, L"ZAMKNIJ", ACT_CIVIC_INITIATIVES_CLOSE, 0, false, true);
+            return;
+        }
+
+        const float card_h = 96.0f;
+        const float card_w = mw - 52.0f;
+        float cy = my + 100.0f;
+        const int support_cost = parl.civic_support_cost_pc_;
+        const int defeat_cost = parl.civic_defeat_cost_pc_;
+
+        for (size_t i = 0; i < parl.active_civic_initiatives.size(); ++i) {
+            const auto& ci = parl.active_civic_initiatives[i];
+            const bool selected = (civic_initiatives_sel == static_cast<int>(i));
+            
+            // Tlo karty
+            fill_round_rect(g, Gdiplus::SolidBrush(selected ? Gdiplus::Color(255, 26, 44, 72) : Gdiplus::Color(255, 17, 26, 42)),
+                            mx + 26, cy, card_w, card_h, 6.0f);
+            draw_round_rect(g, Gdiplus::Pen(selected ? Gdiplus::Color(255, 64, 178, 255) : Gdiplus::Color(255, 42, 62, 92), 1.2f),
+                            mx + 26, cy, card_w, card_h, 6.0f);
+
+            // Naglowek i opis
+            g.DrawString(utf8_w(ci.id).c_str(), -1, &f_body, Gdiplus::PointF(mx + 36, cy + 8), &c_white);
+            
+            // Chip stanu
+            float chip_x = mx + 26 + card_w - 110.0f;
+            const wchar_t* status_label;
+            const Gdiplus::Color status_col = ci.deadline_turns <= 0 ? Gdiplus::Color(255, 190, 40, 40) :
+                (ci.is_stalled || ci.forced_stall_left > 0 ? Gdiplus::Color(255, 245, 184, 56) : Gdiplus::Color(255, 64, 178, 255));
+            if (ci.deadline_turns <= 0) status_label = L"ODRZUCONA";
+            else if (ci.is_stalled || ci.forced_stall_left > 0) status_label = L"STOI";
+            else status_label = L"ZBIERA PODPISY";
+            fill_round_rect(g, Gdiplus::SolidBrush(status_col), chip_x, cy + 8, 100.0f, 20.0f, 4.0f);
+            g.DrawString(status_label, -1, f_tag_.get(), Gdiplus::RectF(chip_x, cy + 8, 100.0f, 20.0f), sf_center_.get(), &c_white);
+
+            // Pasek podpisow
+            float sig_x = mx + 36.0f;
+            float sig_w = card_w - 12.0f;
+            float sig_y = cy + 34.0f;
+            const long long threshold = 100000LL; // proste uproszczenie dla UI
+            float sig_pct = static_cast<float>(ci.signatures) / threshold;
+            sig_pct = std::clamp(sig_pct, 0.0f, 1.0f);
+            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 12, 18, 30)), sig_x, sig_y, sig_w, 14.0f, 4.0f);
+            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 64, 178, 255)), sig_x, sig_y, sig_w * sig_pct, 14.0f, 4.0f);
+            char sig_buf[64];
+            std::snprintf(sig_buf, sizeof(sig_buf), "%lld / 100 000", ci.signatures);
+            const Gdiplus::Brush* sig_brush = (ci.is_stalled || ci.forced_stall_left > 0) ? &c_muted : &c_white;
+            g.DrawString(utf8_w(sig_buf).c_str(), -1, &f_small,
+                         Gdiplus::RectF(sig_x, sig_y, sig_w, 14.0f), nullptr, sig_brush);
+
+            // Pasek deadline
+            float dl_y = cy + 52.0f;
+            float dl_pct = static_cast<float>(ci.deadline_turns) / 16.0f; // max_deadline_turns=16 z civic_initiatives.json
+            dl_pct = std::clamp(dl_pct, 0.0f, 1.0f);
+            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 12, 18, 30)), sig_x, dl_y, sig_w, 8.0f, 4.0f);
+            fill_round_rect(g, Gdiplus::SolidBrush(dl_pct < 0.33f ? Gdiplus::Color(255, 239, 68, 68) :
+                                                             (dl_pct < 0.66f ? Gdiplus::Color(255, 245, 184, 56) : Gdiplus::Color(255, 245, 158, 11))),
+                            sig_x, dl_y, sig_w * dl_pct, 8.0f, 4.0f);
+            const Gdiplus::Brush* dl_brush = ci.deadline_turns <= 2 ? &c_red : &c_white;
+            g.DrawString((L"Deadline: " + std::to_wstring(ci.deadline_turns) + L" tury").c_str(), -1, &f_small,
+                         Gdiplus::RectF(sig_x, dl_y, sig_w, 10.0f), nullptr, dl_brush);
+
+            // Akcje WESPRZYJ/ZWALCZ
+            const bool can_support = (ci.support_used == 0) && (pc_in_game >= static_cast<float>(support_cost));
+            const bool can_defeat = (ci.defeat_used == 0) && (pc_in_game >= static_cast<float>(defeat_cost));
+            const std::wstring sup_label = L"WESPRZYJ (-" + std::to_wstring(support_cost) + L" PC)";
+            const std::wstring def_label = L"ZWALCZ (-" + std::to_wstring(defeat_cost) + L" PC)";
+            float btn_w = (card_w - 20.0f) / 2.0f - 4.0f;
+            draw_btn(g, mx + 36, cy + 68, btn_w, 22, sup_label, ACT_CIVIC_INITIATIVES_SUPPORT, static_cast<int>(i), true, can_support, !can_support, 0);
+            draw_btn(g, mx + 36 + btn_w + 8.0f, cy + 68, btn_w, 22, def_label, ACT_CIVIC_INITIATIVES_SUPPORT, static_cast<int>(i), false, can_defeat, !can_defeat, 1);
+
+            cy += card_h + 8.0f;
+        }
+
+        draw_btn(g, mx + mw - 140, my + 14, 116, 28, L"ZAMKNIJ", ACT_CIVIC_INITIATIVES_CLOSE, 0, false, true);
+    }
+
+    // SP-3: Modal debaty plenarnej (strategie z debate_strategies.json przez silnik).
+    void render_debate_plenary_modal(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl, float pc_in_game,
+                                     const Gdiplus::Font& f_h2, const Gdiplus::Font& f_body, const Gdiplus::Font& f_small,
+                                     const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
+                                     const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
+                                     const Gdiplus::SolidBrush& c_red) {
+        if (!debate_plenary_modal_open) return;
+        float mw = 1040.0f, mh = 520.0f;
+        float mx = 0.0f, my = 0.0f;
+        modal_rect(mw, mh, mx, my);
+        modal_scrim(g);
+        fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 16, 24, 40)), mx, my, mw, mh, 12.0f);
+        draw_round_rect(g, Gdiplus::Pen(Gdiplus::Color(255, 56, 189, 248), 2.2f), mx, my, mw, mh, 12.0f);
+        g.DrawString(L"DEBATA PLENARNA", -1, &f_h2, Gdiplus::PointF(mx + 26, my + 22), &c_gold);
+        g.DrawString(L"Strategia modyfikuje wynik najblizszego glosowania (bunt klubu, przeloty, marza, poprawek).",
+                     -1, &f_body, Gdiplus::PointF(mx + 26, my + 56), &c_white);
+
+        // Badge aktywnej strategii (stan z silnika: debate_plenary_active / turns_left).
+        if (parl.debate_plenary_active >= 0 &&
+            parl.debate_plenary_active < static_cast<int>(parl.debate_plenary_strategies.size())) {
+            const auto& act = parl.debate_plenary_strategies[static_cast<size_t>(parl.debate_plenary_active)];
+            std::string badge = "AKTYWNA: " + act.name_pl + " — wplyw na glosowanie: " +
+                                std::to_string(parl.debate_plenary_turns_left) + " t.";
+            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(232, 30, 64, 100)), mx + 26, my + 82, mw - 52, 22.0f, 6.0f);
+            g.DrawString(utf8_w(badge).c_str(), -1, &f_small, Gdiplus::RectF(mx + 34, my + 85, mw - 68, 16.0f), nullptr, &c_gold);
+        }
+
+        const size_t n_strats = parl.debate_plenary_strategies.size();
+        if (n_strats == 0) {
+            g.DrawString(L"Brak danych strategii (debate_strategies.json).", -1, &f_body,
+                         Gdiplus::PointF(mx + 26, my + 130), &c_red);
+        } else {
+            const float cw = (mw - 48.0f - 2.0f * 12.0f) / static_cast<float>(n_strats);
+            const float card_y = my + 118.0f;
+            const float card_h = mh - 118.0f - 84.0f;
+            auto pp_str = [](float v) -> std::wstring {
+                const int p = static_cast<int>(std::lround(v * 100.0f));
+                return std::wstring(p > 0 ? L"+" : L"") + std::to_wstring(p) + L" p.p.";
+            };
+            for (size_t s = 0; s < n_strats; ++s) {
+                const auto& st = parl.debate_plenary_strategies[s];
+                const float cx = mx + 24.0f + static_cast<float>(s) * (cw + 12.0f);
+                const bool sel = (debate_plenary_sel == static_cast<int>(s));
+                fill_grad_rect(g, sel ? Gdiplus::Color(255, 30, 52, 84) : Gdiplus::Color(255, 20, 30, 48),
+                               Gdiplus::Color(255, 16, 24, 40), cx, card_y, cw, card_h, 8.0f);
+                draw_round_rect(g, Gdiplus::Pen(sel ? Gdiplus::Color(255, 56, 189, 248) : Gdiplus::Color(255, 44, 64, 92),
+                                               sel ? 2.0f : 1.0f), cx, card_y, cw, card_h, 8.0f);
+                add_hitbox(cx, card_y, cw, card_h, ACT_DEBATE_PLENARY, static_cast<int>(s), 1);
+
+                float ty = card_y + 12.0f;
+                g.DrawString(utf8_w(st.name_pl).c_str(), -1, &f_h2,
+                             Gdiplus::RectF(cx + 14, ty, cw - 28, 24.0f), nullptr, &c_gold);
+                ty += 26.0f;
+                g.DrawString(utf8_w(st.desc_pl).c_str(), -1, &f_small,
+                             Gdiplus::RectF(cx + 14, ty, cw - 28, 52.0f), nullptr, &c_white);
+                ty += 56.0f;
+
+                // Koszt PC
+                const std::wstring cost_line = L"Koszt: -" + std::to_wstring(st.pc_cost) + L" PC";
+                g.DrawString(cost_line.c_str(), -1, &f_body, Gdiplus::PointF(cx + 14, ty), &c_green);
+                ty += 20.0f;
+
+                // Modyfikatory (punkty procentowe do bazowych szans silnika)
+                g.DrawString(L"Modyfikatory do glosowania:", -1, &f_small, Gdiplus::PointF(cx + 14, ty), &c_muted);
+                ty += 16.0f;
+                struct Mod { const wchar_t* label; float val; };
+                const Mod mods[5] = {
+                    {L"Bunt wlasnego klubu", st.gov_rebel_chance},
+                    {L"Przeloty z opozycji", st.opp_defection_chance},
+                    {L"Korekta absencji",     st.absent_chance},
+                    {L"Marza przeglosowania", st.pass_margin_bonus},
+                    {L"Poprawki bez glos.",   st.amendment_accept_bonus},
+                };
+                for (const auto& m : mods) {
+                    if (std::fabs(m.val) < 1e-6f) continue;
+                    const std::wstring line = std::wstring(m.label) + L": " + pp_str(m.val);
+                    const bool neg = m.val < 0.0f;
+                    g.DrawString(line.c_str(), -1, &f_small, Gdiplus::PointF(cx + 18, ty),
+                                 neg ? &c_red : &c_green);
+                    ty += 15.0f;
+                }
+                ty += 4.0f;
+
+                // Ryzyko
+                if (st.scandal_chance > 0.0f || st.relation_hit != 0) {
+                    char risk_buf[96];
+                    std::snprintf(risk_buf, sizeof(risk_buf), "Ryzyko: skandal %.0f%% | relacje -%d",
+                                  static_cast<double>(st.scandal_chance * 100.0), st.relation_hit);
+                    g.DrawString(utf8_w(risk_buf).c_str(), -1, &f_small,
+                                 Gdiplus::PointF(cx + 14, ty), &c_red);
+                } else {
+                    g.DrawString(L"Ryzyko: brak", -1, &f_small, Gdiplus::PointF(cx + 14, ty), &c_muted);
+                }
+            }
+        }
+
+        // Stopka: status uzycia + przyciski.
+        const bool used = parl.debate_plenary_used;
+        const bool has_active = parl.debate_plenary_active >= 0;
+        int sel_cost = 0;
+        if (debate_plenary_sel >= 0 &&
+            debate_plenary_sel < static_cast<int>(parl.debate_plenary_strategies.size()))
+            sel_cost = parl.debate_plenary_strategies[static_cast<size_t>(debate_plenary_sel)].pc_cost;
+        const bool can_run = (!used && !has_active && debate_plenary_sel >= 0 &&
+                              pc_in_game >= static_cast<float>(sel_cost));
+        std::wstring confirm_lbl = used ? L"DEBATA (WYKONANA)"
+                              : has_active ? L"DEBATA (AKTYWNA)"
+                              : (L"PROWADZ DEBATĘ (-" + std::to_wstring(sel_cost) + L" PC)");
+        draw_btn(g, mx + 24, my + mh - 56, 340, 44, confirm_lbl, ACT_DEBATE_PLENARY, 0, true, can_run, false, 2);
+        draw_btn(g, mx + mw - 140, my + 14, 116, 28, L"ZAMKNIJ", ACT_DEBATE_PLENARY, 0, false, true, false, 3);
     }
 
     void render_rescue_coalition_modal(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl, float pc_in_game,
@@ -3389,6 +3726,15 @@ private:
         }
 
         g.DrawString(L"PROJEKTY USTAW W SEJMIE", -1, &f_h2, Gdiplus::PointF(rx + 16, by + 12), &c_gold);
+        // P2: Inicjatywy obywatelskie - przycisk z licznikiem aktywnych inicjatyw
+        const int active_ci_count = static_cast<int>(parl.active_civic_initiatives.size());
+        draw_btn(g, rx + rw - 268.0f, by + 8, 140.0f, 28.0f,
+                 (L"INICJATYWY (" + std::to_wstring(active_ci_count) + L")"),
+                 ACT_CIVIC_INITIATIVES_OPEN, 0, false, true);
+        // SP-3: debata plenarna - otwiera modal strategii (stan aktywny tez widoczny w modalu)
+        draw_btn(g, rx + rw - 420.0f, by + 8, 140.0f, 28.0f,
+                 parl.debate_plenary_active >= 0 ? L"DEBATA (AKTYWNA)" : L"DEBATA PLENARNA",
+                 ACT_DEBATE_PLENARY, 0, false, true, false, 0);
         cached_active_policies.clear();
         for (const auto& kv : parl.tracked) {
             if (kv.second.committed_active == 1 && !kv.second.pending_sejm)
@@ -3474,11 +3820,21 @@ private:
                 fill_round_rect(g, Gdiplus::SolidBrush(tag_col), rx + 20, ry + 4, 62.0f, 16.0f, 4.0f);
                 g.DrawString(btag, -1, f_tag_.get(), Gdiplus::RectF(rx + 20, ry + 4, 62.0f, 16.0f), sf_center_.get(), &c_white);
 
-                std::wstring stg_badge = (bill.staged_draft || bill.stage == parl::BillStage::DRAFT)
-                    ? (L"PROJEKT / TURA " + std::to_wstring(bill.proposed_turn))
-                    : (bill.stage == parl::BillStage::VOTING ? L"DO G\u0141OSOWANIA"
-                    : (bill.stage == parl::BillStage::COMMITTEE ? L"W KOMISJI"
-                    : (bill.stage == parl::BillStage::SCHEDULED ? L"ZAPLANOWANE" : L"OBRADY")));
+                std::wstring stg_badge;
+                if (bill.staged_draft || bill.stage == parl::BillStage::DRAFT) {
+                    stg_badge = L"PROJEKT / TURA " + std::to_wstring(bill.proposed_turn);
+                } else if (bill.stage == parl::BillStage::VOTING) {
+                    stg_badge = L"DO GŁOSOWANIA";
+                } else if (bill.stage == parl::BillStage::COMMITTEE) {
+                    stg_badge = L"W KOMISJI: " + utf8_w(parl.committee_display_name(bill.committee_id)) +
+                        (bill.committee_turns_remaining > 0
+                             ? L" (" + std::to_wstring(bill.committee_turns_remaining) + L"t)"
+                             : L"");
+                } else if (bill.stage == parl::BillStage::REFERENDUM) {
+                    stg_badge = L"REFERENDUM: " + std::to_wstring(bill.referendum_turns_left) + L"t kampanii";
+                } else {
+                    stg_badge = (bill.stage == parl::BillStage::SCHEDULED) ? L"ZAPLANOWANE" : L"OBRADY";
+                }
 
                 std::wstring bt = utf8_w(bill.title);
                 g.DrawString(bt.c_str(), -1, &f_body, Gdiplus::RectF(rx + 88, ry + 3, rw - 112.0f, 17.0f), &sf_bt, &c_white);
@@ -3575,6 +3931,7 @@ private:
             }
 
             // GLOS-2: lobbing per-ustawa (deterministyczna oferta grupy nacisku)
+            float lobby_bottom = amy + 66.0f;
             {
                 auto& lob = parl.get_bill_lobbying(sel_b);
                 const auto lob_pgs = parl.compute_pressure_groups(sel_b);
@@ -3593,6 +3950,7 @@ private:
                     draw_btn(g, rx + 16 + (lw2 + 6), lby + 16, lw2, 20, L"ODRZUC", ACT_LOBBY_DECLINE, 0, false, true);
                     draw_btn(g, rx + 16 + (lw2 + 6) * 2, lby + 16, lw2, 20, L"KONTRLOBBING (-3 PC)", ACT_LOBBY_COUNTER,
                              0, false, pc_in_game >= 3.0f && !lob.counter_used);
+                    lobby_bottom = lby + 40.0f;
                 } else if (lob.applied_for_pct > 0 || lob.applied_against_soft > 0 || lob.offer_declined) {
                     std::wstring lob_state = L"LOBBING: ";
                     if (lob.applied_for_pct > 0)
@@ -3601,14 +3959,74 @@ private:
                         lob_state += L"kontrlobbing (-" + std::to_wstring(lob.applied_against_soft) + L"% PRZEC.)  ";
                     if (lob.offer_declined) lob_state += L"oferta odrzucona";
                     draw_clipped(g, lob_state, f_small, c_muted, rx + 16, lby + 4, rw - 32.0f, 15.0f);
+                    lobby_bottom = lby + 22.0f;
+                }
+            }
+
+            // P5: panel REFERENDUM dla wybranej ustawy (kampania / odslona stanu).
+            {
+                const auto& rr = parl.referendum_rules;
+                const bool in_ref = (sel_b.stage == parl::BillStage::REFERENDUM);
+                const bool can_start_ref =
+                    !sel_b.requires_referendum && !sel_b.is_opposition_bill &&
+                    (sel_b.stage == parl::BillStage::NEGOTIATION || sel_b.stage == parl::BillStage::DRAFT) &&
+                    (sel_b.type == parl::BillType::NEW_POLICY || sel_b.type == parl::BillType::AMEND_POLICY ||
+                     sel_b.type == parl::BillType::REPEAL_POLICY) &&
+                    (!sel_b.proposer_party_id.empty() && sel_b.proposer_party_id == parl.player_party_id);
+                if (in_ref || can_start_ref) {
+                    float rby = lobby_bottom + 6.0f;
+                    const float bar_w = rw - 32.0f - 90.0f;
+                    const float sup_pct = std::clamp(sel_b.referendum_support, 0.0f, 100.0f) / 100.0f;
+                    const float out_pct = std::clamp(sel_b.referendum_turnout, 0.0f, 100.0f) / 100.0f;
+                    auto draw_pct_bar = [&](float byy, const wchar_t* lbl, float pct, const wchar_t* val) {
+                        g.DrawString(lbl, -1, &f_small, Gdiplus::PointF(rx + 16, byy + 1), &c_muted);
+                        fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 12, 18, 30)),
+                                        rx + 150, byy, bar_w, 9.0f, 4.0f);
+                        const bool ok = pct * 100.0f >= static_cast<float>(rr.success_threshold_pct);
+                        fill_round_rect(g, Gdiplus::SolidBrush(ok ? Gdiplus::Color(255, 42, 174, 106)
+                                                                : Gdiplus::Color(255, 239, 68, 68)),
+                                        rx + 150, byy, std::max(4.0f, bar_w * pct), 9.0f, 4.0f);
+                        g.DrawString(val, -1, &f_small, Gdiplus::PointF(rx + 150 + bar_w + 8, byy + 1),
+                                     ok ? &c_green : &c_red);
+                    };
+                    wchar_t sup_val[48], out_val[48];
+                    std::swprintf(sup_val, 48, L"%.0f%%", sel_b.referendum_support);
+                    std::swprintf(out_val, 48, L"%.0f%%", sel_b.referendum_turnout);
+                    if (in_ref) {
+                        draw_pct_bar(rby, L"Poparcie:", sup_pct, sup_val);
+                        draw_pct_bar(rby + 14, L"Frekwencja:", out_pct, out_val);
+                        std::wstring prog = L"Kampania: " + std::to_wstring(sel_b.referendum_turns_left) +
+                            L" / " + std::to_wstring(rr.campaign_turns) + L" tur do glosowania";
+                        g.DrawString(prog.c_str(), -1, &f_small, Gdiplus::PointF(rx + 16, rby + 30), &c_gold);
+                        float bw2 = (rw - 32.0f - 12.0f) / 2.0f;
+                        draw_btn(g, rx + 16, rby + 46, bw2, 22,
+                                 (L"WESPRZYJ (+" + std::to_wstring(rr.boost_support) + L", -" +
+                                  std::to_wstring(rr.boost_pc) + L" PC)"),
+                                 ACT_REFERENDUM_BOOST, 0, false,
+                                 !sel_b.referendum_boost_used && pc_in_game >= static_cast<float>(rr.boost_pc));
+                        g.DrawString(sel_b.referendum_boost_used ? L"(boost wykorzystany)" : L"",
+                                     -1, &f_small, Gdiplus::PointF(rx + 16 + bw2 + 12, rby + 50), &c_muted);
+                        rby += 74.0f;
+                    } else {
+                        g.DrawString(utf8_w("Referendum: prog " + std::to_string(rr.success_threshold_pct) +
+                                             "% poparcia, koszt " + std::to_string(rr.pc_cost) + " PC").c_str(),
+                                     -1, &f_small, Gdiplus::PointF(rx + 16, rby + 2), &c_muted);
+                        draw_btn(g, rx + 16, rby + 20, 220, 24,
+                                 (L"START REFERENDUM (-" + std::to_wstring(rr.pc_cost) + L" PC)"),
+                                 ACT_REFERENDUM_START, 0, true,
+                                 pc_in_game >= static_cast<float>(rr.pc_cost));
+                        rby += 52.0f;
+                    }
+                    lobby_bottom = rby;
                 }
             }
 
             // Inline Negotiations inside Tab 0 (USTAWY) OR Block Card.
             // Karta blokady przypieta do dolu panelu (min), zeby przy niskim
             // oknie nie znikala cicho - tylko schodzi w gore, z 28 px zapasu
-            // przed karta prognozy weta (pby).
-            float ngy = amy + 104.0f;
+            // przed karta prognozy weta (pby). UX-F0: ngy kotwiczone od dołu
+            // bloku lobbingu, nie od stalego amy+104.
+            float ngy = std::max(amy + 104.0f, lobby_bottom + 8.0f);
             const float pby = by + bh - 208.0f;
             ngy = std::min(ngy, pby - 68.0f);
             if (ngy + (has_block_card ? 40.0f : 38.0f) <= pby - 28.0f) {
@@ -3740,12 +4158,14 @@ private:
                                                 parl.bills[bill_rows_[selected_bill]].urgent_mode ||
                                                 parl.bills[bill_rows_[selected_bill]].type == parl::BillType::SNAP_ELECTION));
         bool is_committeed = (has_sel_bill && parl.bills[bill_rows_[selected_bill]].stage == parl::BillStage::COMMITTEE);
+        bool is_referendum = (has_sel_bill && parl.bills[bill_rows_[selected_bill]].stage == parl::BillStage::REFERENDUM); // P5
         bool is_scheduled = (has_sel_bill && (parl.bills[bill_rows_[selected_bill]].stage == parl::BillStage::SCHEDULED ||
             parl.bills[bill_rows_[selected_bill]].stage == parl::BillStage::COMMITTEE ||
             parl.bills[bill_rows_[selected_bill]].stage == parl::BillStage::READING2 ||
             parl.bills[bill_rows_[selected_bill]].stage == parl::BillStage::UPPER_HOUSE));
         std::wstring vote_lbl = is_committeed
             ? L"KOMISJA (N+1)"
+            : is_referendum ? L"REFERENDUM W TOKU"
             : L"PRZEG\u0141OSUJ W SEJMIE";
         if (has_sel_bill) {
             const auto& sb_ref = parl.bills[bill_rows_[selected_bill]];
@@ -3761,7 +4181,8 @@ private:
         draw_btn(g, rx + 177, by + bh - 58, 165, 42, L"TRYB PILNY (-3 PC)",
                  ACT_URGENT_BILL, 0, is_voting_now, has_sel_bill && !is_voting_now);
         draw_btn(g, rx + 350, by + bh - 58, rw - 364, 42, vote_lbl,
-                 ACT_VOTE_BILL, 0, !is_committeed, has_sel_bill && !is_committeed);
+                 ACT_VOTE_BILL, 0, !is_committeed && !is_referendum,
+                 has_sel_bill && !is_committeed && !is_referendum);
     }
 
     void render_tab_coalition(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl, float pc_in_game,
@@ -3807,8 +4228,12 @@ private:
             }
         }
 
-        // E3: pager for party list - 44px row height for >5 parties, 56px otherwise
-        const int parties_per_page = 8;
+        // E3+UX-F0: pager for party list - 44px row height for >5 parties, 56px otherwise.
+        // Cap stron od bh: lista + pager musza zmiescic sie nad strefa bottom
+        // (sondaz/ultimatum/debata), rezerwa ~140 px na dole kolumny.
+        const float row_h_pre = (parl.parties.size() > 5) ? 44.0f : 56.0f;
+        const int max_party_rows = std::max(1, static_cast<int>((bh - 198.0f) / row_h_pre));
+        const int parties_per_page = std::min(8, max_party_rows);
         const int total_party_pages = (static_cast<int>(parl.parties.size()) + parties_per_page - 1) / parties_per_page;
         const int party_start_idx = coalition_party_page * parties_per_page;
         const int party_end_idx = std::min(party_start_idx + parties_per_page, static_cast<int>(parl.parties.size()));
@@ -3853,7 +4278,7 @@ private:
         
         // Pager buttons
         if (total_party_pages > 1) {
-            const float pager_y = py + 4.0f;
+            const float pager_y = std::min(py + 4.0f, by + bh - 152.0f);
             if (coalition_party_page > 0) {
                 draw_btn(g, lx + 16, pager_y, 80.0f, 30.0f, L"< POPRZEDNIA", ACT_COALITION_PARTY_PAGE_PREV, 0, true, true);
             }
@@ -3900,8 +4325,14 @@ private:
         }
 
         if (parl.coalition_pact.active) {
-            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 18, 34, 52)), rx + 18, by + 264, rw - 36, 164.0f, 7.0f);
-            draw_round_rect(g, Gdiplus::Pen(Gdiplus::Color(255, 58, 132, 198), 1.1f), rx + 18, by + 264, rw - 36, 164.0f, 7.0f);
+            // UX-F0: kartę paktu ścinamy od dołu, żeby zrobić miejsce na
+            // blok REALOKACJA (kotwiczony do by+bh-196) i strefę detali partii.
+            const float realloc_top = by + bh - 188.0f;
+            const float pact_card_bottom = realloc_top - 8.0f;
+            const float pact_card_h = std::clamp(pact_card_bottom - (by + 264.0f), 40.0f, 164.0f);
+            const auto pact_fits = [&](float y, float h) { return y + h <= pact_card_bottom - 2.0f; };
+            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 18, 34, 52)), rx + 18, by + 264, rw - 36, pact_card_h, 7.0f);
+            draw_round_rect(g, Gdiplus::Pen(Gdiplus::Color(255, 58, 132, 198), 1.1f), rx + 18, by + 264, rw - 36, pact_card_h, 7.0f);
             int partner_relationship = 50;
             for (const auto& party : parl.parties)
                 if (party.id == parl.coalition_pact.partner_party_id) { partner_relationship = party.relationship; break; }
@@ -3915,15 +4346,21 @@ private:
                 parl.coalition_pact.partner_satisfaction,
                 parl.coalition_pact.turns_remaining,
                 parl.coalition_pact.review_countdown);
-            draw_clipped(g, utf8_w(kpi_hdr), f_small, c_gold, rx + 28, by + 270, rw - 210, 15.0f);
-            draw_clipped(g, utf8_w("TWARDE: " + parl.coalition_pact.hard_demand),
-                         f_small, c_white, rx + 28, by + 290, rw - 210, 15.0f);
+            if (pact_fits(by + 270, 15.0f))
+                draw_clipped(g, utf8_w(kpi_hdr), f_small, c_gold, rx + 28, by + 270, rw - 210, 15.0f);
+            if (pact_fits(by + 286, 22.0f)) {
+                if (pact_fits(by + 290, 15.0f))
+                    draw_clipped(g, utf8_w("TWARDE: " + parl.coalition_pact.hard_demand),
+                                 f_small, c_white, rx + 28, by + 290, rw - 210, 15.0f);
+            }
             int primary_partner_idx = -1;
             for (size_t pi2 = 0; pi2 < parl.parties.size(); ++pi2)
                 if (parl.parties[pi2].id == parl.coalition_pact.partner_party_id) { primary_partner_idx = static_cast<int>(pi2); break; }
-            draw_btn(g, rx + rw - 174, by + 286, 148, 22, L"SPE\u0141NIJ / PROJEKT", ACT_COAL_COMMIT, 0, true, true, false, primary_partner_idx);
+            if (pact_fits(by + 286, 22.0f))
+                draw_btn(g, rx + rw - 174, by + 286, 148, 22, L"SPE\u0141NIJ / PROJEKT", ACT_COAL_COMMIT, 0, true, true, false, primary_partner_idx);
             for (int si = 0; si < 2; ++si) {
                 const float sy = by + 310.0f + si * 28.0f;
+                if (!pact_fits(sy + 24.0f, 4.0f)) break;
                 draw_clipped(g, utf8_w("Wymienne #" + std::to_string(si + 1) + ": " + parl.coalition_pact.swappable_demands[si]),
                              f_small, c_muted, rx + 28, sy + 4, rw - 168, 15.0f);
                 draw_btn(g, rx + rw - 134, sy, 108, 24, L"ZAMIEN (-1 PC)", ACT_SWAP_DEMAND, si, false, pc_in_game >= 1.0f, false, primary_partner_idx);
@@ -3940,49 +4377,59 @@ private:
             Gdiplus::StringFormat sf_kpi;
             sf_kpi.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
             sf_kpi.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-            g.DrawString(utf8_w(pact_health).c_str(), -1, f_tag_.get(),
-                         Gdiplus::RectF(rx + 28, by + 364, rw - 56, 14.0f), &sf_kpi,
-                         fragile_pact ? &c_red : &c_green);
+            if (pact_fits(by + 364, 14.0f))
+                g.DrawString(utf8_w(pact_health).c_str(), -1, f_tag_.get(),
+                             Gdiplus::RectF(rx + 28, by + 364, rw - 56, 14.0f), &sf_kpi,
+                             fragile_pact ? &c_red : &c_green);
             const Gdiplus::Color satisfaction_color = parl.coalition_pact.partner_satisfaction < 45
                 ? Gdiplus::Color(255, 248, 113, 113)
                 : (parl.coalition_pact.partner_satisfaction < 60
                     ? Gdiplus::Color(255, 245, 158, 11) : Gdiplus::Color(255, 44, 196, 128));
-            draw_kpi_meter(g, rx + 28, by + 380, rw - 56, 5.0f,
-                           static_cast<float>(parl.coalition_pact.partner_satisfaction), satisfaction_color);
-            g.DrawString(ui_density == 2 ? L"DZIENNIK KOALICJI" : L"OSTATNIE ZDARZENIA", -1, f_tag_.get(),
-                         Gdiplus::PointF(rx + 28, by + 388), &c_gold);
+            if (pact_fits(by + 380, 5.0f))
+                draw_kpi_meter(g, rx + 28, by + 380, rw - 56, 5.0f,
+                               static_cast<float>(parl.coalition_pact.partner_satisfaction), satisfaction_color);
             const size_t history_count = ui_density == 0 ? 0 :
                 std::min<size_t>(2, parl.coalition_activity_log.size());
-            if (ui_density != 0 && history_count == 0) {
+            const size_t pact_log_total = parl.coalition_activity_log.size();
+            if (pact_fits(by + 388, 12.0f)) {
+                std::wstring log_hdr = ui_density == 2 ? L"DZIENNIK KOALICJI" : L"OSTATNIE ZDARZENIA";
+                if (pact_log_total > history_count)
+                    log_hdr += L" (ostatnie " + std::to_wstring(history_count) + L" z " +
+                               std::to_wstring(pact_log_total) + L")";
+                g.DrawString(log_hdr.c_str(), -1, f_tag_.get(),
+                             Gdiplus::PointF(rx + 28, by + 388), &c_gold);
+            }
+            if (ui_density != 0 && history_count == 0 && pact_fits(by + 400, 12.0f)) {
                 g.DrawString(utf8_w(parl.coalition_pact.last_kpi_note).c_str(), -1, f_tag_.get(),
                              Gdiplus::RectF(rx + 28, by + 400, rw - 56, 12.0f), &sf_kpi, &c_muted);
             }
             for (size_t i = 0; i < history_count; ++i) {
+                const float ly = by + 400 + static_cast<float>(i) * 12.0f;
+                if (!pact_fits(ly, 12.0f)) break;
                 const auto& entry = parl.coalition_activity_log[parl.coalition_activity_log.size() - history_count + i];
                 g.DrawString(utf8_w(entry).c_str(), -1, f_tag_.get(),
-                             Gdiplus::RectF(rx + 28, by + 400 + static_cast<float>(i) * 12.0f, rw - 56, 12.0f),
-                             &sf_kpi, &c_muted);
+                             Gdiplus::RectF(rx + 28, ly, rw - 56, 12.0f), &sf_kpi, &c_muted);
             }
             // KOA-2: realokacja ministerstw w ramach paktu (2 PC).
             if (!parl.cabinet.empty()) {
                 if (realloc_slot_idx >= static_cast<int>(parl.cabinet.size()) || realloc_slot_idx < 0) realloc_slot_idx = 0;
                 const auto& rsl = parl.cabinet[static_cast<size_t>(realloc_slot_idx)];
                 const bool rsl_partner = (rsl.party_id == parl.coalition_pact.partner_party_id);
-                g.DrawString(L"REALOKACJA MINISTERSTW", -1, f_tag_.get(), Gdiplus::PointF(rx + 28, by + 436), &c_gold);
-                draw_btn(g, rx + 18, by + 452, 24, 24, L"<", ACT_REALLOC_SEL, 0, false,
+                g.DrawString(L"REALOKACJA MINISTERSTW", -1, f_tag_.get(), Gdiplus::PointF(rx + 28, realloc_top), &c_gold);
+                draw_btn(g, rx + 18, realloc_top + 16, 24, 24, L"<", ACT_REALLOC_SEL, 0, false,
                          realloc_slot_idx > 0, false, -1);
-                draw_btn(g, rx + 46, by + 452, 24, 24, L">", ACT_REALLOC_SEL, 0, false,
+                draw_btn(g, rx + 46, realloc_top + 16, 24, 24, L">", ACT_REALLOC_SEL, 0, false,
                          realloc_slot_idx + 1 < static_cast<int>(parl.cabinet.size()), false, 1);
                 const std::string rsl_label = std::to_string(realloc_slot_idx + 1) + ". " + rsl.title_pl +
                     " - " + (rsl.minister_name.empty() ? std::string("(wakat)") : rsl.minister_name) +
                     " (" + rsl.party_name + ")";
-                g.DrawString(utf8_w(rsl_label).c_str(), -1, &f_small, Gdiplus::PointF(rx + 78, by + 458), &c_white);
-                draw_btn(g, rx + rw - 174, by + 452, 148, 24,
+                g.DrawString(utf8_w(rsl_label).c_str(), -1, &f_small, Gdiplus::PointF(rx + 78, realloc_top + 22), &c_white);
+                draw_btn(g, rx + rw - 174, realloc_top + 16, 148, 24,
                          rsl_partner ? L"ODZYSKAJ (-2 PC)" : L"PRZEKA\u017b (-2 PC)",
                          ACT_REALLOC_MINISTRY, realloc_slot_idx, false, pc_in_game >= 2.0f);
                 g.DrawString(rsl_partner ? L"Partner traci teke (-6 sat.)"
                                          : L"Odsuni\u0119ty minister: ryzyko buntu w klubie",
-                             -1, f_tag_.get(), Gdiplus::PointF(rx + 78, by + 480),
+                             -1, f_tag_.get(), Gdiplus::PointF(rx + 78, realloc_top + 44),
                              rsl_partner ? &c_muted : &c_red);
             }
         } else {
@@ -4084,8 +4531,12 @@ private:
                                const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
                                const Gdiplus::SolidBrush& c_muted) {
         g.DrawString(L"DYSCYPLINA PARTYJNA I FRAKCJE", -1, &f_h2, Gdiplus::PointF(lx + 16, by + 12), &c_gold);
-        // E3: pager for party list - 44px row height for >5 parties
-        const int disc_parties_per_page = 8;
+        // E3+UX-F0: pager for party list - 44px row height for >5 parties.
+        // Cap od bh: dolna sekcja (pakt/gabinet) zaczyna sie ~by+bh-174,
+        // pager (30 px) musi byc nad nia -> rezerwa ~256 px.
+        const float disc_row_h_pre = (parl.parties.size() > 5) ? 44.0f : 56.0f;
+        const int disc_max_rows = std::max(1, static_cast<int>((bh - 256.0f) / disc_row_h_pre));
+        const int disc_parties_per_page = std::min(8, disc_max_rows);
         const int disc_total_party_pages = (static_cast<int>(parl.parties.size()) + disc_parties_per_page - 1) / disc_parties_per_page;
         const int disc_party_start_idx = discipline_party_page * disc_parties_per_page;
         const int disc_party_end_idx = std::min(disc_party_start_idx + disc_parties_per_page, static_cast<int>(parl.parties.size()));
@@ -4125,7 +4576,7 @@ private:
         
         // Pager buttons
         if (disc_total_party_pages > 1) {
-            const float pager_y = py + 4.0f;
+            const float pager_y = std::min(py + 4.0f, by + bh - 204.0f);
             if (discipline_party_page > 0) {
                 draw_btn(g, lx + 16, pager_y, 80.0f, 30.0f, L"< POPRZEDNIA", ACT_DISCIPLINE_PARTY_PAGE_PREV, 0, true, true);
             }
@@ -4533,11 +4984,17 @@ private:
             g.DrawString(utf8_w(cap_buf).c_str(), -1, &f_small, Gdiplus::PointF(rx + 18, py), &c_muted);
             py += 20.0f;
         }
-        g.DrawString(L"HISTORIA WYDARZE\u0143 (EVENTS)", -1, &f_h2, Gdiplus::PointF(rx + 18, py), &c_gold);
-        py += 28.0f;
+        // UX-F0: naglowek i lista eventow tylko gdy mieszcza sie nad blokiem
+        // mediów (py rośnie bez limitu przez tallye/sondaże).
         const float media_reserve = parl.media_outlets.empty() ? 46.0f : 185.0f;
-        if (parl.event_history.empty()) {
-            g.DrawString(L"Brak zarejestrowanych wydarze\u0144 politycznych.", -1, &f_small, Gdiplus::PointF(rx + 18, py), &c_muted);
+        const float events_limit = by + bh - media_reserve - 34.0f;
+        if (py < events_limit) {
+            g.DrawString(L"HISTORIA WYDARZE\u0143 (EVENTS)", -1, &f_h2, Gdiplus::PointF(rx + 18, py), &c_gold);
+            py += 28.0f;
+        }
+        if (parl.event_history.empty() || py >= events_limit) {
+            if (parl.event_history.empty() && py < events_limit)
+                g.DrawString(L"Brak zarejestrowanych wydarze\u0144 politycznych.", -1, &f_small, Gdiplus::PointF(rx + 18, py), &c_muted);
         } else {
             for (int ei = 0; ei < static_cast<int>(parl.event_history.size()) && py < by + bh - media_reserve; ++ei) {
                 const auto& ev = parl.event_history[ei];
@@ -4615,8 +5072,17 @@ private:
         if (pledges.empty()) {
             g.DrawString(L"Brak zarejestrowanych obietnic.", -1, &f_body, Gdiplus::PointF(lx + 18, by + 64), &c_muted);
         } else {
-            const int count = std::min<int>(static_cast<int>(pledges.size()), 9);
+            // UX-F0: liczba widocznych wierszy obietnic z bh - sekcja UMOWA
+            // KOALICYJNA potrzebuje ~140 px na dole listy.
+            const int pledge_total = static_cast<int>(pledges.size());
+            const int pledge_rows_fit = std::max(1, static_cast<int>((bh - 202.0f) / 56.0f));
+            const int count = std::min({pledge_total, 9, pledge_rows_fit});
             selected_pledge = std::clamp(selected_pledge, 0, count - 1);
+            if (pledge_total > count) {
+                g.DrawString(utf8_w("Obietnice: pokazano " + std::to_string(count) + " z " +
+                                    std::to_string(pledge_total)).c_str(),
+                             -1, &f_small, Gdiplus::PointF(lx + lw - 190.0f, by + 20), &c_muted);
+            }
             for (int i = 0; i < count; ++i) {
                 const auto& pl = pledges[static_cast<size_t>(i)];
                 const float ry = by + 46.0f + i * 56.0f;
@@ -4640,8 +5106,11 @@ private:
 
         // KOA-3: umowa koalicyjna - sekcja read-only pod lista obietnic.
         {
+            const int shown_pledges = pledges.empty() ? 0
+                : std::min({static_cast<int>(pledges.size()), 9,
+                            std::max(1, static_cast<int>((bh - 202.0f) / 56.0f))});
             float uy = pledges.empty() ? by + 96.0f
-                : by + 46.0f + static_cast<float>(std::min<int>(static_cast<int>(pledges.size()), 9)) * 56.0f + 10.0f;
+                : by + 46.0f + static_cast<float>(shown_pledges) * 56.0f + 10.0f;
             const bool pact_active = parl.coalition_pact.active;
             g.DrawString(L"UMOWA KOALICYJNA", -1, &f_h2, Gdiplus::PointF(lx + 16, uy), &c_gold);
             if (!pact_active) {
@@ -4774,18 +5243,30 @@ private:
                 }
             }
         }
-        g.DrawString(L"HISTORIA DELT NEURON\u00d3W", -1, &f_h2, Gdiplus::PointF(lx + 16, by + bh - 268.0f), &c_gold);
+        // UX-F0: sekcja delt kotwiczona pod wykresami (koniec ~by+320) LUB od
+        // dołu panelu - co nizej; wiersze capowane do by+bh-16.
+        const float deltas_hdr_y = std::max(by + bh - 268.0f, by + 330.0f);
+        const float deltas_rows_y = deltas_hdr_y + 28.0f;
+        const int max_delta_rows = std::max(0, static_cast<int>((by + bh - 16.0f - deltas_rows_y) / 22.0f));
+        g.DrawString(L"HISTORIA DELT NEURON\u00d3W", -1, &f_h2, Gdiplus::PointF(lx + 16, deltas_hdr_y), &c_gold);
         {
             const auto& deltas = d4gse::engine::recent_neuron_deltas();
-            float py = by + bh - 240.0f;
+            const int delta_rows = std::min<int>(static_cast<int>(deltas.size()), max_delta_rows);
+            float py = deltas_rows_y;
             if (deltas.empty()) {
                 g.DrawString(L"Brak zastosowanych delt w tej sesji.", -1, &f_small, Gdiplus::PointF(lx + 18, py), &c_muted);
             } else {
-                for (const auto& d : deltas) {
+                for (int di = 0; di < delta_rows; ++di) {
+                    const auto& d = deltas[static_cast<size_t>(di)];
                     const bool positive = d.find(" -") == std::string::npos;
                     g.DrawString(utf8_w(d).c_str(), -1, &f_small, Gdiplus::PointF(lx + 18, py),
                                  positive ? &c_green : &c_red);
                     py += 22.0f;
+                }
+                if (static_cast<int>(deltas.size()) > delta_rows && py + 16.0f <= by + bh - 4.0f) {
+                    g.DrawString(utf8_w("... i " + std::to_string(static_cast<int>(deltas.size()) - delta_rows) +
+                                        " starszych delt").c_str(),
+                                 -1, &f_small, Gdiplus::PointF(lx + 18, py), &c_muted);
                 }
             }
         }
@@ -4879,11 +5360,12 @@ private:
                 g.DrawString(L"Relacje dyplomatyczne nie s\u0105 jeszcze zasiane.", -1, &f_body,
                              Gdiplus::PointF(lx + 18, by + 116), &c_muted);
             } else {
-                const int per_page = 9;
-                const int max_page = std::max(0, (ccount - 1) / per_page);
+                // UX-F0: per_page od bh - 9 wierszy x 50 px wchodzi tylko przy bh>=576.
+                const int rel_per_page = std::clamp(static_cast<int>((bh - 160.0f) / 50.0f), 1, 9);
+                const int max_page = std::max(0, (ccount - 1) / rel_per_page);
                 diplo_page = std::clamp(diplo_page, 0, max_page);
-                const int first = diplo_page * per_page;
-                const int rows = std::min(per_page, ccount - first);
+                const int first = diplo_page * rel_per_page;
+                const int rows = std::min(rel_per_page, ccount - first);
                 selected_diplo_country = std::clamp(selected_diplo_country, 0, ccount - 1);
                 for (int i = 0; i < rows; ++i) {
                     const int gi = first + i;
@@ -4918,7 +5400,15 @@ private:
                                  Gdiplus::RectF(lx + lw - 84.0f, ry + 24, 64.0f, 16.0f), sf_right_.get(), &c_muted);
                     add_hitbox(lx + 14, ry, lw - 28, 44.0f, ACT_SELECT_DIPLO_COUNTRY, gi);
                 }
-                if (ccount > 9) {
+                // UX-F0: licznik "x-z z N" przy pagerze.
+                if (ccount > rel_per_page) {
+                    std::wstring pg_lbl = L"Strona " + std::to_wstring(diplo_page + 1) + L"/" +
+                        std::to_wstring(max_page + 1) + L"  (" + std::to_wstring(first + 1) + L"-" +
+                        std::to_wstring(first + rows) + L" z " + std::to_wstring(ccount) + L")";
+                    g.DrawString(pg_lbl.c_str(), -1, &f_small,
+                                 Gdiplus::PointF(lx + lw / 2.0f - 60.0f, by + bh - 40.0f), &c_muted);
+                }
+                if (ccount > rel_per_page) {
                     const float pb_w = (lw - 36.0f) / 2.0f, pb_y = by + bh - 44.0f;
                     draw_btn(g, lx + 16.0f, pb_y, pb_w, 28.0f, L"STRONA -", ACT_DIPLO_PAGE, 0, false, diplo_page > 0);
                     draw_btn(g, lx + 24.0f + pb_w, pb_y, pb_w, 28.0f, L"STRONA +", ACT_DIPLO_PAGE, 1, false, diplo_page < max_page);
@@ -5043,7 +5533,11 @@ private:
             if (log.empty()) {
                 g.DrawString(L"Brak dzia\u0142a\u0144 dyplomatycznych.", -1, &f_body, Gdiplus::PointF(lx + 18, by + 112), &c_muted);
             } else {
-                const int rows = std::min<int>(static_cast<int>(log.size()), 7);
+                // UX-F0: log capowany do strefy nad wykresem trendu
+                // (trend naglowek by+bh-168, wiersz 48 px od by+108).
+                const int max_log_rows = std::clamp(
+                    static_cast<int>((bh - 168.0f - 116.0f) / 48.0f), 1, 7);
+                const int rows = std::min<int>(static_cast<int>(log.size()), max_log_rows);
                 for (int i = 0; i < rows; ++i) {
                     const auto& e = log[static_cast<size_t>(i)];
                     const float ry = by + 108.0f + i * 48.0f;
@@ -5057,6 +5551,11 @@ private:
                     g.DrawString(utf8_w(d_buf).c_str(), -1, &f_small,
                                  Gdiplus::RectF(lx + lw - 84.0f, ry + 2, 64.0f, 16.0f), sf_right_.get(),
                                  e.relation_delta >= 0 ? &c_green : &c_red);
+                }
+                if (static_cast<int>(log.size()) > rows) {
+                    g.DrawString(utf8_w("... i " + std::to_string(static_cast<int>(log.size()) - rows) +
+                                        " starszych wpisow").c_str(),
+                                 -1, &f_small, Gdiplus::PointF(lx + 18, by + 108.0f + rows * 48.0f), &c_muted);
                 }
             }
 
@@ -5185,7 +5684,12 @@ private:
                              &f_body, Gdiplus::PointF(lx + 18, by + 116), &c_muted);
             } else {
                 selected_diplo_org = std::clamp(selected_diplo_org, 0, ocount - 1);
-                for (int i = 0; i < ocount; ++i) {
+                // UX-F0: lista organizacji cap od bh (wiersz 50 px od by+108,
+                // stopka "tylko do odczytu" jest w prawym panelu - lewa kolumna
+                // moze uzyc calej wysokosci).
+                const int org_max_rows = std::max(1, static_cast<int>((bh - 122.0f) / 50.0f));
+                const int org_rows = std::min(ocount, org_max_rows);
+                for (int i = 0; i < org_rows; ++i) {
                     const auto& org = org_list[static_cast<size_t>(i)];
                     const float ry = by + 108.0f + i * 50.0f;
                     const bool sel = i == selected_diplo_org;
@@ -5204,6 +5708,11 @@ private:
                     g.DrawString(utf8_w(meta_buf).c_str(), -1, &f_small, Gdiplus::PointF(lx + 40, ry + 24),
                                  sel ? &c_white : &c_muted);
                     add_hitbox(lx + 14, ry, lw - 28, 44.0f, ACT_SELECT_DIPLO_ORG, i);
+                }
+                if (ocount > org_rows) {
+                    g.DrawString(utf8_w("Organizacje: " + std::to_string(org_rows) + " z " +
+                                        std::to_string(ocount)).c_str(),
+                                 -1, &f_small, Gdiplus::PointF(lx + 18, by + 108.0f + org_rows * 50.0f), &c_muted);
                 }
             }
 
@@ -5276,14 +5785,25 @@ private:
                 g.DrawString(L"Brak rozstrzygni\u0119tych rezolucji.", -1, &f_small,
                              Gdiplus::PointF(rx + 18, by + 370), &c_muted);
             } else {
+                // UX-F0: wiersze rezolucji cap do stopki "tylko do odczytu"
+                // (by+bh-34), wiersz 18 px od by+370.
+                const int res_max_rows = std::max(0, static_cast<int>((by + bh - 52.0f - (by + 370.0f)) / 18.0f));
+                const int res_rows = std::min<int>(static_cast<int>(org.recent_resolutions.size()), res_max_rows);
                 float ry = by + 370.0f;
-                for (const auto& rr : org.recent_resolutions) {
+                for (int ri = 0; ri < res_rows; ++ri) {
+                    const auto& rr = org.recent_resolutions[static_cast<size_t>(ri)];
                     char line_buf[160];
                     std::snprintf(line_buf, sizeof(line_buf), "T%d %s %s", rr.turn_resolved,
                                   rr.passed ? "[+]" : "[-]", shortened_utf8(rr.title_pl, 34).c_str());
                     g.DrawString(utf8_w(line_buf).c_str(), -1, &f_small,
                                  Gdiplus::PointF(rx + 18, ry), rr.passed ? &c_green : &c_red);
                     ry += 18.0f;
+                }
+                if (static_cast<int>(org.recent_resolutions.size()) > res_rows &&
+                    ry + 14.0f <= by + bh - 36.0f) {
+                    g.DrawString(utf8_w("... i " + std::to_string(static_cast<int>(org.recent_resolutions.size()) - res_rows) +
+                                        " starszych").c_str(),
+                                 -1, &f_small, Gdiplus::PointF(rx + 18, ry), &c_muted);
                 }
             }
             g.DrawString(L"Widok tylko do odczytu \u2014 cz\u0142onkostwo i g\u0142osowania prowadzi silnik.", -1,
@@ -6614,6 +7134,126 @@ private:
         }
     }
 
+    // P3: papier konstytucji (prawa kolumna modala) — 10 artykulow strony,
+    // teksty z parl.get_article_text (kappi, parliament.hpp).
+    void draw_constitution_paper(Gdiplus::Graphics& g, float x, float y, float w, float h,
+                                 const parl::ParliamentEngine& parl, int page,
+                                 const Gdiplus::Font& f_body, const Gdiplus::Font& f_small,
+                                 const char* stage_lbl) {
+        Gdiplus::SolidBrush paper(Gdiplus::Color(255, 232, 226, 208));
+        Gdiplus::SolidBrush ink(Gdiplus::Color(255, 43, 43, 43));
+        Gdiplus::SolidBrush dim(Gdiplus::Color(255, 110, 104, 90));
+        Gdiplus::SolidBrush gold(Gdiplus::Color(255, 160, 120, 20));
+        fill_round_rect(g, paper, x, y, w, h, 6.0f);
+        draw_round_rect(g, Gdiplus::Pen(Gdiplus::Color(255, 43, 43, 43), 1.2f), x, y, w, h, 6.0f);
+        draw_btn(g, x + w - 92, y + 4, 80, 20,
+                 constitution_show_paper ? L"UKRYJ" : L"POKAZ", ACT_CONST_PAGE, 5,
+                 false, true, constitution_show_paper);
+        g.DrawString(L"PROJEKT KONSTYTUCJI", -1, &f_body, Gdiplus::PointF(x + 14, y + 8), &ink);
+        char th[48];
+        std::snprintf(th, sizeof(th), "tura %d", parl.turn);
+        g.DrawString(utf8_w(th).c_str(), -1, &f_small, Gdiplus::PointF(x + w - 180, y + 12), &dim);
+        if (!constitution_show_paper) {
+            g.DrawString(L"Papier ukryty - wlacz przyciskiem UKRYJ/POKAZ.", -1, &f_small,
+                         Gdiplus::PointF(x + 14, y + 60), &dim);
+            return;
+        }
+        g.FillRectangle(&Gdiplus::SolidBrush(Gdiplus::Color(255, 200, 192, 168)),
+                        x + 10, y + 32, w - 20, 1.0f);
+        const int start_i = std::clamp(page, 0, 4) * 10;
+        auto state = g.Save();
+        g.SetClip(Gdiplus::RectF(x + 8, y + 38, w - 16, h - 66));
+        float ty = y + 42.0f;
+        for (int k = 0; k < 10; ++k) {
+            const int aidx = start_i + k;
+            if (aidx >= 50) break;
+            char aid[8];
+            std::snprintf(aid, sizeof(aid), "A%02d", aidx + 1);
+            std::string title;
+            for (const auto& a : parl.constitution.articles)
+                if (a.id == aid) { title = a.title_pl; break; }
+            std::string text = parl.get_article_text(aid, parl.constitution);
+            for (auto& ch : text) if (ch == '\n' || ch == '\r') ch = ' ';
+            std::string line = std::string("Art. ") + std::to_string(aidx + 1) + ". " +
+                               (title.empty() ? std::string("artykul") : title) + " - " + text;
+            if (line.size() > 118) line = line.substr(0, 115) + "...";
+            g.DrawString(utf8_w(line).c_str(), -1, &f_small,
+                         Gdiplus::PointF(x + 14, ty), &ink);
+            ty += 17.0f;
+        }
+        g.Restore(state);
+        g.DrawString(utf8_w(std::string("Ratyfikacja: ") + stage_lbl).c_str(), -1, &f_small,
+                     Gdiplus::PointF(x + 14, y + h - 22), &gold);
+    }
+
+    // P3: panel reakcji zagranicznych — prognoza przed ratyfikacja
+    // (dane: parl.compute_constitution_reactions, kappi).
+    void draw_constitution_reactions(Gdiplus::Graphics& g, float x, float y, float w, float h,
+                                     const parl::ParliamentEngine& parl,
+                                     const Gdiplus::Font& f_body, const Gdiplus::Font& f_small) {
+        Gdiplus::SolidBrush panel(Gdiplus::Color(255, 18, 26, 42));
+        Gdiplus::SolidBrush white(Gdiplus::Color(255, 230, 236, 245));
+        Gdiplus::SolidBrush muted(Gdiplus::Color(255, 140, 160, 190));
+        Gdiplus::SolidBrush c_green(Gdiplus::Color(255, 60, 200, 120));
+        Gdiplus::SolidBrush c_red(Gdiplus::Color(255, 230, 90, 90));
+        Gdiplus::SolidBrush c_gold(Gdiplus::Color(255, 230, 190, 80));
+        fill_round_rect(g, panel, x, y, w, h, 6.0f);
+        g.DrawString(L"REAKCJE MIEDZYNARODOWE (prognoza)", -1, &f_body,
+                     Gdiplus::PointF(x + 12, y + 7), &c_gold);
+        draw_btn(g, x + w - 92, y + 4, 80, 20,
+                 constitution_show_reactions ? L"UKRYJ" : L"POKAZ", ACT_CONST_PAGE, 6,
+                 false, true, constitution_show_reactions);
+        if (!constitution_show_reactions) {
+            g.DrawString(L"Panel ukryty - wlacz przyciskiem UKRYJ/POKAZ.", -1, &f_small,
+                         Gdiplus::PointF(x + 12, y + 30), &muted);
+            return;
+        }
+        std::vector<parl::ForeignReaction> rxns;
+        rxns = parl.compute_constitution_reactions(
+            parl.regime.const_draft,
+            const_cast<d4gse::world::WorldEngine&>(parl.world));
+        std::map<std::string, int> totals;
+        for (const auto& r : rxns) totals[r.country_id] += r.delta;
+        std::vector<std::pair<std::string, int>> rows(totals.begin(), totals.end());
+        std::sort(rows.begin(), rows.end(),
+                  [](const auto& a, const auto& b) { return std::abs(a.second) > std::abs(b.second); });
+        if (rows.empty()) {
+            g.DrawString(L"Brak danych reakcji (constitution_reactions.json).", -1, &f_small,
+                         Gdiplus::PointF(x + 12, y + 32), &muted);
+            return;
+        }
+        auto state = g.Save();
+        g.SetClip(Gdiplus::RectF(x + 4, y + 30, w - 8, h - 38));
+        float ry = y + 34.0f;
+        const float row_h = 15.0f;
+        int shown = 0;
+        for (const auto& row : rows) {
+            if (ry + row_h > y + h - 6) break;
+            std::string cname = row.first;
+            for (const auto& c : parl.world.countries)
+                if (d4gse::world::WorldEngine::canonical_country_id(c.id) ==
+                    d4gse::world::WorldEngine::canonical_country_id(row.first)) {
+                    cname = c.name_pl; break;
+                }
+            g.DrawString(utf8_w(cname).c_str(), -1, &f_small,
+                         Gdiplus::PointF(x + 12, ry), &white);
+            char dv[24];
+            std::snprintf(dv, sizeof(dv), "%+d", row.second);
+            const Gdiplus::SolidBrush* dc = row.second > 0 ? &c_green : (row.second < 0 ? &c_red : &c_gold);
+            g.DrawString(utf8_w(dv).c_str(), -1, &f_small,
+                         Gdiplus::PointF(x + w - 52, ry), dc);
+            ry += row_h;
+            ++shown;
+        }
+        g.Restore(state);
+        if (shown < static_cast<int>(rows.size())) {
+            char more[48];
+            std::snprintf(more, sizeof(more), "... i %d innych", static_cast<int>(rows.size()) - shown);
+            g.DrawString(utf8_w(more).c_str(), -1, &f_small,
+                         Gdiplus::PointF(x + 12, y + h - 18), &muted);
+        }
+    }
+
     void render_constitution_modal(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl, float pc_in_game,
                                    const Gdiplus::Font& f_h2, const Gdiplus::Font& f_body, const Gdiplus::Font& f_small,
                                    const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
@@ -6741,14 +7381,17 @@ private:
         (void)qvalues;
 
         int start_i = std::clamp(const_page, 0, 4) * 10;
+        // P3: lewy kreator zwezony do kolumny 384 px; prawa kolumna = papier + reakcje.
+        const float col_x = mx + 16.0f, col_w = 384.0f;
         float ry = my + 48.0f;
         for (int k = 0; k < 10; ++k) {
             const auto& r = all_rows[start_i + k];
-            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 22, 33, 52)), mx + 24, ry, mw - 48, 34.0f, 5.0f);
-            g.DrawString(utf8_w(r.label).c_str(), -1, &f_small, Gdiplus::PointF(mx + 34, ry + 8), &c_muted);
-            g.DrawString(utf8_w(r.val).c_str(), -1, &f_body, Gdiplus::PointF(mx + 420, ry + 7), &c_white);
-            draw_btn(g, mx + mw - 120, ry + 4, 36, 26, L"<", ACT_CONST_EDIT, r.field, false, true, false, -1);
-            draw_btn(g, mx + mw - 76, ry + 4, 36, 26, L">", ACT_CONST_EDIT, r.field, false, true, false, +1);
+            fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 22, 33, 52)), col_x, ry, col_w, 34.0f, 5.0f);
+            g.DrawString(utf8_w(r.label).c_str(), -1, &f_small, Gdiplus::PointF(col_x + 10, ry + 3), &c_muted);
+            g.DrawString(utf8_w(r.val).c_str(), -1, &f_small,
+                         Gdiplus::RectF(col_x + 10, ry + 18, col_w - 102, 14.0f), nullptr, &c_white);
+            draw_btn(g, col_x + col_w - 86, ry + 4, 36, 26, L"<", ACT_CONST_EDIT, r.field, false, true, false, -1);
+            draw_btn(g, col_x + col_w - 44, ry + 4, 36, 26, L">", ACT_CONST_EDIT, r.field, false, true, false, +1);
             ry += 38.0f;
         }
 
@@ -6761,6 +7404,14 @@ private:
         else if (parl.const_ratification_stage == parl::ConstRatificationStage::HEAD_SIGNATURE) stage_lbl = "Etap 5/5: Podpis Glowy Panstwa";
         std::string old_rule_str = std::string("Strona ") + std::to_string(const_page + 1) + "/5  |  " + parl.constitution.status_line() + "  |  Ratyfikacja: " + stage_lbl;
         g.DrawString(utf8_w(old_rule_str).c_str(), -1, &f_small, Gdiplus::PointF(mx + 24, my + 436), &c_green);
+
+        // P3: prawa kolumna — papier konstytucji + reakcje zagraniczne.
+        {
+            const float cx = mx + 416.0f;
+            const float cw = mw - 448.0f;
+            draw_constitution_paper(g, cx, my + 44.0f, cw, 236.0f, parl, const_page, f_body, f_small, stage_lbl);
+            draw_constitution_reactions(g, cx, my + 290.0f, cw, 134.0f, parl, f_body, f_small);
+        }
 
         const bool has_senate_const = (parl.regime.upper_chamber_mode > 0);
         const float bw4 = (mw - 76.0f) / 4.0f;
@@ -7212,6 +7863,51 @@ private:
                 pending = "Do decyzji: " + parl.pending_exec_veto.bill.title;
             g.DrawString(utf8_w(pending).c_str(), -1, &f_small,
                          Gdiplus::RectF(rx + 16, by + 386, rw - 32, 40.0f), nullptr, &c_white);
+
+            // P7: procedury AI prezydenta — blok read-only (bez ACT).
+            g.DrawString(L"AKTYWNOSC AI", -1, &f_h2,
+                         Gdiplus::PointF(rx + 16, by + 434), &c_gold);
+            std::wstring addr = L"Orędzie: brak";
+            if (!parl.pai_last_address_text.empty())
+                addr = utf8_w(parl.pai_last_address_text) + L" (T" + std::to_wstring(parl.pai_last_address_turn) + L")";
+            std::wstring inv;
+            {
+                bool inv_billing = false;
+                for (const auto& b : parl.bills)
+                    if (b.bill_id.rfind("INVEST-", 0) == 0 && b.stage == parl::BillStage::VOTING)
+                        inv_billing = true;
+                if (inv_billing) inv = L"investitura: glosowanie";
+                else if (parl.pai_investiture_due_turn >= 0) {
+                    char ib[96];
+                    std::snprintf(ib, sizeof(ib), "investitura: oczekuje (tura %d)",
+                                  parl.pai_investiture_due_turn);
+                    inv = utf8_w(ib);
+                } else if (parl.pai_investiture_cooldown > 0) {
+                    char ib[96];
+                    std::snprintf(ib, sizeof(ib), "investitura: cooldown %d tur",
+                                  parl.pai_investiture_cooldown);
+                    inv = utf8_w(ib);
+                } else inv = L"investitura: brak";
+            }
+            std::wstring interp = L"interpelacja: brak";
+            if (parl.pai_interp_slot >= 0 && parl.pai_interp_slot < (int)parl.ministries.size()
+                && parl.pai_interp_due > 0) {
+                char ib[160];
+                std::snprintf(ib, sizeof(ib), "interpelacja: %s (odpowiedz tura %d)",
+                              parl.ministries[parl.pai_interp_slot].name_pl.c_str(), parl.pai_interp_due);
+                interp = utf8_w(ib);
+            }
+            g.DrawString(addr.c_str(), -1, &f_small, Gdiplus::PointF(rx + 16, by + 462), &c_white);
+            g.DrawString(inv.c_str(), -1, &f_small, Gdiplus::PointF(rx + 16, by + 480), &c_white);
+            g.DrawString(interp.c_str(), -1, &f_small, Gdiplus::PointF(rx + 16, by + 498), &c_white);
+            std::wstring last_log;
+            if (!parl.presidential_decision_log.empty()) {
+                size_t n = parl.presidential_decision_log.size();
+                last_log = utf8_w(parl.presidential_decision_log[n - 1]);
+                if (n >= 2) last_log += L"  |  " + utf8_w(parl.presidential_decision_log[n - 2]);
+            } else last_log = L"log: brak wpisow";
+            g.DrawString(last_log.c_str(), -1, &f_small,
+                         Gdiplus::RectF(rx + 16, by + 518, rw - 32, 20.0f), nullptr, &c_muted);
             return;
         }
         if (president_view == 1) {
@@ -7578,8 +8274,8 @@ private:
                 cand_line += parl.presidential_candidates[ci].name + " " +
                     std::to_string(static_cast<int>(parl.presidential_candidates[ci].poll_pct)) + "%";
             }
-            g.DrawString(utf8_w(cand_line).c_str(), -1, &f_small, Gdiplus::PointF(rx + 16, by + 358), &c_gold);
-            draw_btn(g, rx + 16, by + 376, rw - 32, 26,
+            g.DrawString(utf8_w(cand_line).c_str(), -1, &f_small, Gdiplus::PointF(rx + 16, by + bh - 322), &c_gold);
+            draw_btn(g, rx + 16, by + bh - 300, rw - 32, 26,
                      parl.presidential_campaign_cooldown == 0 ? L"KAMPANIA KANDYDATA (-2 PC)" : L"KAMPANIA (COOLDOWN)",
                      ACT_PRES_CAMPAIGN, 0, true, parl.presidential_campaign_cooldown == 0 && pc_in_game >= 2.0f);
         }
@@ -7591,7 +8287,7 @@ private:
                                           reg.presidential_election_turns_left <= 3));
         const float pres_card_shift = pres_campaign_card ? 88.0f : 0.0f;
         if (prof.can_pardon) {
-            draw_btn(g, rx + 16, by + 406 + pres_card_shift, rw - 32, 26,
+            draw_btn(g, rx + 16, by + bh - 320 + pres_card_shift, rw - 32, 26,
                      parl.pardon_cooldown == 0 ? L"PRAWO LASKI / U\u0141ASKAWIENIE TS (-3 PC)" : L"PRAWO LASKI (COOLDOWN)",
                      ACT_HEAD_PARDON, 0, false, parl.pardon_cooldown == 0 && pc_in_game >= 3.0f);
         }
@@ -7931,25 +8627,28 @@ private:
             g.DrawString(L"RESORTY: BUD\u017bET, KADRY, WYNIKI, KORUPCJA", -1, &f_h2,
                          Gdiplus::PointF(lx + 16, by + 44), &c_gold);
             const int sel = std::clamp(gov_ministry_sel, 0, 14);
+            // UX-F0: wysokosc wiersza z bh - 15 resortow ma sie zmiescic
+            // w kolumnie (przy bh=542 wchodzi ~30 px zamiast 33).
+            const float m_row_h = std::max(26.0f, std::min(33.0f, (bh - 84.0f) / 15.0f));
             float ry = by + 70.0f;
             for (int i = 0; i < 15; ++i) {
                 const auto& m = parl.ministries[static_cast<size_t>(i)];
                 const bool chosen = (i == sel);
                 fill_round_rect(g, Gdiplus::SolidBrush(chosen ? Gdiplus::Color(255, 32, 52, 80)
                                                               : Gdiplus::Color(255, 20, 31, 48)),
-                                lx + 16, ry, lw - 32, 30.0f, 6.0f);
+                                lx + 16, ry, lw - 32, m_row_h - 3.0f, 6.0f);
                 draw_round_rect(g, Gdiplus::Pen(chosen ? Gdiplus::Color(255, 245, 184, 56)
                                                        : Gdiplus::Color(255, 44, 64, 92), 1.0f),
-                                lx + 16, ry, lw - 32, 30.0f, 6.0f);
-                add_hitbox(lx + 16, ry, lw - 32, 30.0f, ACT_GOV_SELECT, i);
+                                lx + 16, ry, lw - 32, m_row_h - 3.0f, 6.0f);
+                add_hitbox(lx + 16, ry, lw - 32, m_row_h - 3.0f, ACT_GOV_SELECT, i);
                 g.DrawString(utf8_w(m.name_pl).c_str(), -1, &f_small,
-                             Gdiplus::PointF(lx + 26, ry + 5), chosen ? &c_gold : &c_white);
+                             Gdiplus::PointF(lx + 26, ry + 3), chosen ? &c_gold : &c_white);
                 char mrow[128];
                 std::snprintf(mrow, sizeof(mrow), "Bud\u017cet %d%% | Kadry %d | Wynik %d | Korupcja %d",
                               m.budget_share, m.capacity, m.performance, m.corruption_risk);
                 g.DrawString(utf8_w(mrow).c_str(), -1, &f_small,
-                             Gdiplus::PointF(lx + 190, ry + 7), m.corruption_risk >= 60 ? &c_red : &c_muted);
-                ry += 33.0f;
+                             Gdiplus::PointF(lx + 190, ry + 5), m.corruption_risk >= 60 ? &c_red : &c_muted);
+                ry += m_row_h;
             }
             const auto& m = parl.ministries[static_cast<size_t>(sel)];
             g.DrawString(utf8_w("RESORT: " + m.name_pl).c_str(), -1, &f_h2,
@@ -7990,22 +8689,27 @@ private:
         if (government_view == 4) {
             g.DrawString(L"PROGRAM RZ\u0104DU: CELE I POST\u0118P Z DANYCH", -1, &f_h2,
                          Gdiplus::PointF(lx + 16, by + 44), &c_gold);
+            // UX-F0: wysokosc wiersza celu z bh (min 34 px, max 50 px).
+            const int n_targets = static_cast<int>(parl.programme_targets.size());
+            const float t_row_h = n_targets > 0
+                ? std::clamp((bh - 92.0f) / static_cast<float>(n_targets), 34.0f, 50.0f) : 50.0f;
             float ty = by + 74.0f;
             for (const auto& t : parl.programme_targets) {
                 fill_round_rect(g, Gdiplus::SolidBrush(Gdiplus::Color(255, 20, 31, 48)),
-                                lx + 16, ty, lw - 32, 44.0f, 6.0f);
+                                lx + 16, ty, lw - 32, t_row_h - 6.0f, 6.0f);
                 g.DrawString(utf8_w(t.name_pl).c_str(), -1, &f_small,
-                             Gdiplus::PointF(lx + 26, ty + 4), t.completed ? &c_green : &c_white);
+                             Gdiplus::PointF(lx + 26, ty + 3), t.completed ? &c_green : &c_white);
                 char tl[128];
                 std::snprintf(tl, sizeof(tl), "%.0f / %.0f (%.0f%%)%s", t.current_value, t.target_value,
                               t.progress_pct, t.completed ? "  UKO\u0143CZONY" : "");
-                g.DrawString(utf8_w(tl).c_str(), -1, &f_small, Gdiplus::PointF(lx + 26, ty + 22),
+                g.DrawString(utf8_w(tl).c_str(), -1, &f_small, Gdiplus::PointF(lx + 26, ty + 18),
                              t.completed ? &c_green : &c_muted);
+                const float bar_y = ty + t_row_h - 16.0f;
                 g.FillRectangle(&Gdiplus::SolidBrush(Gdiplus::Color(255, 12, 18, 30)),
-                                lx + lw - 200, ty + 26, 150.0f, 7.0f);
+                                lx + lw - 200, bar_y, 150.0f, 7.0f);
                 g.FillRectangle(&Gdiplus::SolidBrush(Gdiplus::Color(255, 56, 189, 248)),
-                                lx + lw - 200, ty + 26, 150.0f * (t.progress_pct / 100.0f), 7.0f);
-                ty += 50.0f;
+                                lx + lw - 200, bar_y, 150.0f * (t.progress_pct / 100.0f), 7.0f);
+                ty += t_row_h;
             }
             g.DrawString(L"PLAN WIELOLETNI", -1, &f_h2, Gdiplus::PointF(rx + 16, by + 44), &c_gold);
             char pl[192];
@@ -9719,12 +10423,12 @@ public:
                                const Gdiplus::Font& f_h2, const Gdiplus::Font& f_body, const Gdiplus::Font& f_small,
                                const Gdiplus::SolidBrush& c_white, const Gdiplus::SolidBrush& c_gold,
                                const Gdiplus::SolidBrush& c_muted, const Gdiplus::SolidBrush& c_green,
-                               const Gdiplus::SolidBrush& c_red) {}
-    void draw_map_region_layer(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl) {}
+                               const Gdiplus::SolidBrush& c_red);
+    void draw_map_region_layer(Gdiplus::Graphics& g, const parl::ParliamentEngine& parl);
 
 };
 
-// W3a: mapa pelnoekranowa (definicje metod NativeSejmUI) - REGRESJA: plik zaginionty z OneDrive
-// #include "d4gse_map_fullscreen.hpp"
+// W3a: mapa pelnoekranowa (definicje metod NativeSejmUI)
+#include "d4gse_map_fullscreen.hpp"
 
 } // namespace d4gse::ui

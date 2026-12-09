@@ -211,4 +211,77 @@ private:
     mutable bool warned_ = false;
 };
 
+// K4 — piorytety polityk (ogolne / regionalne / krajowe), zrodlo:
+// data/d4gse/policies_{ogolne,regionalne,krajowe}.json (integru K2/K3).
+// Wzorzec load(): lazy, idempotentny, fail-open (brak plikow = puste
+// entries = allows() przepuszcza wszystko). Filtr jak K1: tylko pula
+// kandydatow, zero wplywu na wdrozenie polityki, zero zapisu.
+// Semantyka allows():
+//   ogolne     -> zawsze true
+//   regionalne -> kraj ma KTORYKOLWIEK tag z country_tags polityki (OR;
+//                 tagi z country_presets.json, mapę podaje PolicyGate)
+//   krajowe    -> canonical_country == country polityki
+struct PolicyTierSet {
+    bool loaded = false;   // proba loadu wykonana
+    bool load_ok = false;  // >=1 polityka wczytana
+    struct Entry {
+        int kind = 0;       // 0=ogolne 1=regionalne 2=krajowe
+        std::string country;         // kind==2: klucz kanoniczny kraju
+        std::vector<std::string> tags; // kind==1: tagi blokowe (OR)
+    };
+    std::unordered_map<std::string, Entry> entries;
+
+    bool load(const std::string& mod_dir, const std::string& game_dir,
+              std::string (*canon)(const std::string&)) {
+        if (loaded) return load_ok;
+        loaded = true;
+        static const char* files[3] = {
+            "/policies_ogolne.json", "/policies_regionalne.json", "/policies_krajowe.json"};
+        for (int k = 0; k < 3; ++k) {
+            std::string txt;
+            if (!jsonutil::read_file(mod_dir + "/d4gse" + files[k], txt))
+                jsonutil::read_file(game_dir + "/d4gse" + files[k], txt);
+            if (txt.empty()) continue;
+            for (const auto& obj : jsonutil::extract_obj_arr(txt, "policies")) {
+                Entry e; e.kind = k;
+                const std::string id = jsonutil::extract_str(obj, "id");
+                if (id.empty()) continue;
+                if (k == 2) {
+                    std::string c = jsonutil::extract_str(obj, "country");
+                    if (c.empty()) {
+                        // fallback: tag krajowe_<cc>
+                        for (const auto& t : jsonutil::extract_str_arr(obj, "tags"))
+                            if (t.rfind("krajowe_", 0) == 0) { c = t.substr(8); break; }
+                    }
+                    e.country = canon ? canon(c) : c;
+                } else if (k == 1) {
+                    e.tags = jsonutil::extract_str_arr(obj, "country_tags");
+                }
+                entries[id] = std::move(e);
+            }
+        }
+        load_ok = !entries.empty();
+        return load_ok;
+    }
+
+    bool allows(const std::string& policy_id, const std::string& canonical_country,
+                const std::unordered_map<std::string, std::vector<std::string>>& country_tags) const {
+        if (policy_id.empty() || canonical_country.empty()) return true;
+        const auto it = entries.find(policy_id);
+        if (it == entries.end()) return true;  // nie jest polityka tierowa
+        const Entry& e = it->second;
+        if (e.kind == 0) return true;                       // ogolne
+        if (e.kind == 2) return e.country == canonical_country; // krajowe
+        // regionalne: OR po tagach bloku
+        for (const auto& t : e.tags) {
+            if (t == canonical_country) return true;
+            const auto ct = country_tags.find(canonical_country);
+            if (ct != country_tags.end())
+                for (const auto& kt : ct->second)
+                    if (kt == t) return true;
+        }
+        return false;
+    }
+};
+
 } // namespace d4gse::policygate

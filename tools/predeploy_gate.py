@@ -111,6 +111,44 @@ def check_wide_literals(problems):
         print("      czysto")
 
 
+def strip_comments(src):
+    """Usun // i /* */ komentarze, zachowujac literały ciagle (raz/"/')."""
+    out = []
+    i, n = 0, len(src)
+    state = None  # None | 'line' | 'block' | '"' | "'"
+    while i < n:
+        c = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+        if state in ('"', "'"):
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(src[i + 1]); i += 2; continue
+            if c == state:
+                state = None
+            i += 1; continue
+        if state == "line":
+            if c == "\n":
+                state = None; out.append(c)
+            i += 1; continue
+        if state == "block":
+            if c == "*" and nxt == "/":
+                state = None; i += 2; continue
+            if c == "\n":
+                out.append(c)
+            i += 1; continue
+        if c == "/" and nxt == "/":
+            state = "line"; i += 2; continue
+        if c == "/" and nxt == "*":
+            state = "block"; i += 2; continue
+        if c == '"':
+            state = '"'; out.append(c); i += 1; continue
+        if c == "'":
+            state = "'"; out.append(c); i += 1; continue
+        # prefiks L" — traktuj jak zwykly cudzyslow, prefix zostaje w out
+        out.append(c); i += 1
+    return "".join(out)
+
+
 def check_act_uniqueness(problems):
     print("[4/7] unikalnosc kodow ACT_*...")
     vals = {}
@@ -121,6 +159,7 @@ def check_act_uniqueness(problems):
             path = os.path.join(root, fn)
             with open(path, "rb") as fh:
                 src = fh.read().decode("utf-8", errors="replace")
+            src = strip_comments(src)
             for m in ACT_DEF.finditer(src):
                 vals.setdefault(int(m.group(2)), []).append(
                     f"{m.group(1)}@{os.path.relpath(path, REPO_ROOT)}")

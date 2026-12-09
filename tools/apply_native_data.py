@@ -54,9 +54,9 @@ MARKER_RE = re.compile(r"^(?P<indent>\s*)(?P<key>[A-Za-z0-9_]+)\s*=\s*"
 VANILLA_RE = re.compile(r"^(?P<indent>\s*)(?P<key>[A-Za-z0-9_]+)\s*=\s*"
                         r"(?P<rest>.*)$")
 BACKUP_ROOT_NAME = "d4gse_native_backups"
-# Pliki data/d4gse nieprzeznaczone do full-copy deployu:
-# civic_initiatives.json = dane P2 (deploy po merge C++).
-DEPLOY_SKIP = {"civic_initiatives.json"}
+# Pliki data/d4gse nieprzeznaczone do full-copy deployu.
+# P2 civic_initiatives.json wdrozeny 2026-12-09 (engine+UI na zywo).
+DEPLOY_SKIP: set = set()
 
 
 def sha256_file(path: Path) -> str:

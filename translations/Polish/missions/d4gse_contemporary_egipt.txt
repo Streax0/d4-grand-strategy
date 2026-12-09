@@ -1,0 +1,23 @@
+[config]
+name = d4gse_contemporary_egipt
+guiname = "Wspolczesne egipt (D4GSE)"
+description = "A modern industrial and technological superpower standing at the geopolitical and macroeconomic crossroads of 2026. Grappling with high sovereign debt, fierce global semiconductor competition, critical mineral dependencies, and energy transition demands, the republic requires decisive grand strategy reforms to secure long-term prosperity and democratic resilience."
+
+jobtitle = "Prime Minister & Head of State"
+
+[stats]
+Population: = "345 million (2026)"
+Economy: = "Advanced Diversified Post-Industrial"
+Sovereign Debt: = "$38.5 Trillion"
+Semiconductor Capacity: = "Emerging Domestic Strategic Fabs"
+Energy Mix: = "Transitioning (Nuclear, Gas & Renewables)"
+Governance: = "Constitutional Federal Republic"
+
+[jobs]
+FOREIGNPOLICY = "Secretary of State & Foreign Affairs"
+WELFARE = "Minister of Social Welfare & Housing"
+ECONOMY = "Minister of Strategic Industry & Commerce"
+TAX = "Chancellor of the Exchequer & Treasury"
+PUBLICSERVICES = "Minister of Energy, Infrastructure & Public Works"
+LAWANDORDER = "Attorney General & Minister of Justice"
+TRANSPORT = "Minister of National Transit & Logistics"

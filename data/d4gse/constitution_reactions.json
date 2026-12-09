@@ -1,0 +1,411 @@
+{
+  "version": 1,
+  "comment": "Matryca reakcji zagranicznych na projekt konstytucji. article_type = klucz 'efekt' z constitution_articles.csv. thresholds[] i deltas[] tej samej dlugosci: wartosc konstytucyjna <= thresholds[i] daje delte deltas[i] (prognoza PRZED ratyfikacja). targets = id krajow z world_regions.json (get_relation). Delta to punkty relacji -100..+100.",
+  "reactions": [
+    {
+      "article_type": "veto_threshold",
+      "thresholds": [
+        0.0,
+        0.5,
+        0.62,
+        0.9
+      ],
+      "deltas": [
+        -8,
+        -2,
+        1,
+        4
+      ],
+      "targets": [
+        "usa",
+        "germany",
+        "france",
+        "uk"
+      ]
+    },
+    {
+      "article_type": "presidential_veto_default",
+      "thresholds": [
+        0,
+        1
+      ],
+      "deltas": [
+        6,
+        -6
+      ],
+      "targets": [
+        "usa",
+        "germany",
+        "france",
+        "uk",
+        "china"
+      ]
+    },
+    {
+      "article_type": "referendum_threshold_pct",
+      "thresholds": [
+        0,
+        35,
+        50
+      ],
+      "deltas": [
+        3,
+        0,
+        -4
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "italy",
+        "spain",
+        "holandia",
+        "belgia"
+      ]
+    },
+    {
+      "article_type": "referendum_quorum_hard",
+      "thresholds": [
+        0,
+        50
+      ],
+      "deltas": [
+        4,
+        -5
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "italy",
+        "spain",
+        "holandia"
+      ]
+    },
+    {
+      "article_type": "senate_veto_mode",
+      "thresholds": [
+        0,
+        1,
+        2
+      ],
+      "deltas": [
+        2,
+        0,
+        -4
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "uk",
+        "italy"
+      ]
+    },
+    {
+      "article_type": "party_ban_allowed",
+      "thresholds": [
+        0,
+        1
+      ],
+      "deltas": [
+        5,
+        -8
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "uk",
+        "holandia",
+        "belgia",
+        "usa"
+      ]
+    },
+    {
+      "article_type": "court_review",
+      "thresholds": [
+        0,
+        40,
+        70,
+        90
+      ],
+      "deltas": [
+        -9,
+        -3,
+        2,
+        5
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "uk",
+        "italy",
+        "spain",
+        "holandia",
+        "belgia"
+      ]
+    },
+    {
+      "article_type": "media_pluralism_guard",
+      "thresholds": [
+        0,
+        1
+      ],
+      "deltas": [
+        -4,
+        5
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "uk",
+        "italy",
+        "spain",
+        "holandia",
+        "belgia"
+      ]
+    },
+    {
+      "article_type": "emergency_term_limit",
+      "thresholds": [
+        0,
+        3,
+        6
+      ],
+      "deltas": [
+        4,
+        0,
+        -4
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "uk",
+        "italy"
+      ]
+    },
+    {
+      "article_type": "central_bank_mandate",
+      "thresholds": [
+        0,
+        1,
+        2
+      ],
+      "deltas": [
+        5,
+        -2,
+        -5
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "uk",
+        "italy",
+        "holandia",
+        "belgia",
+        "szwajcaria"
+      ]
+    },
+    {
+      "article_type": "debt_brake_pct",
+      "thresholds": [
+        0,
+        50,
+        65
+      ],
+      "deltas": [
+        2,
+        0,
+        -4
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "italy",
+        "spain",
+        "holandia",
+        "belgia"
+      ]
+    },
+    {
+      "article_type": "coalition_stability_clause",
+      "thresholds": [
+        0,
+        1
+      ],
+      "deltas": [
+        -2,
+        3
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "uk",
+        "italy"
+      ]
+    },
+    {
+      "article_type": "civic_initiative_threshold",
+      "thresholds": [
+        0,
+        60000,
+        150000
+      ],
+      "deltas": [
+        4,
+        0,
+        -3
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "italy",
+        "spain",
+        "holandia",
+        "belgia"
+      ]
+    },
+    {
+      "article_type": "assembly_freedom",
+      "thresholds": [
+        0,
+        1,
+        2
+      ],
+      "deltas": [
+        -8,
+        -2,
+        5
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "uk",
+        "italy",
+        "spain",
+        "holandia",
+        "belgia",
+        "usa"
+      ]
+    },
+    {
+      "article_type": "union_rights",
+      "thresholds": [
+        0,
+        1,
+        2
+      ],
+      "deltas": [
+        -5,
+        2,
+        4
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "italy",
+        "spain",
+        "szwecja",
+        "norwegia",
+        "finlandia",
+        "dania"
+      ]
+    },
+    {
+      "article_type": "ownership_model",
+      "thresholds": [
+        0,
+        1,
+        2
+      ],
+      "deltas": [
+        -4,
+        0,
+        3
+      ],
+      "targets": [
+        "usa",
+        "germany",
+        "france",
+        "uk",
+        "china"
+      ]
+    },
+    {
+      "article_type": "local_autonomy_level",
+      "thresholds": [
+        0,
+        1,
+        2
+      ],
+      "deltas": [
+        -2,
+        0,
+        2
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "italy",
+        "spain",
+        "holandia",
+        "belgia"
+      ]
+    },
+    {
+      "article_type": "election_system",
+      "thresholds": [
+        0,
+        1,
+        2
+      ],
+      "deltas": [
+        0,
+        0,
+        -3
+      ],
+      "targets": [
+        "uk",
+        "usa",
+        "canada",
+        "australia"
+      ]
+    },
+    {
+      "article_type": "mp_immunity",
+      "thresholds": [
+        0,
+        1
+      ],
+      "deltas": [
+        -6,
+        4
+      ],
+      "targets": [
+        "germany",
+        "france",
+        "uk",
+        "italy",
+        "spain",
+        "holandia"
+      ]
+    },
+    {
+      "article_type": "max_terms",
+      "thresholds": [
+        0,
+        2,
+        3
+      ],
+      "deltas": [
+        2,
+        0,
+        -3
+      ],
+      "targets": [
+        "usa",
+        "germany",
+        "france",
+        "uk",
+        "italy"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "initiative": {
+    "cooldown_turns": 3
+  },
+  "address": {
+    "interval_turns": 8,
+    "neuron_deltas": [
+      {"neuron": "Democracy", "delta": 0.01},
+      {"neuron": "Stability", "delta": 0.02}
+    ]
+  },
+  "investiture": {
+    "cooldown_turns": 8,
+    "neuron_deltas_win": [
+      {"neuron": "_winning_", "delta": 0.02},
+      {"neuron": "Stability", "delta": 0.02}
+    ],
+    "neuron_deltas_lose": [
+      {"neuron": "_winning_", "delta": -0.02},
+      {"neuron": "Stability", "delta": -0.03}
+    ]
+  },
+  "interpellation": {
+    "cooldown_turns": 4,
+    "answer_delay_turns": 1,
+    "neuron_ok": [
+      {"neuron": "_winning_", "delta": 0.005}
+    ],
+    "neuron_bad": [
+      {"neuron": "Corruption", "delta": 0.005}
+    ]
+  },
+  "cnc": {
+    "cooldown_turns": 12,
+    "min_coalition_stability": 45
+  }
+}

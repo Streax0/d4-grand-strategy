@@ -1,0 +1,20 @@
+# D4GSE tier prereq keys — merge do data/simulation/prereqs.txt gry (installer v2).
+_prereq_country_brazylia
+_prereq_country_canada
+_prereq_country_france
+_prereq_country_germany
+_prereq_country_italy
+_prereq_country_japan
+_prereq_country_poland
+_prereq_country_spain
+_prereq_country_uk
+_prereq_country_usa
+_prereq_tag_balkans
+_prereq_tag_baltic
+_prereq_tag_benelux
+_prereq_tag_eastern_europe
+_prereq_tag_eu
+_prereq_tag_iberia
+_prereq_tag_nato
+_prereq_tag_nordic
+_prereq_tag_visegrad

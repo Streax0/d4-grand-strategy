@@ -265,6 +265,32 @@ def find_user_mod_dirs() -> List[Path]:
     return [target]
 
 
+def rewrite_config_path(config_content: str, norm_path: str) -> str:
+    """Przepisz sciezke moda w config.txt: pojedyncza linia `path =` z
+    znormalizowana sciezka (forward slashes), wstawiana po [config], gdy brak
+    istniejacej linii. Regex z lambda replacement — bezpieczny dla backslashy."""
+    out = []
+    inserted = False
+    path_re = re.compile(r"^\s*path\s*=", re.IGNORECASE)
+    config_re = re.compile(r"^\s*\[config\]\s*$", re.IGNORECASE)
+    for ln in config_content.splitlines():
+        if path_re.match(ln):
+            if not inserted:
+                out.append(f"path = {norm_path}")
+                inserted = True
+            continue
+        out.append(ln)
+        if not inserted and config_re.match(ln):
+            out.append(f"path = {norm_path}")
+            inserted = True
+    if not inserted:
+        if out and out[-1].strip():
+            out.append("")
+        out.append("[config]")
+        out.append(f"path = {norm_path}")
+    return "\n".join(out)
+
+
 def deploy_mod_files(src_root: Path, target_mod_dir: Path) -> bool:
     """Deploy all core mod data and manifest to a target mod directory."""
     target_mod_dir.mkdir(parents=True, exist_ok=True)
@@ -275,10 +301,7 @@ def deploy_mod_files(src_root: Path, target_mod_dir: Path) -> bool:
         backup_managed_file(target_mod_dir, Path("config.txt"), ".d4gse_rollback")
         config_content = (src_root / "config.txt").read_text(encoding="utf-8")
         norm_path = str(target_mod_dir.resolve()).replace("\\", "/")
-        if re.search(r"(?im)^\s*path\s*=", config_content):
-            config_content = re.sub(r"(?im)^\s*path\s*=.*$", f"path = {norm_path}", config_content)
-        else:
-            config_content = re.sub(r"(?im)^(\s*\[config\]\s*)$", rf"\1\npath = {norm_path}", config_content, count=1)
+        config_content = rewrite_config_path(config_content, norm_path)
         (target_mod_dir / "config.txt").write_text(config_content.rstrip() + "\n", encoding="utf-8")
     else:
         backup_managed_file(target_mod_dir, Path("config.txt"), ".d4gse_rollback")

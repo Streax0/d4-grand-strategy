@@ -150,6 +150,54 @@ int main() {
               "PGT-10b: usa (wpis bez tagow) -> deny (allow_only_tags)");
     }
 
+    // ===== K4: PolicyTierSet (policies_{ogolne,regionalne,krajowe}.json) =====
+    const char* kTiers[3] = {
+        R"json({"policies":[{"id":"OgPol","tags":["ogolne"]},{"id":"OgPol2","tags":["ogolne"]}]})json",
+        R"json({"policies":[{"id":"RegEu","country_tags":["eu"],"tags":["regionalne","regionalne_eu"]},
+                            {"id":"RegMulti","country_tags":["nato","visegrad"],"tags":["regionalne"]}]})json",
+        R"json({"policies":[{"id":"KrajPl","country":"poland","tags":["krajowe","krajowe_poland"]},
+                            {"id":"KrajBr","tags":["krajowe","krajowe_brazylia"]}]})json"};
+    {
+        using d4gse::policygate::PolicyTierSet;
+        write_file(tmp + "/d4gse/policies_ogolne.json", kTiers[0]);
+        write_file(tmp + "/d4gse/policies_regionalne.json", kTiers[1]);
+        write_file(tmp + "/d4gse/policies_krajowe.json", kTiers[2]);
+        PolicyGate g; g.load(tmp, ""); g.load_country_tags(tmp, "", nullptr);
+        PolicyTierSet ts;
+        // K4-1: load lazy+idempotentny.
+        check(ts.load(tmp, "", nullptr), "K4-1a: load tierow OK");
+        check(ts.loaded && ts.load_ok, "K4-1b: loaded/load_ok");
+        check(ts.entries.size() == 6, "K4-1c: 6 polityk tierowych");
+        ts.load(tmp, "", nullptr); // drugi call = no-op
+        check(ts.entries.size() == 6, "K4-1d: idempotentny");
+
+        const auto& ct = g.country_tags;
+        // K4-2: ogolne -> zawsze true.
+        check(ts.allows("OgPol", "serbia", ct) && ts.allows("OgPol", "usa", ct),
+              "K4-2: ogolne przepuszcza wszedzie");
+        // K4-3: regionalne — OR po tagach kraju z presets.
+        check(ts.allows("RegEu", "poland", ct), "K4-3a: poland ma eu -> RegEu OK");
+        check(!ts.allows("RegEu", "serbia", ct), "K4-3b: serbia bez eu -> RegEu deny");
+        check(ts.allows("RegMulti", "serbia", ct) == false, "K4-3c: serbia bez nato/visegrad -> deny");
+        check(ts.allows("RegMulti", "poland", ct), "K4-3d: poland ma visegrad -> RegMulti OK");
+        // K4-4: krajowe — country == cc; fallback tag krajowe_<cc>.
+        check(ts.allows("KrajPl", "poland", ct), "K4-4a: KrajPl dla poland OK");
+        check(!ts.allows("KrajPl", "germany", ct), "K4-4b: KrajPl dla germany deny");
+        check(ts.allows("KrajBr", "brazylia", ct), "K4-4c: KrajBr fallback tagiem");
+        // K4-5: nieznana polityka -> true; puste argumenty -> true.
+        check(ts.allows("CosNieznanego", "poland", ct), "K4-5a: brak wpisu = allow");
+        check(ts.allows("RegEu", "", ct) && ts.allows("", "poland", ct),
+              "K4-5b: puste argumenty = allow");
+    }
+    // K4-6: fail-open — brak plikow tierowych.
+    {
+        using d4gse::policygate::PolicyTierSet;
+        PolicyTierSet ts;
+        check(!ts.load("tests/pgt_tmp_pusty", "", nullptr) || ts.entries.empty(),
+              "K4-6: brak plikow -> entries puste (fail-open)");
+        check(ts.allows("RegEu", "poland", {}), "K4-6b: allows=true bez danych");
+    }
+
     // Cleanup tmp (wlasny artefakt testowy).
     std::error_code ec;
     fs::remove_all(tmp, ec);

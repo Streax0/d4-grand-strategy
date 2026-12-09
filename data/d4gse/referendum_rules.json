@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "campaign_turns": 2,
+  "pc_cost": 4,
+  "boost_pc": 2,
+  "boost_support": 4,
+  "turnout_base_pct": 38,
+  "turnout_approval_weight": 25,
+  "turnout_civic_bonus": 8,
+  "success_threshold_pct": 50,
+  "legitimacy_invalid": -6,
+  "legitimacy_lose": -6,
+  "legitimacy_win": 0,
+  "neuron_win": [
+    {"neuron": "_winning_", "delta": 0.02},
+    {"neuron": "Democracy", "delta": 0.01}
+  ],
+  "neuron_lose": [
+    {"neuron": "_winning_", "delta": -0.01},
+    {"neuron": "Stability", "delta": -0.01}
+  ]
+}
