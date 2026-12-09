@@ -169,17 +169,40 @@ void NativeSejmUI::render_map_fullscreen(Gdiplus::Graphics& g, const parl::Parli
     map_fs_render_us_last = std::chrono::duration<double, std::micro>(
         std::chrono::steady_clock::now() - build_t0).count();
 
-    // --- legenda soczewki WPLYW (widoczna miedzy panelami) ---------------
+    // --- legenda soczewek (jak w karcie mapy) ------------------------------
+    // W3a-R3: karta ma WPLYW (pasy influence_band_color + 0/50/100) i
+    // KONTROLA TER. (4 koszyki + KRESKOWANIE: OKUPACJA) — przeniesione 1:1.
+    // Lewy panel krajow moze byc otwarty — legenda startuje za nim.
+    const float leg_x = map_fs_list_open ? (list_x + list_w + 14.0f) : (map_x + 12.0f);
     if (map_gs_lens == 0) {
-        const Gdiplus::RectF lr(300.0f, top_y + body_h - 30.0f, 160.0f, 8.0f);
-        Gdiplus::LinearGradientBrush lgb(lr, Gdiplus::Color(255, 239, 68, 68),
-                                         Gdiplus::Color(255, 34, 197, 94),
-                                         Gdiplus::LinearGradientModeHorizontal);
-        g.FillRectangle(&lgb, lr);
+        const float lg_x = leg_x, lg_y = top_y + 10.0f;
+        const float lg_w = 120.0f, lg_h = 8.0f;
+        const int steps = 30;
+        for (int i = 0; i < steps; ++i) {
+            Gdiplus::SolidBrush seg(influence_band_color(static_cast<int>(100.0f * i / (steps - 1))));
+            g.FillRectangle(&seg, lg_x + lg_w * i / steps, lg_y, lg_w / steps + 0.5f, lg_h);
+        }
         g.DrawRectangle(&Gdiplus::Pen(Gdiplus::Color(255, 51, 65, 85), 1.0f),
-                        lr.X, lr.Y, lr.Width, lr.Height);
-        g.DrawString(L"WPLYW GRACZA 0-100", -1, f_tag_.get(),
-                     Gdiplus::PointF(300.0f, top_y + body_h - 46.0f), &c_muted);
+                        lg_x, lg_y, lg_w, lg_h);
+        g.DrawString(L"0", -1, f_tag_.get(), Gdiplus::PointF(lg_x - 2.0f, lg_y + 9.0f), &c_muted);
+        g.DrawString(L"50", -1, f_tag_.get(), Gdiplus::PointF(lg_x + lg_w * 0.5f - 6.0f, lg_y + 9.0f), &c_muted);
+        g.DrawString(L"100", -1, f_tag_.get(), Gdiplus::PointF(lg_x + lg_w - 12.0f, lg_y + 9.0f), &c_muted);
+        g.DrawString(L"WPLYW GRACZA", -1, f_tag_.get(),
+                     Gdiplus::PointF(lg_x + lg_w + 10.0f, lg_y - 1.0f), &c_muted);
+    } else if (!map_world_mode && map_gs_lens == 1) {
+        const wchar_t* bkt_lbl[4] = {L"GRACZ", L"SOJUSZNIK", L"WROGI", L"NEUTRALNY"};
+        const Gdiplus::Color bkt_col[4] = {
+            Gdiplus::Color(255, 22, 163, 74), Gdiplus::Color(255, 34, 211, 238),
+            Gdiplus::Color(255, 220, 38, 38), Gdiplus::Color(255, 100, 116, 139)};
+        float blx = leg_x;
+        const float bly = top_y + 10.0f;
+        for (int bi = 0; bi < 4; ++bi) {
+            g.FillRectangle(&Gdiplus::SolidBrush(bkt_col[bi]), blx, bly, 10.0f, 10.0f);
+            g.DrawString(bkt_lbl[bi], -1, f_tag_.get(), Gdiplus::PointF(blx + 13.0f, bly - 1.0f), &c_muted);
+            blx += 76.0f;
+        }
+        g.DrawString(L"KRESKOWANIE: OKUPACJA", -1, f_tag_.get(),
+                     Gdiplus::PointF(blx + 8.0f, bly - 1.0f), &c_muted);
     }
 
     // --- panele nakladkowe ------------------------------------------------
@@ -261,6 +284,61 @@ void NativeSejmUI::render_map_fullscreen(Gdiplus::Graphics& g, const parl::Parli
         render_map_inspector(g, parl, pc_in_game, insp_x, top_y, insp_w, body_h,
                              active_cid, reg_idxs, f_h2, f_body, f_small,
                              c_white, c_gold, c_muted, c_green, c_red);
+    }
+
+    // --- W3a-R3: pasek regionow w trybie kraju (fullscreen) --------------
+    // Odpowiednik paska z karty mapy: SZUKAJ REGIONU + lista paged (5/str).
+    // Te same ACT i handlery (ACT_MAP_SEARCH_FOCUS/CLEAR, ACT_MAP_SELECT_LIST,
+    // ACT_MAP_REGION_PAGE) — zero nowych kodow. Pasek miedzy lewym panelem
+    // krajow a inspektorem, na gorze mapy nie zaslaniajac legendy.
+    if (!map_world_mode && !reg_idxs.empty()) {
+        const float strip_x0 = 284.0f;                    // za lewym panelem (12+258+odstęp)
+        const float strip_x1 = map_fs_inspector_open ? (insp_x - 12.0f)
+                                                   : (map_x + map_w - 12.0f);
+        const float strip_y = top_y + body_h - 46.0f;    // 594, nad soczewkami 648
+        const float strip_h = 36.0f;
+        if (strip_x1 - strip_x0 > 200.0f) {
+            draw_pane(strip_x0, strip_y, strip_x1 - strip_x0, strip_h);
+            const float sx = strip_x0 + 8.0f;
+            const std::wstring search_label = map_region_search.empty()
+                ? L"SZUKAJ REGIONU" : L"SZUKAJ: " + utf8_w(map_region_search);
+            draw_btn(g, sx, strip_y + 5.0f, 148.0f, 26.0f,
+                     search_label, ACT_MAP_SEARCH_FOCUS, 0, false, true, map_search_focused);
+            draw_btn(g, sx + 152.0f, strip_y + 5.0f, 24.0f, 26.0f,
+                     L"X", ACT_MAP_SEARCH_CLEAR, 0, false, true);
+
+            const int page_size = 5; // handler ACT_MAP_REGION_PAGE liczy strony po 5
+            const int page_count = std::max(1, (static_cast<int>(reg_idxs.size()) + page_size - 1) / page_size);
+            map_region_page = std::clamp(map_region_page, 0, page_count - 1);
+            const int first = map_region_page * page_size;
+            const int nshow = std::min(page_size, static_cast<int>(reg_idxs.size()) - first);
+            const bool paged = page_count > 1;
+            const float list_x = sx + 184.0f;
+            const float list_w = strip_x1 - 8.0f - list_x;
+            const float gap = 4.0f;
+            const float nav_w = paged ? 26.0f : 0.0f;
+            const float iw = (list_w - (nshow - 1) * gap - (paged ? 2.0f * (nav_w + gap) : 0.0f)) /
+                             static_cast<float>(nshow);
+            if (iw >= 18.0f) {
+                float ix = list_x;
+                if (paged) {
+                    draw_btn(g, ix, strip_y + 5.0f, nav_w, 26.0f, L"<",
+                             ACT_MAP_REGION_PAGE, -1, false, map_region_page > 0);
+                    ix += nav_w + gap;
+                }
+                for (int i = 0; i < nshow; ++i) {
+                    const int ridx = reg_idxs[static_cast<size_t>(first + i)];
+                    std::wstring plbl = utf8_w(shortened_utf8(
+                        parl.world.regions[static_cast<size_t>(ridx)].name_pl, 12));
+                    draw_btn(g, ix + i * (iw + gap), strip_y + 5.0f, iw, 26.0f, plbl,
+                             ACT_MAP_SELECT_LIST, ridx, selected_map_region == ridx, true);
+                }
+                if (paged) {
+                    draw_btn(g, strip_x1 - 8.0f - nav_w, strip_y + 5.0f, nav_w, 26.0f, L">",
+                             ACT_MAP_REGION_PAGE, 1, false, map_region_page + 1 < page_count);
+                }
+            }
+        }
     }
 
     // --- dolny rzad soczewek 1. rzedu ------------------------------------
